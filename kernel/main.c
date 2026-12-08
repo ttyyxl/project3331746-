@@ -16,6 +16,18 @@ void pt_selftest(void);
 void aspace_selftest(void);
 #endif
 
+#ifdef TEST_KERNEL_PAGING
+void kernel_paging_selftest(void);
+#endif
+
+#ifdef TEST_USER_ROUNDTRIP
+_Noreturn void user_roundtrip_selftest(void);
+#endif
+
+#ifdef TEST_TIMER_PENDING
+void timer_pending_selftest(void);
+#endif
+
 static uint64_t read_sstatus(void)
 {
     uint64_t value;
@@ -75,6 +87,7 @@ static void irq_selftest(void)
 
 void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 {
+    arch_trap_init();
     uart_puts("\nLitheOS boot\n");
 
     if (hart_id != 0)
@@ -85,8 +98,22 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     uart_puts("UART polling output: OK\n");
 
     irq_selftest();
+#ifdef TEST_KERNEL_TRAP
+    uart_puts("TEST: triggering illegal instruction\n");
+    __asm__ volatile(".word 0xffffffff" : : : "memory");
+    panic("TEST FAILED: illegal instruction returned");
+#endif
+
     page_init(dtb_addr);
     uart_puts("Page allocator initialized\n");
+#ifdef TEST_TIMER_PENDING
+    timer_pending_selftest();
+#endif
+
+
+#ifdef TEST_KERNEL_PAGING
+    kernel_paging_selftest();
+#endif
 
 #ifdef TEST_ASPACE
     aspace_selftest();
@@ -118,6 +145,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
 #ifdef TEST_PANIC
     panic("intentional panic test");
+#endif
+
+#ifdef TEST_USER_ROUNDTRIP
+    user_roundtrip_selftest();
 #endif
 
     uart_puts("Early platform interfaces: OK\n");

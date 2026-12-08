@@ -28,6 +28,10 @@ uint64_t page_free_count(void);
 #define U_EXEC  4U
 
 struct aspace;
+struct trapframe;
+
+/* Borrowed pointer; valid until the aspace is destroyed. */
+struct trapframe *as_trapframe(struct aspace *as);
 struct meminfo_v1;
 
 /* Contract declarations; implementation delivered incrementally. */

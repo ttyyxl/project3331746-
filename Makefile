@@ -1,8 +1,10 @@
+.DEFAULT_GOAL := all
+
 CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace
+VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -15,6 +17,8 @@ CFLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie
 CFLAGS += -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
 
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c
+SOURCES += arch/riscv/trap_entry.S arch/riscv/trap.c arch/riscv/tlb.c
+SOURCES += arch/riscv/trampoline.S
 SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c
 HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h)
 
@@ -42,10 +46,64 @@ CFLAGS += -DTEST_ASPACE
 SOURCES += mm/pt.c mm/aspace.c mm/uaccess.c mm/aspace_test.c
 endif
 
+ifeq ($(MODE),trap)
+CFLAGS += -DTEST_KERNEL_TRAP
+endif
+
+ifneq ($(filter $(MODE),paging text-write data-exec),)
+CFLAGS += -DTEST_KERNEL_PAGING
+SOURCES += mm/pt.c mm/kvm.c
+endif
+
+ifeq ($(MODE),text-write)
+CFLAGS += -DTEST_TEXT_WRITE
+endif
+
+ifeq ($(MODE),data-exec)
+CFLAGS += -DTEST_DATA_EXEC
+endif
+
+ifeq ($(MODE),paging-aspace)
+CFLAGS += -DTEST_KERNEL_PAGING -DTEST_ASPACE
+SOURCES += mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c mm/aspace_test.c
+endif
+
+ifneq ($(filter $(MODE),user-roundtrip user-kernel-read user-trapframe-read user-regs user-timer),)
+CFLAGS += -DTEST_KERNEL_PAGING -DTEST_USER_ROUNDTRIP
+SOURCES += mm/pt.c mm/kvm.c mm/aspace.c mm/user_probe.c
+SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_probe.S arch/riscv/user_return.c
+endif
+
+ifeq ($(MODE),user-kernel-read)
+CFLAGS += -DTEST_USER_KERNEL_READ
+endif
+
+ifeq ($(MODE),user-trapframe-read)
+CFLAGS += -DTEST_USER_TRAPFRAME_READ
+endif
+
+# Regenerate only after verifying the shared RV64 C layout.
+include/kernel/asm_offsets.h: tools/gen_asm_offsets.py include/kernel/proc.h include/kernel/sync.h include/uapi/abi.h
+	python3 tools/gen_asm_offsets.py
+
+ifeq ($(MODE),user-regs)
+CFLAGS += -DTEST_USER_REGS
+endif
+
+ifeq ($(MODE),timer-pending)
+CFLAGS += -DTEST_TIMER_PENDING
+SOURCES += arch/riscv/timer.c arch/riscv/timer_test.c
+endif
+
+ifeq ($(MODE),user-timer)
+CFLAGS += -DTEST_USER_TIMER
+SOURCES += arch/riscv/timer.c
+endif
+
 .PHONY: all run clean
 all: $(KERNEL)
 
-$(KERNEL): $(SOURCES) $(HEADERS) arch/riscv/kernel.ld Makefile
+$(KERNEL): $(SOURCES) $(HEADERS) arch/riscv/kernel.ld Makefile include/kernel/asm_offsets.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map $(SOURCES) -o $@
 
