@@ -4,7 +4,9 @@
 #include <kernel/panic.h>
 #include <kernel/uart.h>
 
+#ifdef TEST_PAGE
 void page_selftest(void);
+#endif
 
 static uint64_t read_sstatus(void)
 {
@@ -76,7 +78,27 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
     irq_selftest();
     page_init(dtb_addr);
+    uart_puts("Page allocator initialized\n");
+
+#ifdef TEST_PAGE
     page_selftest();
+#endif
+
+#ifdef TEST_PAGE_DOUBLE_FREE
+    void *page = page_alloc();
+    if (page == 0)
+        panic("negative test allocation failed");
+    page_free(page);
+    uart_puts("TEST: triggering double free\n");
+    page_free(page);
+    panic("TEST FAILED: double free returned");
+#endif
+
+#ifdef TEST_PAGE_INVALID_FREE
+    uart_puts("TEST: triggering invalid free\n");
+    page_free((void *)(uintptr_t)0x80000000UL);
+    panic("TEST FAILED: invalid free returned");
+#endif
 
 #ifdef TEST_PANIC
     panic("intentional panic test");
