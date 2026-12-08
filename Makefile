@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic
+VALID_MODES := normal page double-free invalid-free panic pt
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -16,7 +16,7 @@ CFLAGS += -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
 
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c
 SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c
-HEADERS := $(wildcard include/kernel/*.h)
+HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h)
 
 ifeq ($(MODE),page)
 CFLAGS += -DTEST_PAGE
@@ -30,6 +30,11 @@ CFLAGS += -DTEST_PAGE_INVALID_FREE
 endif
 ifeq ($(MODE),panic)
 CFLAGS += -DTEST_PANIC
+endif
+
+ifeq ($(MODE),pt)
+CFLAGS += -DTEST_PT
+SOURCES += mm/pt.c mm/pt_test.c
 endif
 
 .PHONY: all run clean
