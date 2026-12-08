@@ -12,6 +12,10 @@ void page_selftest(void);
 void pt_selftest(void);
 #endif
 
+#ifdef TEST_ASPACE
+void aspace_selftest(void);
+#endif
+
 static uint64_t read_sstatus(void)
 {
     uint64_t value;
@@ -83,6 +87,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     irq_selftest();
     page_init(dtb_addr);
     uart_puts("Page allocator initialized\n");
+
+#ifdef TEST_ASPACE
+    aspace_selftest();
+#endif
 
 #ifdef TEST_PT
     pt_selftest();

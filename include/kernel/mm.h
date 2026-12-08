@@ -1,6 +1,7 @@
 #ifndef LITHEOS_MM_H
 #define LITHEOS_MM_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define PAGE_SIZE 4096UL
@@ -19,5 +20,26 @@ void page_free(void *page);
 
 /* Internal diagnostics; not the meminfo user ABI. */
 uint64_t page_free_count(void);
+
+
+/* Project permissions; these are not hardware PTE bits. */
+#define U_READ  1U
+#define U_WRITE 2U
+#define U_EXEC  4U
+
+struct aspace;
+struct meminfo_v1;
+
+/* Contract declarations; implementation delivered incrementally. */
+int as_create(struct aspace **out);
+int as_clone(struct aspace *src, struct aspace **out);
+void as_destroy(struct aspace *as);
+int as_map_zero(struct aspace *as, uint64_t va,
+                size_t len, uint32_t perm);
+int as_unmap(struct aspace *as, uint64_t va, size_t len);
+int as_resize_heap(struct aspace *as, int64_t delta,
+                   uint64_t *old_brk);
+uint64_t as_satp(const struct aspace *as);
+void mem_stats(struct meminfo_v1 *out);
 
 #endif

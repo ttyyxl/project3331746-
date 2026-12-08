@@ -1,3 +1,4 @@
+#include <uapi/errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <kernel/mm.h>
@@ -12,11 +13,6 @@
 #define PT_LIMIT (1UL << 38)
 #define PA_LIMIT (1UL << 56)
 
-/* Contract error values; no separate public errno definition. */
-#define ERR_INVAL  (-22)
-#define ERR_EXIST  (-17)
-#define ERR_NOMEM  (-12)
-#define ERR_NOENT  (-2)
 
 static unsigned index_at(uint64_t va, unsigned level)
 {
@@ -66,7 +62,7 @@ int pt_map(pagetable_t root, uint64_t va, uint64_t pa,
         !(permissions & PT_LEAF) ||
         ((permissions & PT_W) && !(permissions & PT_R)) ||
         ((permissions & PT_W) && (permissions & PT_X)))
-        return ERR_INVAL;
+        return (-EINVAL);
 
     /*
      * Track newly allocated intermediate tables so allocation failure
@@ -94,7 +90,7 @@ int pt_map(pagetable_t root, uint64_t va, uint64_t pa,
                 *created_slots[created] = 0;
                 page_free(created_pages[created]);
             }
-            return ERR_NOMEM;
+            return (-ENOMEM);
         }
 
         created_slots[created] = slot;
@@ -107,7 +103,7 @@ int pt_map(pagetable_t root, uint64_t va, uint64_t pa,
 
     uint64_t *leaf = &table[index_at(va, 0)];
     if (*leaf & PT_V)
-        return ERR_EXIST;
+        return (-EEXIST);
 
     uint64_t flags = permissions | PT_V | PT_A;
     if (permissions & PT_W)
@@ -121,11 +117,11 @@ int pt_lookup(pagetable_t root, uint64_t va,
 {
     if (root == NULL || va >= PT_LIMIT ||
         pa == NULL || permissions == NULL)
-        return ERR_INVAL;
+        return (-EINVAL);
 
     uint64_t *leaf = find_leaf(root, va);
     if (leaf == NULL || !(*leaf & PT_V) || !(*leaf & PT_LEAF))
-        return ERR_NOENT;
+        return (-ENOENT);
 
     *pa = decode_pa(*leaf) | (va & (PAGE_SIZE - 1));
     *permissions = *leaf & PT_PERMS;
@@ -136,11 +132,11 @@ int pt_unmap(pagetable_t root, uint64_t va)
 {
     if (root == NULL || va >= PT_LIMIT ||
         (va & (PAGE_SIZE - 1)) != 0)
-        return ERR_INVAL;
+        return (-EINVAL);
 
     uint64_t *leaf = find_leaf(root, va);
     if (leaf == NULL || !(*leaf & PT_V))
-        return ERR_NOENT;
+        return (-ENOENT);
 
     *leaf = 0;
     return 0;

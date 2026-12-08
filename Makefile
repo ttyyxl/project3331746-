@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt
+VALID_MODES := normal page double-free invalid-free panic pt aspace
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -35,6 +35,11 @@ endif
 ifeq ($(MODE),pt)
 CFLAGS += -DTEST_PT
 SOURCES += mm/pt.c mm/pt_test.c
+endif
+
+ifeq ($(MODE),aspace)
+CFLAGS += -DTEST_ASPACE
+SOURCES += mm/pt.c mm/aspace.c mm/aspace_test.c
 endif
 
 .PHONY: all run clean

@@ -1,3 +1,4 @@
+#include <uapi/errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <kernel/mm.h>
@@ -35,7 +36,7 @@ void pt_selftest(void)
 
     uint64_t pa = 0;
     uint64_t perms = 0;
-    require(pt_lookup(root, 0x1000, &pa, &perms) == -2,
+    require(pt_lookup(root, 0x1000, &pa, &perms) == -ENOENT,
             "empty page table lookup failed");
 
     for (size_t i = 0; i < count; ++i) {
@@ -51,7 +52,7 @@ void pt_selftest(void)
                 "pt permissions mismatch");
     }
 
-    require(pt_map(root, addresses[0], (uintptr_t)data, PT_R) == -17,
+    require(pt_map(root, addresses[0], (uintptr_t)data, PT_R) == -EEXIST,
             "duplicate mapping not rejected");
     require(pt_lookup(root, addresses[0], &pa, &perms) == 0 &&
             perms == (PT_R | PT_W | PT_U),
@@ -59,19 +60,19 @@ void pt_selftest(void)
 
     uint64_t stable = page_free_count();
     require(pt_map(root, 0x80000000UL, (uintptr_t)data,
-                   PT_R | PT_W | PT_X) == -22,
+                   PT_R | PT_W | PT_X) == -EINVAL,
             "writable executable mapping accepted");
     require(pt_map(root, 0x80000000UL, (uintptr_t)data,
-                   PT_W) == -22,
+                   PT_W) == -EINVAL,
             "write without read accepted");
     require(pt_map(root, 0x80000001UL, (uintptr_t)data,
-                   PT_R) == -22,
+                   PT_R) == -EINVAL,
             "unaligned virtual address accepted");
     require(pt_map(root, 0x80000000UL, (uintptr_t)data + 1,
-                   PT_R) == -22,
+                   PT_R) == -EINVAL,
             "unaligned physical address accepted");
     require(pt_map(root, 1UL << 38, (uintptr_t)data,
-                   PT_R) == -22,
+                   PT_R) == -EINVAL,
             "out of range virtual address accepted");
     require(page_free_count() == stable,
             "invalid mapping leaked pages");
@@ -81,13 +82,13 @@ void pt_selftest(void)
                 "pt unmap failed");
         pa = 0x1234;
         perms = 0x5678;
-        require(pt_lookup(root, addresses[i], &pa, &perms) == -2,
+        require(pt_lookup(root, addresses[i], &pa, &perms) == -ENOENT,
                 "unmapped address still found");
         require(pa == 0x1234 && perms == 0x5678,
                 "failed lookup modified outputs");
     }
 
-    require(pt_unmap(root, addresses[0]) == -2,
+    require(pt_unmap(root, addresses[0]) == -ENOENT,
             "repeated unmap not rejected");
 
     pt_destroy(root);
