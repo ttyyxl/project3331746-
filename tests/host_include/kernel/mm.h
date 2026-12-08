@@ -1,0 +1,19 @@
+#ifndef LITHEOS_TEST_HOST_MM_H
+#define LITHEOS_TEST_HOST_MM_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define PAGE_SIZE 4096UL
+
+struct aspace;
+struct trapframe;
+
+void page_init(uint64_t dtb_addr);
+void *page_alloc(void);
+void page_free(void *page);
+uint64_t page_free_count(void);
+struct trapframe *as_trapframe(struct aspace *as);
+void as_destroy(struct aspace *as);
+
+#endif

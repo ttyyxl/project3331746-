@@ -5,6 +5,14 @@
 
 #include "proc_internal.h"
 
+/*
+ * A-owned public API required for opaque address spaces:
+ *   struct trapframe *as_trapframe(struct aspace *as);
+ * The declaration is kept local until A publishes it in include/kernel/mm.h.
+ * The returned pointer is borrowed and remains valid until as_destroy(as).
+ */
+extern struct trapframe *as_trapframe(struct aspace *as);
+
 static struct proc proc_table[NPROC];
 static struct proc *current_proc;
 static struct spinlock table_lock;
@@ -146,6 +154,99 @@ struct aspace *proc_aspace(struct proc *p)
 struct trapframe *proc_trapframe(struct proc *p)
 {
     return p ? p->trapframe : NULL;
+}
+
+int proc_bind_aspace(struct proc *p, struct aspace *as)
+{
+    require_initialized();
+    if (p == NULL || as == NULL)
+        return -EINVAL;
+
+    /*
+     * Never inspect A's private struct aspace.  A supplies the matching
+     * borrowed trapframe through its public accessor.  Until ownership is
+     * transferred, the caller remains responsible for as_destroy(as).
+     */
+    struct trapframe *tf = as_trapframe(as);
+    if (tf == NULL || ((uintptr_t)tf % _Alignof(struct trapframe)) != 0)
+        return -EINVAL;
+
+    spin_lock(&table_lock);
+    size_t i = slot_index(p);
+    if (i == NPROC) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+    if (p->state != EMBRYO || p == current_proc || stacks[i].busy ||
+        stacks[i].base == NULL || p->kstack != stacks[i].base ||
+        p->aspace != NULL || p->trapframe != NULL) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+    /* An A-owned aspace may have exactly one B process owner. */
+    for (size_t j = 0; j < NPROC; j++) {
+        if (proc_table[j].aspace == as) {
+            spin_unlock(&table_lock);
+            return -EBUSY;
+        }
+    }
+
+    /* Pair publication is one critical section; EMBRYO is not schedulable. */
+    p->aspace = as;
+    p->trapframe = tf;
+    spin_unlock(&table_lock);
+    return 0;
+}
+
+int proc_unbind_aspace(struct proc *p)
+{
+    require_initialized();
+    if (p == NULL)
+        return -EINVAL;
+
+    spin_lock(&table_lock);
+    size_t i = slot_index(p);
+    if (i == NPROC) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+    if (p->state != EMBRYO || p == current_proc || stacks[i].busy) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+
+    struct aspace *as = p->aspace;
+    struct trapframe *tf = p->trapframe;
+    if (as == NULL && tf == NULL) {
+        spin_unlock(&table_lock);
+        return 0; /* Idempotent construction rollback. */
+    }
+    if (as == NULL || tf == NULL)
+        panic("proc_unbind_aspace: incomplete address-space binding");
+    if (stacks[i].base == NULL || p->kstack != stacks[i].base)
+        panic("proc_unbind_aspace: kernel stack ownership mismatch");
+
+    /*
+     * Keep the pair registered while destruction runs so another process
+     * cannot claim the same aspace.  The EMBRYO is not schedulable, and busy
+     * prevents release/reuse.  The destroy call must not run under table_lock.
+     */
+    stacks[i].busy = true;
+    spin_unlock(&table_lock);
+
+    if (as_trapframe(as) != tf)
+        panic("proc_unbind_aspace: trapframe does not belong to address space");
+    as_destroy(as);
+
+    spin_lock(&table_lock);
+    if (slot_index(p) != i || p->state != EMBRYO || !stacks[i].busy ||
+        p->aspace != as || p->trapframe != tf)
+        panic("proc_unbind_aspace: reservation changed during destroy");
+    p->aspace = NULL;
+    p->trapframe = NULL;
+    stacks[i].busy = false;
+    spin_unlock(&table_lock);
+    return 0;
 }
 
 uint64_t proc_kstack_top(struct proc *p)

@@ -407,3 +407,24 @@ A的aspace-run.log包含映射、OOM回滚、copy、clone、heap、stats及生�
 A可据include/kernel/proc.h的proc_kstack_top约定继续开发：真实4096字节栈的one-past-end地址，非零时16字节对齐，0表示无可用栈，调用者保证资源存活。生产栈代码与旧RV64通过版本相同；新版独立交付测试尚待目标证据核实。proc_aspace/proc_trapframe仍返回PCB借用指针，本轮没有exec、用户返回或地址空间绑定实现。
 
 独立包需要kernel/sync.c作为真实表锁依赖，但不需要kernel/syscall.c、user/或旧完整测试工程。精确10文件候选清单和验收后git add/commit命令见B_V01_KSTACK_ACCEPTANCE.md第9节。未修改A/C代码、未合并A1；目标复测通过后沿用既有授权本地提交，远程失败不强推或更改remote。
+
+## v0.1 进程地址空间绑定接口增量（2026-12-08）
+
+B 侧新增：
+```c
+int proc_bind_aspace(struct proc *p, struct aspace *as);
+int proc_unbind_aspace(struct proc *p);
+```
+
+`proc_bind_aspace()` 只接受有有效内核栈、未绑定资源的非 current `EMBRYO`，并拒绝同一个 aspace 被第二个进程重复持有。成功时在同一进程表临界区内成对发布 `p->aspace` 与 `p->trapframe`；aspace 所有权转交进程，TF 仍由 A 的 aspace 持有。失败时不转移所有权，调用者负责 `as_destroy(as)`。`proc_unbind_aspace()` 仅用于未激活 EMBRYO 的构造失败回滚：销毁期间保留 pair 并置 busy，锁外调用 `as_destroy()`，完成后成对清空 PCB 指针，再调用 `proc_release_slot()`。不允许 B 单独释放 TF，也不读取 A 私有 aspace 字段。
+
+**待 A 交付的最小公共依赖：**
+```c
+struct trapframe;
+struct trapframe *as_trapframe(struct aspace *as);
+```
+建议放入 A-owned `include/kernel/mm.h`，实现于 `mm/aspace.c`。返回 A-owned trapframe 的借用指针，生命周期截止 `as_destroy(as)`。B 当前 `kernel/proc.c` 以局部 extern 声明该符号；统一内核真实链接须等待 A 提交实现。测试桩不代表真实 A getter 已通过。
+
+A 的 `arch_user_return()` 应负责设置 `kernel_satp/kernel_sp/kernel_trap/kernel_hartid` 等特权字段；B 负责用户寄存器。当前不实现 exec 地址空间替换、RUNNABLE/current 发布、调度或 U-mode 运行。`SYS_EXEC` 仍 `-ENOSYS`。
+
+本轮宿主回归 22/22、`kernel_selftest.c` CASE 0–5 严格警告语法检查 6/6、内核栈宿主 case 0–3 通过，`git diff --check` 通过。RV64 编译/链接/QEMU 及 A 真实 aspace getter 联调仍 NOT_RUN/BLOCKED。详见 `B_V01_PROCESS_ASPACE_BINDING_REPORT_DRAFT.md`。

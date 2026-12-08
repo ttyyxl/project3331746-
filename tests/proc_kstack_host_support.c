@@ -70,3 +70,39 @@ uint64_t page_free_count(void)
     for (size_t i = 0; i < NPROC + 2; i++) if (!used[i]) n++;
     return n;
 }
+
+/* Host-only opaque aspace test double for B's ownership/binding tests. */
+struct host_test_aspace_storage {
+    struct trapframe tf;
+    bool active;
+};
+static struct host_test_aspace_storage host_aspace;
+static unsigned host_aspace_destroy_count;
+
+struct aspace *host_test_aspace_create(void)
+{
+    if (host_aspace.active)
+        panic("HOST aspace already active");
+    host_aspace.active = true;
+    return (struct aspace *)&host_aspace;
+}
+
+struct trapframe *as_trapframe(struct aspace *as)
+{
+    if (as != (struct aspace *)&host_aspace || !host_aspace.active)
+        return NULL;
+    return &host_aspace.tf;
+}
+
+void as_destroy(struct aspace *as)
+{
+    if (as != (struct aspace *)&host_aspace || !host_aspace.active)
+        panic("HOST invalid/double aspace destroy");
+    host_aspace.active = false;
+    host_aspace_destroy_count++;
+}
+
+unsigned host_test_aspace_destroy_count(void)
+{
+    return host_aspace_destroy_count;
+}

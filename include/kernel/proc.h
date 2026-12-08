@@ -143,6 +143,19 @@ void proc_init(void);   /* boot-time: mark all slots UNUSED, current=NULL */
 struct proc *proc_current(void);
 struct aspace *proc_aspace(struct proc *p);
 struct trapframe *proc_trapframe(struct proc *p);
+/*
+ * v0.1 construction-only binding.  p must be an exclusively owned EMBRYO
+ * with a valid kernel stack and no existing address space.  On success,
+ * ownership of as transfers to p; the trapframe is borrowed from A's
+ * as_trapframe(as) accessor and must never be freed separately.  On failure,
+ * the caller retains ownership of as and must call as_destroy(as).
+ *
+ * Unbind is only valid for an inactive EMBRYO.  It clears the matched pair
+ * and destroys the owned address space outside the process-table lock.
+ * This is rollback for construction, not the later exec/exit replacement path.
+ */
+int proc_bind_aspace(struct proc *p, struct aspace *as);
+int proc_unbind_aspace(struct proc *p);
 /* One-past-end of the owned 4096-byte kernel stack, 16-byte aligned.
  * Returns 0 for NULL, foreign/UNUSED slots or unavailable/invalid stacks.
  * Borrowed address: caller must keep the process and its stack alive.
