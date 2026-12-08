@@ -1,22 +1,63 @@
 #include <stdint.h>
+#include <kernel/arch.h>
+#include <kernel/panic.h>
+#include <kernel/uart.h>
 
-#define UART_BASE 0x10000000UL
-
-static void uart_putc(char c)
+static uint64_t read_sstatus(void)
 {
-    volatile uint8_t *uart = (volatile uint8_t *)UART_BASE;
-    while ((uart[5] & 0x20) == 0) {
-    }
-    uart[0] = (uint8_t)c;
+    uint64_t value;
+    __asm__ volatile("csrr %0, sstatus"
+                     : "=r"(value) : : "memory");
+    return value;
 }
 
-static void uart_puts(const char *s)
+static void irq_selftest(void)
 {
-    while (*s) {
-        if (*s == '\n')
-            uart_putc('\r');
-        uart_putc(*s++);
-    }
+    /*
+     * This early test requires every supervisor interrupt source disabled.
+     * entry.S clears sie; trap handling is not installed yet.
+     */
+    uint64_t sources;
+    __asm__ volatile("csrr %0, sie" : "=r"(sources));
+    if (sources != 0)
+        panic("IRQ test requires sie=0");
+
+    uint64_t original = arch_irq_save();
+
+    /* Already-disabled entry and nested save/restore. */
+    uint64_t outer = arch_irq_save();
+    uint64_t inner = arch_irq_save();
+    if (outer != 0 || inner != 0)
+        panic("IRQ disabled save failed");
+
+    arch_irq_restore(inner);
+    arch_irq_restore(outer);
+    if (read_sstatus() & ARCH_SSTATUS_SIE)
+        panic("IRQ disabled restore failed");
+
+    /*
+     * Temporarily enable global SIE with sie=0:
+     * no supervisor interrupt source can be delivered.
+     */
+    arch_irq_restore(ARCH_SSTATUS_SIE);
+    if (!(read_sstatus() & ARCH_SSTATUS_SIE))
+        panic("IRQ enable failed");
+
+    outer = arch_irq_save();
+    inner = arch_irq_save();
+    if (outer != ARCH_SSTATUS_SIE || inner != 0)
+        panic("IRQ enabled save failed");
+
+    arch_irq_restore(inner);
+    if (read_sstatus() & ARCH_SSTATUS_SIE)
+        panic("IRQ nested restore enabled too early");
+
+    arch_irq_restore(outer);
+    if (!(read_sstatus() & ARCH_SSTATUS_SIE))
+        panic("IRQ outer restore failed");
+
+    arch_irq_restore(original);
+    uart_puts("IRQ save/restore selftest: OK\n");
 }
 
 void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
@@ -24,13 +65,20 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     (void)dtb_addr;
     uart_puts("\nLitheOS boot\n");
 
-    if (hart_id != 0) {
-        uart_puts("ERROR: expected hart 0\n");
-    } else {
-        uart_puts("Boot hart: 0\n");
-        uart_puts("Kernel entered S-mode via OpenSBI\n");
-        uart_puts("UART polling output: OK\n");
-    }
+    if (hart_id != 0)
+        panic("expected hart 0");
+
+    uart_puts("Boot hart: 0\n");
+    uart_puts("Kernel entered S-mode via OpenSBI\n");
+    uart_puts("UART polling output: OK\n");
+
+    irq_selftest();
+
+#ifdef TEST_PANIC
+    panic("intentional panic test");
+#endif
+
+    uart_puts("Early platform interfaces: OK\n");
 
     for (;;) {
         __asm__ volatile("wfi");
