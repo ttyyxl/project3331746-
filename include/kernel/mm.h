@@ -37,6 +37,8 @@ void as_destroy(struct aspace *as);
 int as_map_zero(struct aspace *as, uint64_t va,
                 size_t len, uint32_t perm);
 int as_unmap(struct aspace *as, uint64_t va, size_t len);
+/* Call once after ELF mappings, before heap use. */
+int as_heap_init(struct aspace *as, uint64_t elf_end);
 int as_resize_heap(struct aspace *as, int64_t delta,
                    uint64_t *old_brk);
 uint64_t as_satp(const struct aspace *as);

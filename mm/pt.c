@@ -128,17 +128,53 @@ int pt_lookup(pagetable_t root, uint64_t va,
     return 0;
 }
 
+static int table_empty(pagetable_t table)
+{
+    for (unsigned i = 0; i < 512; ++i) {
+        if (table[i] & PT_V)
+            return 0;
+    }
+    return 1;
+}
+
 int pt_unmap(pagetable_t root, uint64_t va)
 {
     if (root == NULL || va >= PT_LIMIT ||
         (va & (PAGE_SIZE - 1)) != 0)
-        return (-EINVAL);
+        return -EINVAL;
 
-    uint64_t *leaf = find_leaf(root, va);
-    if (leaf == NULL || !(*leaf & PT_V))
-        return (-ENOENT);
+    pagetable_t tables[3];
+    uint64_t *parents[2];
+    tables[0] = root;
+
+    for (unsigned depth = 0; depth < 2; ++depth) {
+        uint64_t *slot =
+            &tables[depth][index_at(va, 2 - depth)];
+        if (!(*slot & PT_V))
+            return -ENOENT;
+        if (*slot & PT_LEAF)
+            panic("unexpected huge page in pt");
+
+        parents[depth] = slot;
+        tables[depth + 1] =
+            (pagetable_t)(uintptr_t)decode_pa(*slot);
+    }
+
+    uint64_t *leaf = &tables[2][index_at(va, 0)];
+    if (!(*leaf & PT_V))
+        return -ENOENT;
+    if (!(*leaf & PT_LEAF))
+        panic("invalid level zero page table entry");
 
     *leaf = 0;
+
+    for (unsigned depth = 2; depth > 0; --depth) {
+        if (!table_empty(tables[depth]))
+            break;
+        *parents[depth - 1] = 0;
+        page_free(tables[depth]);
+    }
+
     return 0;
 }
 

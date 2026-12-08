@@ -39,7 +39,7 @@ endif
 
 ifeq ($(MODE),aspace)
 CFLAGS += -DTEST_ASPACE
-SOURCES += mm/pt.c mm/aspace.c mm/aspace_test.c
+SOURCES += mm/pt.c mm/aspace.c mm/uaccess.c mm/aspace_test.c
 endif
 
 .PHONY: all run clean

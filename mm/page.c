@@ -1,3 +1,4 @@
+#include <uapi/abi.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <kernel/arch.h>
@@ -19,6 +20,8 @@ static struct free_page *free_list;
 static uint8_t allocated[MAX_PAGES];
 static uintptr_t managed_start;
 static uint64_t free_pages;
+static uint64_t total_pages;
+static uint64_t alloc_failures;
 static int initialized;
 
 static uintptr_t align_up(uintptr_t value)
@@ -67,6 +70,8 @@ void page_init(uint64_t dtb_addr)
         ++free_pages;
     }
 
+    total_pages = free_pages;
+    alloc_failures = 0;
     initialized = 1;
     arch_irq_restore(flags);
 }
@@ -80,6 +85,8 @@ void *page_alloc(void)
 
     struct free_page *page = free_list;
     if (page == NULL) {
+        if (alloc_failures != UINT64_MAX)
+            ++alloc_failures;
         arch_irq_restore(flags);
         return NULL;
     }
@@ -139,4 +146,21 @@ uint64_t page_free_count(void)
     uint64_t count = free_pages;
     arch_irq_restore(flags);
     return count;
+}
+
+void mem_stats(struct meminfo_v1 *out)
+{
+    uint64_t flags = arch_irq_save();
+
+    if (!initialized || out == NULL)
+        panic("invalid mem_stats call");
+
+    out->version = UAPI_VERSION;
+    out->size = sizeof(*out);
+    out->total_pages = total_pages;
+    out->free_pages = free_pages;
+    out->allocated_pages = total_pages - free_pages;
+    out->alloc_failures = alloc_failures;
+
+    arch_irq_restore(flags);
 }
