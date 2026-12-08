@@ -347,3 +347,63 @@ fatal: Unable to create 'D:/vmwareshare/project3331746-/.git/index.lock': Permis
 
 没有成功push，因此不生成成功上传过程记录、不递增次数。团队阶段编号与B本阶段上传次数尚待用户确认，不能自行把v0.1认定为第1阶段。本文仍是交接说明，不是上传记录。
 
+## A 第一阶段内存管理交付与 B 依赖更新
+
+2026-12-08增量记录：用户通知A已在30d2ce9交付用户映射、copy系列、深复制、堆调整与统计，交接文档为docs/handoff/A_STAGE1_MEMORY.md，证据目录为docs/evidence/A_stage1_upload7/；新增as_heap_init(as, elf_end)。上述属于A交付声明，不计为B贡献或B消费者验证。
+
+本轮实际本地origin/A1仍是25db4f1，30d2ce9对象不存在；git fetch origin A1因.git/FETCH_HEAD Permission denied失败。祖先检查和增量diff返回128，不能判断新旧提交关系。新文档与evidence尚未读取，不能沿用旧版代码推断新版实现状态。
+
+详见B_A_STAGE1_DEPENDENCY_AUDIT.md受阻初稿。待取得真实对象后逐项核对函数实现、调用点、软件/RV64/QEMU证据、普通内核构建源清单及as_heap_init调用顺序。其返回类型、elf_end定义与对齐、栈顺序、重复调用和失败规则当前均不冻结。
+
+B的PCB仍持有A私有aspace指针，完整用户运行仍需分页/trampoline/trap及上下文返回等依赖；不能将A所述aspace测试模式当成生产目标已可链接。当前不调整B ELF加载代码、不复制A内存源码或修改A Makefile，不改变B锁所有权和公共布局。
+
+本轮没有重做Ubuntu memset源码修复、失败停止机制或17/17宿主测试；修复后的B目标编译、原子反汇编、QEMU和用户ELF测试仍为NOT_RUN。保留所有历史段落，新增审查不覆盖此前记录。未merge/cherry-pick或commit/push。
+
+
+### 取得真实提交后的审查更新（2026-12-08）
+
+上面的 fetch 受阻段保留为历史。用户手工获取对象后，本轮已实际读取 30d2ce9552820f15dc0f17b236c06c8c95f05336 的交接文档、全部15份 evidence 文件、内存实现和测试。25db4f1 是其祖先（git merge-base 检查退出0）；增量23文件、+1695/-14。当前 origin/A1 为9773850，仅在该代码提交后补充了A第7次上传过程记录；该记录也已读取。B仍在dev-B，HEAD为38c9fa18c1bea8b3e12f205945ce424f2a567200，没有接入A分支代码。
+
+| 依赖 | 新的真实状态 | B消费边界 |
+|---|---|---|
+| as_create/destroy/satp、map/unmap | A已有实现及非激活地址空间自测 | as_satp仅编码，不启用分页；不表示进程可运行 |
+| uaccess_check、copyin/out/instr | A已有实现，跨页/权限/溢出/失败路径有QEMU自测标记 | 要求aspace有效、映射稳定、内核缓冲有效和物理内存可访问；普通目标尚未全部链接 |
+| as_clone | 深复制用户页/权限/用户寄存器和堆字段，失败回滚 | kernel_*不复制；没有trampoline适配，不等于B fork |
+| as_heap_init / resize | A已有实现及堆自测 | elf_end最终PT_LOAD定义和加载顺序仍待A/B正式确认 |
+| mem_stats | page.c中实现，A普通模式已选入 | 只接内核指针；未来B使用临时结构及copyout |
+| TF公共取得方式 | A私有aspace持有TF，尚无公共借用访问器 | B不能读取A私有结构，需A/B确认公共通道 |
+| B真实spinlock | B原实现保留 | 本次内存交付不替代B的RV64编译/原子检查/QEMU测试 |
+
+as_heap_init实际原型为 int as_heap_init(struct aspace *as, uint64_t elf_end)。它要求有效、未激活且未初始化堆的地址空间，ELF映射后、堆使用前调用一次；自行向上页对齐，heap_start=brk=对齐后的起点，上限0x3fffb000。重复初始化或越界返回-EINVAL，堆候选区已有映射返回-EEXIST，检查失败不改变堆字段。没有heap_end/heap_limit私有字段。源码允许栈在堆扫描范围外预先存在，但未冻结最终栈/guard装配顺序。尚无实际B ELF加载器或消费者调用；不能把blob末地址或仅16字节对齐的_end直接当成已确认elf_end。
+
+A的aspace-run.log包含映射、OOM回滚、copy、clone、heap、stats及生命周期OK，运行环境为OpenSBI v0.9、RV64单hart、S-mode QEMU。aspace-build.log只有“Nothing to be done”；其他六模式有GCC命令。A后继上传记录说明脚本观察15秒后主动终止，并明确脚本未归档、amend后未重测。证据支持软件页表自测运行，不能推导最终commit干净重编译、硬件分页隔离、真实U-mode或B独立复现通过。
+
+统一内核需要显式对齐A的page/pt/aspace/uaccess与B的proc/syscall/sync源清单，且每个符号/入口只选一份。A普通Makefile仅含page，完整地址空间仅在aspace模式；B tests仍固定CBC平台快照，不可仅替换A_ROOT冒充接入。不得复制A私有内存实现进B目录或修改A Makefile规避问题。
+
+详细接口/测试对应表、证据清单、as_heap_init待确认问题、构建接入方案和Ubuntu待执行命令见B_A_STAGE1_DEPENDENCY_AUDIT.md。本轮仅修改这两份B文档；不修改已有memset修复、生产源或冻结ABI，不执行merge/cherry-pick/commit/push。B修复后的RV64编译、原子反汇编、QEMU及用户ELF验证仍为NOT_RUN，宿主17/17只保留为历史记录。dirent_v1自然对齐歧义未因本次交付解决。
+
+## v0.1 进程内核栈接口增量（2026-12-08，目标验证待执行）
+
+本节为B本轮实际增量，保留前面的历史状态。公共头include/kernel/proc.h新增uint64_t proc_kstack_top(struct proc *p)，既有proc_aspace/proc_trapframe签名及借用指针语义不变。
+
+- 成功预留EMBRYO现在调用A公开page_alloc取得一页4096字节内核栈；没有地址空间/用户上下文，不可调度。
+- 栈顶为真实持有页的base+4096，表示one-past-end；检查所有权、对齐和加法溢出。NULL、外来指针、UNUSED、构造/释放中、无栈或字段不一致返回0；A必须检查非零后才能用作SP。调用者保持资源存活，不持B表锁调用。
+- 私有所有权及busy记录不改变PCB/trapframe/context公共布局。分配/释放均在table_lock外；OOM清回UNUSED，PID不回退；release只接受非current、其他资源已清理的合法EMBRYO，不在该栈上运行时回收。
+- 栈没有guard page。一页仅为v0.1资源基础选择，未验证完整调用链栈容量；当前物理地址在未启用分页的S-mode可访问，分页后的映射需A保证。
+- aspace/TF访问器继续读取当前PCB字段，当前尚未绑定。A的TF由其aspace管理，B不直接读取私有结构或重复释放。未来exec须成对更新两个指针；本轮SYS_EXEC仍-ENOSYS，NOT_IMPLEMENTED。
+
+给A：上述接口已有源码和宿主桩证据，但RV64编译、链接及QEMU仍NOT_RUN，不能宣称已通过用户返回联调。还需A公共TF取得接口和arch_user_return真实交付。
+
+给C：公共头及现有访问器可用于编写消费者；不要依赖PCB偏移。预留/释放仍是B私有构造辅助，不扩大C公共生命周期ABI。本轮不提供mutex、sleep/wakeup或完整进程运行能力。
+
+宿主MSVC实际编译链接后4个资源/错误诊断场景PASS，原有工具17/17 PASS；使用的分配器和锁是明确标注的测试桩，不是A分配器或B原子锁验收。A30d2ce9精确源码导出与字节匹配通过，但目标入口因缺RV64编译器停止。详情、原始日志索引及Ubuntu命令见B_V01_KSTACK_REPORT_DRAFT.md。
+
+独立目标入口：python3 -B tests/run_proc_kstack_tests.py --mode rv64 --out build/b-kstack-rv64-ubuntu-01。必须使用全新目录；通过后再评审反汇编、A真实页分配器/B真实sync运行结果。没有合并、cherry-pick、commit或push，本轮停在v0.1等待审查。
+
+## 纯内核栈独立交付准备（2026-12-08）
+
+用户已批准移除无关syscall测试依赖。新版tests/proc_kstack_selftest.c和run_proc_kstack_tests.py已不再包含SYS_EXEC测试或链接kernel/syscall.c；生产syscall文件完全保留，exec仍NOT_IMPLEMENTED。四个栈场景未删减，宿主桩复测4/4 PASS（build/b-kstack-pure-host-20261208-01）；纯栈RV64复测等待Ubuntu新目录build/b-kstack-rv64-pure-ubuntu-01，不能把旧混合测试的4/4直接转记为新版通过。
+
+A可据include/kernel/proc.h的proc_kstack_top约定继续开发：真实4096字节栈的one-past-end地址，非零时16字节对齐，0表示无可用栈，调用者保证资源存活。生产栈代码与旧RV64通过版本相同；新版独立交付测试尚待目标证据核实。proc_aspace/proc_trapframe仍返回PCB借用指针，本轮没有exec、用户返回或地址空间绑定实现。
+
+独立包需要kernel/sync.c作为真实表锁依赖，但不需要kernel/syscall.c、user/或旧完整测试工程。精确10文件候选清单和验收后git add/commit命令见B_V01_KSTACK_ACCEPTANCE.md第9节。未修改A/C代码、未合并A1；目标复测通过后沿用既有授权本地提交，远程失败不强推或更改remote。
