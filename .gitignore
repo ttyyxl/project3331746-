@@ -1,3 +1,5 @@
 *.img
 *.o
-kernel
+/build/
+kernel.elf
+*.elf
