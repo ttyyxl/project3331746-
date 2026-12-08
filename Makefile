@@ -7,6 +7,7 @@ CFLAGS += $(EXTRA_CFLAGS)
 
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c
 SOURCES += kernel/main.c kernel/uart.c kernel/panic.c
+SOURCES += mm/page.c mm/page_test.c
 HEADERS := $(wildcard include/kernel/*.h)
 
 .PHONY: all run clean

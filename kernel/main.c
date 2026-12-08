@@ -1,7 +1,10 @@
+#include <kernel/mm.h>
 #include <stdint.h>
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
+
+void page_selftest(void);
 
 static uint64_t read_sstatus(void)
 {
@@ -62,7 +65,6 @@ static void irq_selftest(void)
 
 void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 {
-    (void)dtb_addr;
     uart_puts("\nLitheOS boot\n");
 
     if (hart_id != 0)
@@ -73,6 +75,8 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     uart_puts("UART polling output: OK\n");
 
     irq_selftest();
+    page_init(dtb_addr);
+    page_selftest();
 
 #ifdef TEST_PANIC
     panic("intentional panic test");
