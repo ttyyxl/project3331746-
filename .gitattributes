@@ -2,3 +2,6 @@
 # Preserve raw serial evidence, including CR characters.
 docs/evidence/A_stage2_arch_baseline/*.log -text -whitespace
 docs/evidence/A_stage2_arch_timer/*.log -text -whitespace
+
+# Preserve raw A/B integration logs.
+docs/evidence/A_stage2_ab_return/*.log -text -whitespace
