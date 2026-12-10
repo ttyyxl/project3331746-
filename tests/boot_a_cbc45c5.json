@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "build": ["make", "-B"],
+  "qemu": ["qemu-system-riscv64", "-machine", "virt", "-bios", "default", "-m", "128M", "-smp", "1", "-nographic", "-kernel", "build/kernel.elf"],
+  "success_pattern": "Early platform interfaces: OK",
+  "panic_pattern": "PANIC:",
+  "build_timeout": 120,
+  "boot_timeout": 30
+}
