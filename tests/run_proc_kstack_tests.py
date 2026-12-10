@@ -55,7 +55,8 @@ def main():
         "B_sha256": {f: hashlib.sha256((root / f).read_bytes()).hexdigest()
                      for f in ["kernel/proc.c", "kernel/runqueue.c", "include/kernel/runqueue.h",
                                "kernel/proc_internal.h", "kernel/sync.c",
-                               "include/kernel/proc.h", "tests/proc_kstack_selftest.c",
+                       "include/kernel/proc.h", "include/kernel/sync.h",
+                       "tests/proc_kstack_selftest.c",
                                "tests/proc_kstack_host_support.c",
                                "tests/run_proc_kstack_tests.py"]}})
     print("A_MEMORY_ROOT=" + str(a), flush=True)

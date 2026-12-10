@@ -1,6 +1,7 @@
 /* HOST TEST STUBS ONLY. Never link these into a RISC-V kernel. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <kernel/arch.h>
 #include <kernel/mm.h>
 #include <kernel/panic.h>
 #include <kernel/proc.h>
@@ -14,6 +15,8 @@ _Alignas(4096)
 static unsigned char pool[NPROC + 2][4096];
 static bool used[NPROC + 2];
 static unsigned locks_held;
+static uint64_t host_sstatus = ARCH_SSTATUS_SIE;
+static uint64_t outer_irq_flags;
 
 _Noreturn void panic(const char *msg)
 {
@@ -30,15 +33,50 @@ void spin_init(struct spinlock *lk, const char *name)
 }
 void spin_lock(struct spinlock *lk)
 {
+    uint64_t flags = arch_irq_save();
+    if (locks_held == 0)
+        outer_irq_flags = flags;
+    else if ((flags & ARCH_SSTATUS_SIE) != 0)
+        panic("HOST SIE enabled inside nested lock");
     if (lk->locked) panic("HOST recursive lock");
     lk->locked = 1;
     locks_held++;
 }
 void spin_unlock(struct spinlock *lk)
 {
+    uint64_t flags = arch_irq_save();
+    if ((flags & ARCH_SSTATUS_SIE) != 0 && locks_held != 0)
+        panic("HOST unlock with SIE enabled");
     if (!lk->locked || !locks_held) panic("HOST invalid unlock");
     lk->locked = 0;
     locks_held--;
+    if (locks_held == 0)
+        arch_irq_restore(outer_irq_flags);
+}
+
+uint64_t arch_irq_save(void)
+{
+    uint64_t flags = host_sstatus & ARCH_SSTATUS_SIE;
+    host_sstatus &= ~ARCH_SSTATUS_SIE;
+    return flags;
+}
+
+void arch_irq_restore(uint64_t flags)
+{
+    if ((flags & ARCH_SSTATUS_SIE) != 0)
+        host_sstatus |= ARCH_SSTATUS_SIE;
+    else
+        host_sstatus &= ~ARCH_SSTATUS_SIE;
+}
+
+void spin_assert_schedulable(void)
+{
+    uint64_t flags = arch_irq_save();
+    if ((flags & ARCH_SSTATUS_SIE) != 0)
+        panic("HOST scheduler entered with SIE enabled");
+    if (locks_held != 0)
+        panic("HOST scheduler entered while holding spinlock");
+    arch_irq_restore(flags);
 }
 
 void page_init(uint64_t dtb) { (void)dtb; }

@@ -43,6 +43,14 @@ void spin_lock(struct spinlock *lk);
 void spin_unlock(struct spinlock *lk);
 bool spin_holding(struct spinlock *lk);
 
+/*
+ * B-private scheduler precondition assertion.  The caller must already have
+ * disabled S-mode interrupts; this checks that SIE is still clear and that
+ * no spinlock nesting is active.  It does not change the caller's IRQ state.
+ * A/C must not use this as a general locking or scheduling interface.
+ */
+void spin_assert_schedulable(void);
+
 void mutex_init(struct mutex *m, const char *name);
 void mutex_lock(struct mutex *m);
 void mutex_unlock(struct mutex *m);

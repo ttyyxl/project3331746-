@@ -28,6 +28,9 @@ static bool initialized;
 static struct {
     void *base;
     bool busy;
+    proc_first_entry_fn first_entry;
+    bool first_run_pending;
+    bool ever_dispatched;
 } stacks[NPROC];
 
 _Static_assert(PAGE_SIZE == 4096 && PAGE_SIZE % 16 == 0,
@@ -57,6 +60,39 @@ static void require_initialized(void)
         panic("proc: initialization required");
 }
 
+/*
+ * Every new process starts through this B-owned trampoline.  Its callback is
+ * supplied by the creator; a user process passes A3's arch_user_return.
+ * The callback must not return (a returning kernel-thread entry is handled by
+ * the later process-lifecycle work, not by silently falling off this frame).
+ */
+static _Noreturn void proc_first_run_entry(void)
+{
+    struct proc *p;
+    proc_first_entry_fn entry;
+
+    spin_lock(&table_lock);
+    p = current_proc;
+    size_t i = slot_index(p);
+    if (i == NPROC || p->state != RUNNING || stacks[i].busy ||
+        stacks[i].first_entry == NULL || !stacks[i].first_run_pending ||
+        p->aspace == NULL ||
+        p->trapframe == NULL)
+        panic("proc first-run: invalid current process");
+    entry = stacks[i].first_entry;
+    stacks[i].first_entry = NULL;
+    stacks[i].first_run_pending = false;
+    spin_unlock(&table_lock);
+
+    entry(p);
+    panic("proc first-run: entry callback returned");
+}
+
+uintptr_t proc_first_run_entry_address(void)
+{
+    return (uintptr_t)&proc_first_run_entry;
+}
+
 void proc_init(void)
 {
     if (initialized)
@@ -68,6 +104,9 @@ void proc_init(void)
         clear_slot(&proc_table[i]);
         stacks[i].base = NULL;
         stacks[i].busy = false;
+        stacks[i].first_entry = NULL;
+        stacks[i].first_run_pending = false;
+        stacks[i].ever_dispatched = false;
     }
     current_proc = NULL;
     next_pid = 1;
@@ -92,6 +131,9 @@ int proc_reserve_slot(struct proc **out)
         proc_table[i].pid = (pid_t)next_pid++;
         proc_table[i].state = EMBRYO;
         stacks[i].busy = true;
+        stacks[i].first_entry = NULL;
+        stacks[i].first_run_pending = false;
+        stacks[i].ever_dispatched = false;
         spin_unlock(&table_lock);
 
         /* page_init must already have run. Do not nest allocator locks
@@ -101,6 +143,9 @@ int proc_reserve_slot(struct proc **out)
         if (stack == NULL) {
             clear_slot(&proc_table[i]);
             stacks[i].busy = false;
+            stacks[i].first_entry = NULL;
+            stacks[i].first_run_pending = false;
+            stacks[i].ever_dispatched = false;
             spin_unlock(&table_lock);
             return -ENOMEM; /* next_pid is intentionally not rolled back. */
         }
@@ -125,7 +170,7 @@ void proc_release_slot(struct proc *p)
     spin_lock(&table_lock);
     size_t i = slot_index(p);
     if (i == NPROC || p->state != EMBRYO || p == current_proc ||
-        stacks[i].busy)
+        stacks[i].busy || stacks[i].ever_dispatched)
         panic("proc_release_slot: invalid reservation");
     bool queued = false;
     if (runqueue_contains(&ready_queue, p, &queued) != 0 || queued)
@@ -146,12 +191,63 @@ void proc_release_slot(struct proc *p)
     spin_lock(&table_lock);
     clear_slot(p);
     stacks[i].busy = false;
+    stacks[i].first_entry = NULL;
+    stacks[i].first_run_pending = false;
+    stacks[i].ever_dispatched = false;
     spin_unlock(&table_lock);
 }
 
 struct proc *proc_current(void)
 {
-    return current_proc;
+    if (!initialized)
+        return NULL;
+    spin_lock(&table_lock);
+    struct proc *p = current_proc;
+    spin_unlock(&table_lock);
+    return p;
+}
+
+int proc_prepare_first_run(struct proc *p, proc_first_entry_fn entry)
+{
+    require_initialized();
+    if (p == NULL || entry == NULL)
+        return -EINVAL;
+
+    spin_lock(&table_lock);
+    size_t i = slot_index(p);
+    if (i == NPROC) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+    if (p->state != EMBRYO || p == current_proc || stacks[i].busy ||
+        stacks[i].ever_dispatched) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+    if (stacks[i].base == NULL || p->kstack != stacks[i].base ||
+        p->aspace == NULL || p->trapframe == NULL) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+
+    uintptr_t base = (uintptr_t)stacks[i].base;
+    if ((base & (PAGE_SIZE - 1)) != 0 ||
+        (uint64_t)base > UINT64_MAX - PAGE_SIZE)
+        panic("proc_prepare_first_run: invalid stack ownership");
+    uint64_t top = (uint64_t)base + PAGE_SIZE;
+    if (top == 0 || (top & 15U) != 0)
+        panic("proc_prepare_first_run: invalid stack top");
+
+    /* The A context-switch assembly consumes exactly this frozen layout. */
+    volatile unsigned char *raw = (volatile unsigned char *)&p->context;
+    for (size_t b = 0; b < sizeof(p->context); b++)
+        raw[b] = 0;
+    p->context.ra = (uint64_t)(uintptr_t)&proc_first_run_entry;
+    p->context.sp = top;
+    stacks[i].first_entry = entry;
+    stacks[i].first_run_pending = true;
+    spin_unlock(&table_lock);
+    return 0;
 }
 
 int proc_publish_runnable(struct proc *p)
@@ -173,7 +269,8 @@ int proc_publish_runnable(struct proc *p)
         spin_unlock(&table_lock);
         return -EINVAL;
     }
-    if (p->state != EMBRYO || p == current_proc || stacks[i].busy) {
+    if (p->state != EMBRYO || p == current_proc || stacks[i].busy ||
+        stacks[i].ever_dispatched) {
         spin_unlock(&table_lock);
         return -EBUSY;
     }
@@ -185,7 +282,9 @@ int proc_publish_runnable(struct proc *p)
     as = p->aspace;
     tf = p->trapframe;
     stack = stacks[i].base;
-    if (as == NULL || tf == NULL) {
+    if (as == NULL || tf == NULL || stacks[i].first_entry == NULL ||
+        !stacks[i].first_run_pending ||
+        p->context.ra != (uint64_t)(uintptr_t)&proc_first_run_entry) {
         spin_unlock(&table_lock);
         return -EINVAL;
     }
@@ -258,6 +357,10 @@ int proc_unpublish_runnable(struct proc *p)
         spin_unlock(&table_lock);
         return -ENOENT;
     }
+    if (stacks[i].ever_dispatched) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
 
     int result = runqueue_remove(&ready_queue, p);
     if (result == -ENOENT)
@@ -280,70 +383,69 @@ int proc_ready_count(size_t *out)
     return result;
 }
 
-int proc_ready_validate(void)
+static int proc_ready_validate_locked(void)
 {
-    require_initialized();
-    spin_lock(&table_lock);
-
     int result = runqueue_validate(&ready_queue);
-    if (result != 0) {
-        spin_unlock(&table_lock);
+    if (result != 0)
         return result;
-    }
 
     size_t runnable_count = 0;
     size_t running_count = 0;
     for (size_t i = 0; i < NPROC; i++) {
         struct proc *p = &proc_table[i];
         bool queued = false;
+        if (stacks[i].first_run_pending !=
+            (stacks[i].first_entry != NULL))
+            return -ECORRUPT;
+        if (stacks[i].first_run_pending &&
+            p->context.ra != (uint64_t)(uintptr_t)&proc_first_run_entry)
+            return -ECORRUPT;
         result = runqueue_contains(&ready_queue, p, &queued);
-        if (result != 0) {
-            spin_unlock(&table_lock);
+        if (result != 0)
             return result;
-        }
         if (p->state == RUNNABLE) {
             runnable_count++;
             if (!queued || stacks[i].busy || stacks[i].base == NULL ||
                 p->kstack != stacks[i].base || p->aspace == NULL ||
-                p->trapframe == NULL || p->context.ra == 0) {
-                spin_unlock(&table_lock);
+                p->trapframe == NULL || p->context.ra == 0 ||
+                (!stacks[i].first_run_pending &&
+                 !stacks[i].ever_dispatched)) {
+                return -ECORRUPT;
+            }
+            if (stacks[i].first_run_pending) {
+                if (stacks[i].first_entry == NULL ||
+                    p->context.ra !=
+                        (uint64_t)(uintptr_t)&proc_first_run_entry)
+                    return -ECORRUPT;
+            } else if (stacks[i].first_entry != NULL) {
                 return -ECORRUPT;
             }
             uintptr_t base = (uintptr_t)stacks[i].base;
-            if ((uint64_t)base > UINT64_MAX - PAGE_SIZE) {
-                spin_unlock(&table_lock);
+            if ((uint64_t)base > UINT64_MAX - PAGE_SIZE)
                 return -ECORRUPT;
-            }
             uint64_t top = (uint64_t)base + PAGE_SIZE;
             if (p->context.sp <= (uint64_t)base || p->context.sp > top ||
-                (p->context.sp & 15U) != 0) {
-                spin_unlock(&table_lock);
+                (p->context.sp & 15U) != 0)
                 return -ECORRUPT;
-            }
         } else if (queued) {
-            spin_unlock(&table_lock);
             return -ECORRUPT;
         }
         if (p->state == RUNNING) {
             running_count++;
-            if (current_proc != p) {
-                spin_unlock(&table_lock);
+            if (current_proc != p || !stacks[i].ever_dispatched ||
+                stacks[i].busy || stacks[i].base == NULL ||
+                p->kstack != stacks[i].base || p->aspace == NULL ||
+                p->trapframe == NULL)
                 return -ECORRUPT;
-            }
         }
-        if (current_proc == p && p->state != RUNNING) {
-            spin_unlock(&table_lock);
+        if (current_proc == p && p->state != RUNNING)
             return -ECORRUPT;
-        }
     }
 
     if (current_proc == NULL) {
-        if (running_count != 0) {
-            spin_unlock(&table_lock);
+        if (running_count != 0)
             return -ECORRUPT;
-        }
     } else if (slot_index(current_proc) == NPROC || running_count != 1) {
-        spin_unlock(&table_lock);
         return -ECORRUPT;
     }
 
@@ -351,8 +453,101 @@ int proc_ready_validate(void)
     result = runqueue_count(&ready_queue, &actual_count);
     if (result == 0 && actual_count != runnable_count)
         result = -ECORRUPT;
+    return result;
+}
+
+int proc_ready_validate(void)
+{
+    require_initialized();
+    spin_lock(&table_lock);
+    int result = proc_ready_validate_locked();
     spin_unlock(&table_lock);
     return result;
+}
+
+int proc_schedule_relinquish(struct proc **old_out)
+{
+    require_initialized();
+    if (old_out == NULL)
+        return -EINVAL;
+    *old_out = NULL;
+    spin_assert_schedulable();
+
+    spin_lock(&table_lock);
+    int result = proc_ready_validate_locked();
+    if (result != 0) {
+        spin_unlock(&table_lock);
+        return result;
+    }
+
+    struct proc *old = current_proc;
+    if (old == NULL) {
+        spin_unlock(&table_lock);
+        return -EAGAIN;
+    }
+    if (old->state != RUNNING) {
+        spin_unlock(&table_lock);
+        return -ECORRUPT;
+    }
+
+    old->state = RUNNABLE;
+    result = runqueue_push(&ready_queue, old);
+    if (result != 0) {
+        old->state = RUNNING;
+        spin_unlock(&table_lock);
+        return result;
+    }
+    current_proc = NULL;
+    result = proc_ready_validate_locked();
+    if (result != 0)
+        panic("proc_schedule_relinquish: invariant failure after transition");
+    *old_out = old;
+    spin_unlock(&table_lock);
+    spin_assert_schedulable();
+    return 0;
+}
+
+int proc_schedule_dispatch(struct proc **next_out)
+{
+    require_initialized();
+    if (next_out == NULL)
+        return -EINVAL;
+    *next_out = NULL;
+    spin_assert_schedulable();
+
+    spin_lock(&table_lock);
+    int result = proc_ready_validate_locked();
+    if (result != 0) {
+        spin_unlock(&table_lock);
+        return result;
+    }
+    if (current_proc != NULL) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+
+    struct proc *next = NULL;
+    result = runqueue_pop(&ready_queue, &next);
+    if (result != 0) {
+        spin_unlock(&table_lock);
+        return result;
+    }
+    if (next == NULL || next->state != RUNNABLE)
+        panic("proc_schedule_dispatch: invalid ready-queue result");
+    if (next->context_switches == UINT64_MAX)
+        panic("proc_schedule_dispatch: context-switch counter overflow");
+
+    next->state = RUNNING;
+    current_proc = next;
+    stacks[slot_index(next)].ever_dispatched = true;
+    next->context_switches++;
+    result = proc_ready_validate_locked();
+    if (result != 0)
+        panic("proc_schedule_dispatch: invariant failure after transition");
+    *next_out = next;
+    spin_unlock(&table_lock);
+    spin_assert_schedulable();
+    return 0;
 }
 
 struct aspace *proc_aspace(struct proc *p)

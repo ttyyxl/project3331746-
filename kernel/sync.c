@@ -64,6 +64,19 @@ bool spin_holding(struct spinlock *lk)
     return held;
 }
 
+void spin_assert_schedulable(void)
+{
+    uint64_t flags = arch_irq_save();
+
+    if ((flags & ARCH_SSTATUS_SIE) != 0)
+        panic("scheduler: SIE must be disabled");
+    if (irq_depth != 0)
+        panic("scheduler: spinlock nesting must be zero");
+
+    /* flags has SIE clear, so restoring it preserves the disabled state. */
+    arch_irq_restore(flags);
+}
+
 void spin_lock(struct spinlock *lk)
 {
     if (lk == NULL)

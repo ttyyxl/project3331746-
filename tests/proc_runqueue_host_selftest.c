@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
+#include <kernel/arch.h>
 #include <kernel/proc.h>
 #include <kernel/mm.h>
 #include <uapi/errno.h>
@@ -12,9 +13,11 @@ unsigned host_test_aspace_destroy_count(void);
 
 static struct proc foreign_proc;
 
-static void first_run_entry(void)
+static _Noreturn void first_run_entry(struct proc *p)
 {
-    /* The Host test validates the saved entry address; it never executes it. */
+    /* The Host test validates the trampoline target; it never executes it. */
+    (void)p;
+    for (;;) { }
 }
 
 static void require(int ok, const char *message)
@@ -33,10 +36,21 @@ static void prepare_process(struct proc **out)
     struct aspace *as = host_test_aspace_create();
     require(proc_bind_aspace(p, as) == 0,
             "bind process address space before publication");
-    p->context.ra = (uint64_t)(uintptr_t)&first_run_entry;
-    p->context.sp = proc_kstack_top(p);
+    require(proc_prepare_first_run(p, &first_run_entry) == 0,
+            "initialize B first-run trampoline/context");
+    require(p->context.ra == (uint64_t)proc_first_run_entry_address(),
+            "context ra points at B first-run trampoline");
+    require(p->context.sp == proc_kstack_top(p),
+            "first-run stack pointer equals owned stack top");
     require(p->context.sp != 0 && (p->context.sp & 15U) == 0,
             "initialize aligned first-run stack pointer");
+    require(p->context.s0 == 0 && p->context.s1 == 0 &&
+            p->context.s2 == 0 && p->context.s3 == 0 &&
+            p->context.s4 == 0 && p->context.s5 == 0 &&
+            p->context.s6 == 0 && p->context.s7 == 0 &&
+            p->context.s8 == 0 && p->context.s9 == 0 &&
+            p->context.s10 == 0 && p->context.s11 == 0,
+            "first-run saved registers are zero initialized");
     *out = p;
 }
 
@@ -62,6 +76,10 @@ int main(void)
 
     /* An EMBRYO without an address space cannot become schedulable. */
     require(proc_reserve_slot(&procs[0]) == 0, "reserve incomplete embryo");
+    require(proc_prepare_first_run(procs[0], &first_run_entry) == -EINVAL,
+            "reject first-run preparation before address-space binding");
+    require(proc_prepare_first_run(procs[0], NULL) == -EINVAL,
+            "reject NULL first-run callback");
     require(proc_publish_runnable(procs[0]) == -EINVAL,
             "reject publication before address-space binding");
     require(procs[0]->state == EMBRYO,
@@ -151,6 +169,13 @@ int main(void)
     require(proc_ready_validate() == 0,
             "final scheduler invariant");
 
+    uint64_t empty_irq_flags = arch_irq_save();
+    struct proc *empty_selection = NULL;
+    require(proc_schedule_dispatch(&empty_selection) == -EAGAIN &&
+            empty_selection == NULL,
+            "empty scheduler returns EAGAIN without fabricating current");
+    arch_irq_restore(empty_irq_flags);
+
     for (size_t i = 0; i < 4; i++) {
         require(proc_unbind_aspace(procs[i]) == 0,
                 "unbind address space after unpublish");
@@ -162,6 +187,62 @@ int main(void)
             "all four published address spaces destroyed exactly once");
     require(page_free_count() == free_pages_before,
             "all four kernel stack pages returned after rollback");
+
+    struct proc *scheduler_procs[4] = { NULL, NULL, NULL, NULL };
+    for (size_t i = 0; i < 4; i++) {
+        prepare_process(&scheduler_procs[i]);
+        require(proc_publish_runnable(scheduler_procs[i]) == 0,
+                "publish scheduler state-machine process");
+    }
+    require(proc_ready_validate() == 0,
+            "scheduler test starts from a valid all-runnable state");
+
+    /* Exercise the scheduler state machine with SIE disabled.  This models
+     * the state publication before A's context switch; it does not execute
+     * arch_context_switch or claim a real CPU handoff. */
+    uint64_t irq_flags = arch_irq_save();
+    struct proc *selected = NULL;
+    struct proc *relinquished = NULL;
+    require(proc_schedule_relinquish(&relinquished) == -EAGAIN &&
+            relinquished == NULL,
+            "cannot relinquish before a process is running");
+    require(proc_schedule_dispatch(&selected) == 0 && selected == scheduler_procs[0],
+            "initial dispatch selects oldest runnable process");
+    require(proc_current() == scheduler_procs[0] && scheduler_procs[0]->state == RUNNING,
+            "dispatch publishes RUNNING/current atomically");
+    require(proc_schedule_dispatch(&selected) == -EBUSY && selected == NULL,
+            "reject dispatch while a current process exists");
+    require(proc_schedule_relinquish(&relinquished) == 0 &&
+            relinquished == scheduler_procs[0] && proc_current() == NULL &&
+            scheduler_procs[0]->state == RUNNABLE,
+            "relinquish clears current and requeues RUNNING process");
+    const size_t rr_order[] = {1, 2, 3, 0, 1};
+    for (size_t i = 0; i < sizeof(rr_order) / sizeof(rr_order[0]); i++) {
+        require(proc_schedule_dispatch(&selected) == 0 &&
+                selected == scheduler_procs[rr_order[i]],
+                "scheduler dispatch follows FIFO round-robin order");
+        require(proc_current() == selected && selected->state == RUNNING,
+                "selected process is the unique RUNNING current process");
+        require(proc_ready_validate() == 0,
+                "scheduler invariant after dispatch");
+        require(proc_schedule_relinquish(&relinquished) == 0 &&
+                relinquished == selected && proc_current() == NULL,
+                "scheduler relinquish returns current to ready queue");
+        require(proc_ready_validate() == 0,
+                "scheduler invariant after relinquish");
+    }
+    require(scheduler_procs[0]->context_switches == 2 &&
+            scheduler_procs[1]->context_switches == 2 &&
+            scheduler_procs[2]->context_switches == 1 &&
+            scheduler_procs[3]->context_switches == 1,
+            "dispatch increments per-process context-switch counters");
+    require(proc_ready_count(&ready) == 0 && ready == 4,
+            "scheduler test leaves all processes queued");
+    require(proc_ready_validate() == 0,
+            "scheduler test leaves a consistent all-runnable state");
+    require(proc_unpublish_runnable(scheduler_procs[0]) == -EBUSY,
+            "construction rollback is forbidden after first dispatch");
+    arch_irq_restore(irq_flags);
 
     puts("PROC_RUNQUEUE_INTEGRATION_HOST_SELFTEST: PASS");
     return 0;

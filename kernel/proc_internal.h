@@ -10,6 +10,7 @@
  * Release accepts a resource-free EMBRYO except for its owned kernel stack;
  * never call release while executing on that stack. */
 struct proc;
+typedef void (*proc_first_entry_fn)(struct proc *p);
 int proc_reserve_slot(struct proc **out);
 void proc_release_slot(struct proc *p);
 /* Construction rollback only: valid before the process has ever dispatched. */
@@ -18,5 +19,26 @@ int proc_unpublish_runnable(struct proc *p);
 int proc_ready_count(size_t *out);
 int proc_ready_validate(void);
 uint64_t proc_uptime_ticks(void);
+
+/*
+ * Initialize the frozen context layout for a newly constructed user process.
+ * Requires an exclusively owned EMBRYO with a bound address space/trapframe.
+ * Sets ra to B's non-returning first-run wrapper and sp to the owned stack top.
+ */
+int proc_prepare_first_run(struct proc *p, proc_first_entry_fn entry);
+
+/*
+ * Scheduler state transitions.  Both require SIE already disabled and zero
+ * spinlock nesting; they return with SIE still disabled and no lock held.
+ * relinquish: RUNNING/current -> RUNNABLE/ready-queue, current becomes NULL.
+ * dispatch: oldest RUNNABLE -> RUNNING/current.  Returns -EAGAIN if empty.
+ * The caller must not enable interrupts or enter another scheduling path
+ * between these transitions and the corresponding architecture switch.
+ */
+int proc_schedule_relinquish(struct proc **old_out);
+int proc_schedule_dispatch(struct proc **next_out);
+
+/* Exposed only to B tests for validating the prepared first-run target. */
+uintptr_t proc_first_run_entry_address(void);
 
 #endif

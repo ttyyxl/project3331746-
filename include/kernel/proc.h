@@ -137,17 +137,19 @@ struct proc {
 void proc_init(void);   /* boot-time: mark all slots UNUSED, current=NULL */
 
 /* Basic accessors and EMBRYO -> RUNNABLE publication are implemented.
- * Dispatch/context switching and process lifecycle remain unimplemented.
+ * B-private scheduler state transitions and first-run context preparation
+ * live in proc_internal.h.  Actual architecture context switching and
+ * process lifecycle remain separate integration work.
  * Accessors return borrowed pointers; ownership stays with the process/A.
  * A/C use these accessors instead of depending on struct proc field offsets.
  */
 struct proc *proc_current(void);
 /*
  * Publish a fully constructed EMBRYO to the FIFO ready queue.
- * The caller must first bind a valid aspace/trapframe pair and initialize
- * context.ra to a B-owned first-run entry plus context.sp to a 16-byte
- * aligned address in [kstack_base, kstack_top], allowing the one-past-end
- * kstack_top value. Success changes only
+ * The caller must first bind a valid aspace/trapframe pair and prepare the
+ * frozen context with B's proc_prepare_first_run() helper: context.ra points
+ * to the B-owned first-run trampoline and context.sp is the 16-byte aligned
+ * one-past-end stack top. Success changes only
  * EMBRYO -> RUNNABLE and enqueues atomically under the process-table lock.
  * It does not select the process, set proc_current(), or switch contexts.
  */

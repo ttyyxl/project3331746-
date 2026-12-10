@@ -225,9 +225,59 @@ static void check_processes(void)
     uart_puts("B proc reservation/PID/snapshot tests: OK\n");
 }
 
-static void first_run_test_entry(void)
+static _Noreturn void first_run_test_entry(struct proc *p)
 {
-    /* The target test validates initial context metadata, not execution. */
+    /* The target test validates the trampoline target, not its execution. */
+    (void)p;
+    for (;;) { }
+}
+
+static void check_scheduler_transitions(struct proc **procs, size_t count)
+{
+    struct proc *selected = NULL;
+    struct proc *old = NULL;
+    size_t ready = 0;
+    uint64_t irq_flags = arch_irq_save();
+
+    require(proc_schedule_relinquish(&old) == -EAGAIN && old == NULL,
+            "scheduler cannot relinquish without a current process");
+    require(proc_schedule_dispatch(&selected) == 0 && selected == procs[0],
+            "scheduler initial dispatch chooses FIFO head");
+    require(proc_current() == procs[0] && procs[0]->state == RUNNING,
+            "scheduler publishes unique RUNNING current process");
+    require(proc_schedule_dispatch(&selected) == -EBUSY && selected == NULL,
+            "scheduler rejects dispatch with current process");
+
+    for (size_t i = 1; i < count; i++) {
+        require(proc_schedule_relinquish(&old) == 0 &&
+                old == procs[i - 1] && proc_current() == NULL,
+                "scheduler changes RUNNING to queued RUNNABLE");
+        require(proc_schedule_dispatch(&selected) == 0 &&
+                selected == procs[i],
+                "scheduler dispatch follows FIFO order");
+        require(proc_current() == selected && selected->state == RUNNING,
+                "scheduler changes selected RUNNABLE to RUNNING");
+        require(proc_ready_validate() == 0,
+                "scheduler invariant after round-robin transition");
+    }
+
+    require(proc_schedule_relinquish(&old) == 0 && old == procs[count - 1],
+            "scheduler requeues last current process");
+    require(proc_schedule_dispatch(&selected) == 0 && selected == procs[0],
+            "scheduler wraps FIFO order to first process");
+    require(proc_schedule_relinquish(&old) == 0 && old == procs[0],
+            "scheduler returns first process to ready queue");
+    require(proc_current() == NULL && proc_ready_count(&ready) == 0 &&
+            ready == count && proc_ready_validate() == 0,
+            "scheduler state machine leaves all processes RUNNABLE");
+    require(procs[0]->context_switches == 2,
+            "scheduler counts first and wrapped dispatches");
+    for (size_t i = 1; i < count; i++)
+        require(procs[i]->context_switches == 1,
+                "scheduler counts each intermediate dispatch");
+
+    arch_irq_restore(irq_flags);
+    uart_puts("B scheduler state transitions/FIFO dispatch: OK\n");
 }
 
 static void check_proc_runnable(void)
@@ -251,8 +301,14 @@ static void check_proc_runnable(void)
         aspaces[i] = create_test_aspace();
         require(proc_bind_aspace(procs[i], aspaces[i]) == 0,
                 "bind runnable test address space");
-        procs[i]->context.ra = (uint64_t)(uintptr_t)&first_run_test_entry;
-        procs[i]->context.sp = proc_kstack_top(procs[i]);
+        require(proc_prepare_first_run(procs[i], NULL) == -EINVAL,
+                "reject NULL first-run callback");
+        require(proc_prepare_first_run(procs[i], &first_run_test_entry) == 0,
+                "prepare first-run trampoline/context");
+        require(procs[i]->context.ra ==
+                    (uint64_t)proc_first_run_entry_address() &&
+                procs[i]->context.sp == proc_kstack_top(procs[i]),
+                "first-run context uses B trampoline and owned stack top");
         require(proc_publish_runnable(procs[i]) == 0,
                 "publish fully constructed process");
     }
@@ -307,6 +363,25 @@ static void check_proc_runnable(void)
     require(page_free_count() == free_pages_before,
             "all runnable test kernel stacks returned");
     uart_puts("B proc RUNNABLE publication/queue invariant tests: OK\n");
+}
+
+static void check_scheduler_state_machine(void)
+{
+    struct proc *procs[3] = { NULL, NULL, NULL };
+
+    for (size_t i = 0; i < 3; i++) {
+        require(proc_reserve_slot(&procs[i]) == 0,
+                "reserve scheduler state-machine process");
+        struct aspace *as = create_test_aspace();
+        require(proc_bind_aspace(procs[i], as) == 0,
+                "bind scheduler state-machine address space");
+        require(proc_prepare_first_run(procs[i], &first_run_test_entry) == 0,
+                "prepare scheduler first-run context");
+        require(proc_publish_runnable(procs[i]) == 0,
+                "publish scheduler state-machine process");
+    }
+
+    check_scheduler_transitions(procs, 3);
 }
 
 static struct proc runqueue_test_procs[NPROC + 8];
@@ -426,6 +501,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb)
     check_proc_runnable();
     check_runqueue();
     check_syscalls();
+    check_scheduler_state_machine();
 
 #if B_TEST_CASE == 1
     struct spinlock a;
