@@ -56,7 +56,8 @@ def main():
                      for f in ["kernel/proc.c", "kernel/proc_internal.h",
                                "kernel/sync.c",
                                "include/kernel/proc.h", "tests/proc_kstack_selftest.c",
-                               "tests/proc_kstack_host_support.c"]}})
+                               "tests/proc_kstack_host_support.c",
+                               "tests/run_proc_kstack_tests.py"]}})
     print("A_MEMORY_ROOT=" + str(a), flush=True)
     if args.mode == "prepare":
         save_json(out / "summary.json", {"mode": "prepare", "tests": "NOT_RUN"})
@@ -107,13 +108,21 @@ def main():
                 sources += [root / "kernel/sync.c", *[a / f for f in
                             ["arch/riscv/entry.S", "arch/riscv/irq.c", "kernel/uart.c",
                              "kernel/panic.c", "mm/page.c"]]]
+                # proc.c also contains the v0.1 address-space binding functions,
+                # which reference A2's as_trapframe/as_destroy API. The pure
+                # kernel-stack test never calls those functions. Function-section
+                # GC keeps this test focused on the real allocator + B sync path
+                # without inventing an A address-space implementation or linking
+                # unrelated A2 objects into the stack-only test.
                 cmd = [cc, "-march=rv64ima", "-mabi=lp64", "-mcmodel=medany",
                        "-msmall-data-limit=0", "-std=c11", "-O2", "-g",
                        "-ffreestanding", "-fno-builtin", "-fno-stack-protector",
-                       "-fno-pie", "-Wall", "-Wextra", "-Werror",
+                       "-fno-pie", "-ffunction-sections", "-fdata-sections",
+                       "-Wall", "-Wextra", "-Werror",
                        f"-DB_KSTACK_CASE={case}", "-I" + str(root / "include"),
                        "-I" + str(a / "include"), "-nostdlib", "-nostartfiles",
                        "-static", "-no-pie", "-Wl,--build-id=none",
+                       "-Wl,--gc-sections",
                        "-Wl,-T," + str(a / "arch/riscv/kernel.ld"),
                        *map(str, sources), "-o", str(exe)]
             run(cmd, f"case{case}-build.log")
