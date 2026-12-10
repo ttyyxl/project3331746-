@@ -1,18 +1,56 @@
 CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
+
+MODE ?= normal
+VALID_MODES := normal page double-free invalid-free panic pt aspace
+ifeq ($(filter $(MODE),$(VALID_MODES)),)
+$(error Unsupported MODE: $(MODE))
+endif
+
+BUILD := build/$(MODE)
+KERNEL := $(BUILD)/kernel.elf
+
 CFLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
 CFLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie
-CFLAGS += -Wall -Wextra -Werror -O2 -g
+CFLAGS += -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
+
+SOURCES := arch/riscv/entry.S arch/riscv/irq.c
+SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c
+HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h)
+
+ifeq ($(MODE),page)
+CFLAGS += -DTEST_PAGE
+SOURCES += mm/page_test.c
+endif
+ifeq ($(MODE),double-free)
+CFLAGS += -DTEST_PAGE_DOUBLE_FREE
+endif
+ifeq ($(MODE),invalid-free)
+CFLAGS += -DTEST_PAGE_INVALID_FREE
+endif
+ifeq ($(MODE),panic)
+CFLAGS += -DTEST_PANIC
+endif
+
+ifeq ($(MODE),pt)
+CFLAGS += -DTEST_PT
+SOURCES += mm/pt.c mm/pt_test.c
+endif
+
+ifeq ($(MODE),aspace)
+CFLAGS += -DTEST_ASPACE
+SOURCES += mm/pt.c mm/aspace.c mm/uaccess.c mm/aspace_test.c
+endif
 
 .PHONY: all run clean
-all: build/kernel.elf
+all: $(KERNEL)
 
-build/kernel.elf: arch/riscv/entry.S kernel/main.c arch/riscv/kernel.ld
-	mkdir -p build
-	$(CC) $(CFLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/kernel.map arch/riscv/entry.S kernel/main.c -o $@
+$(KERNEL): $(SOURCES) $(HEADERS) arch/riscv/kernel.ld Makefile
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map $(SOURCES) -o $@
 
-run: build/kernel.elf
-	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel build/kernel.elf
+run: $(KERNEL)
+	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel $(KERNEL)
 
 clean:
-	rm -f build/kernel.elf build/kernel.map
+	rm -f $(KERNEL) $(BUILD)/kernel.map
