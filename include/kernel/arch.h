@@ -14,6 +14,15 @@ void arch_irq_restore(uint64_t flags);
 /* Boot-time fatal kernel trap diagnostics; leaves IRQs disabled. */
 void arch_trap_init(void);
 
+/*
+ * Install the process-integration kernel trap vector on hart 0.
+ * Call before enabling sources; leaves global SIE and all sie bits off.
+ * Link proc_kernel_entry.S, proc_trap.c, timer.c and B's proc_tick.
+ * Kernel timer callback is accounting-only and must return with SIE off.
+ * External IRQs are not supported by this vector yet.
+ */
+void arch_proc_trap_init(void);
+
 /* Local hart, all addresses and ASIDs. */
 void arch_tlb_flush(void);
 
