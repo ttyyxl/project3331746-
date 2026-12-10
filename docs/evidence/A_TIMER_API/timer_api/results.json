@@ -1,0 +1,10 @@
+[
+  {
+    "mode": "bare",
+    "pass": true
+  },
+  {
+    "mode": "paging",
+    "pass": true
+  }
+]

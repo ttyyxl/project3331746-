@@ -43,3 +43,45 @@ void arch_set_timer(uint64_t deadline)
     if (result.error != 0)
         panic("SBI set_timer failed");
 }
+
+static uint64_t timer_interval;
+static int timer_active;
+
+static void require_timer_irqs_off(void)
+{
+    uint64_t status;
+    __asm__ volatile("csrr %0, sstatus" : "=r"(status) : : "memory");
+    if (status & ARCH_SSTATUS_SIE)
+        panic("timer policy requires SIE off");
+}
+
+void arch_timer_rearm(void)
+{
+    require_timer_irqs_off();
+    if (!timer_active)
+        panic("timer rearm before initialization");
+    uint64_t now = arch_time_read();
+    if (timer_interval > UINT64_MAX - now)
+        panic("timer deadline overflow");
+    arch_set_timer(now + timer_interval);
+}
+
+void arch_timer_init(uint64_t interval_ticks)
+{
+    require_timer_irqs_off();
+    if (interval_ticks == 0 || timer_active)
+        panic("invalid timer initialization");
+    timer_interval = interval_ticks;
+    timer_active = 1;
+    arch_timer_rearm();
+    __asm__ volatile("csrs sie, %0" : : "r"(1UL << 5) : "memory");
+}
+
+void arch_timer_stop(void)
+{
+    require_timer_irqs_off();
+    __asm__ volatile("csrc sie, %0" : : "r"(1UL << 5) : "memory");
+    arch_set_timer(UINT64_MAX);
+    timer_active = 0;
+    timer_interval = 0;
+}

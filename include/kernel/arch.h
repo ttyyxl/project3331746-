@@ -46,4 +46,16 @@ _Noreturn void arch_enter_user(struct trapframe *tf,
 uint64_t arch_time_read(void);
 void arch_set_timer(uint64_t deadline);
 
+/*
+ * Single-hart periodic timer policy. All calls require global SIE off.
+ * interval_ticks uses platform timebase units; caller supplies the value.
+ * init arms now+interval and enables STIE, without enabling global SIE.
+ * rearm must run before the tick callback; it schedules from current time.
+ * stop disables STIE and cancels the deadline. Other sie bits are preserved.
+ * No process accounting, scheduling, or catch-up ticks are performed here.
+ */
+void arch_timer_init(uint64_t interval_ticks);
+void arch_timer_rearm(void);
+void arch_timer_stop(void);
+
 #endif

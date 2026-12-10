@@ -1,0 +1,14 @@
+[
+  {
+    "mode": "bare",
+    "pass": true,
+    "b_commit": "3642dc6cd32e43999c8c04d54a0f2cf79e2ff142",
+    "elf_sha256": "9714614e8856cdb10773ebeab7d67f776ad724592341872a679fafeefca69e89"
+  },
+  {
+    "mode": "paging",
+    "pass": true,
+    "b_commit": "3642dc6cd32e43999c8c04d54a0f2cf79e2ff142",
+    "elf_sha256": "8480a959b015b3408f1c23686d0e20cfc5780708a4403f3d843a0dd19b05344c"
+  }
+]

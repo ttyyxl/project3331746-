@@ -1,0 +1,38 @@
+[
+  {
+    "mode": "kernel-irq-return",
+    "pass": true,
+    "missing": [],
+    "unexpected": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "6f9db5d9a74aaa81a5df443cbc96ffa9f346d4805aaed078677b44241dc4e2b3"
+  },
+  {
+    "mode": "kernel-irq-return-paging",
+    "pass": true,
+    "missing": [],
+    "unexpected": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "4344c2f77ff1e33890fdfbcaa531e28cbe736fecfa115197b97a030790f1ac63"
+  },
+  {
+    "mode": "trap",
+    "pass": true,
+    "missing": [],
+    "unexpected": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "9363abeae8091ca55e614e1b93291033747b908433aa3a7ce5bee66bb14d692c"
+  },
+  {
+    "mode": "kernel-irq-fault",
+    "pass": true,
+    "missing": [],
+    "unexpected": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "2377ef98c2c50bcdb183e83f21e2a007bf17f33f6e25a8707695fad154ab69c5"
+  }
+]
