@@ -20,7 +20,7 @@ manifest = {
     'git_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT).decode().strip(),
     'git_status': subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).decode(),
     'profile': 'model-ordered-512',
-    'scope': 'startup polling, bare addressing; no power-loss validation',
+    'scope': 'startup polling, bare and kernel paging; injected completion-observation timeout; no power-loss validation',
     'source_sha256': {},
 }
 # Record tracked files and untracked files that are not ignored.
@@ -52,6 +52,16 @@ cases += [
     ('block-write-paging', cases[1][1]),
 ]
 
+cases += [
+    ('block-timeout', ['Block timeout and fail-closed selftest: OK']),
+    ('block-timeout-paging', ['Block timeout and fail-closed selftest: OK']),
+]
+
+cases += [
+    ('block-bad-id', ['Block bad ID and fail-closed selftest: OK']),
+    ('block-bad-id-paging', ['Block bad ID and fail-closed selftest: OK']),
+]
+
 try:
     for tool in ('riscv64-unknown-elf-gcc', 'qemu-system-riscv64'):
         version = subprocess.run([tool, '--version'], stdout=subprocess.PIPE,
@@ -75,7 +85,7 @@ try:
         elf = ROOT / 'build' / mode / 'kernel.elf'
         elf_hash = sha(elf.read_bytes())
         drive = f'file={image},if=none,format=raw,id=testdisk,cache=writethrough'
-        if mode.startswith('block-read'):
+        if mode.startswith(('block-read', 'block-timeout', 'block-bad-id')):
             drive += ',readonly=on'
         command = [
             'qemu-system-riscv64', '-machine', 'virt',
@@ -109,6 +119,11 @@ try:
             'Block flush rejection and model fence: OK',
             'Early platform interfaces: OK',
         ]
+        if mode.startswith(('block-timeout', 'block-bad-id')):
+            required = markers + [
+                'Storage profile: model-ordered-512',
+                'Early platform interfaces: OK',
+            ]
         if mode.endswith('-paging'):
             required += [
                 'Sv39 kernel paging enabled: OK',

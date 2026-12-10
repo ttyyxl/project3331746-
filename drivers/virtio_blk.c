@@ -275,7 +275,14 @@ static int block_transfer(blkno_t bno, void *dst512,
     reg_write(0x050, 0);
 
     uint64_t start = block_time();
-    while (used->index == disk.consumed) {
+    while (
+#ifdef TEST_BLOCK_TIMEOUT
+        /* Test only: suppress completion observation, not device DMA. */
+        1
+#else
+        used->index == disk.consumed
+#endif
+    ) {
         if (reg_read(0x070) & (64U | 128U)) {
             disk.ready = 0;
             arch_irq_restore(irq);
@@ -291,8 +298,13 @@ static int block_transfer(blkno_t bno, void *dst512,
     __asm__ volatile("fence iorw, iorw" : : : "memory");
 
     unsigned slot = disk.consumed % 8;
+    uint32_t completed_id = used->ring[slot].id;
+#ifdef TEST_BLOCK_BAD_ID
+    /* Test only: corrupt the observed ID after device completion. */
+    completed_id = 1;
+#endif
     if (used->index != (uint16_t)(disk.consumed + 1) ||
-        used->ring[slot].id != 0) {
+        completed_id != 0) {
         disk.ready = 0;
         arch_irq_restore(irq);
         return -EIO;

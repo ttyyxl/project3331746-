@@ -4,7 +4,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging
+VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging block-timeout block-timeout-paging block-bad-id block-bad-id-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -128,6 +128,28 @@ endif
 ifeq ($(MODE),block-write-paging)
 CFLAGS += -DTEST_KERNEL_PAGING -DTEST_BLOCK_MMIO -DTEST_BLOCK_PAGING -DTEST_BLOCK_WRITE
 SOURCES += mm/pt.c mm/kvm.c drivers/virtio_blk.c drivers/block_write_test.c
+endif
+
+ifeq ($(MODE),block-timeout)
+CFLAGS += -DTEST_BLOCK_READ -DTEST_BLOCK_TIMEOUT
+SOURCES += drivers/virtio_blk.c drivers/block_timeout_test.c
+endif
+
+ifeq ($(MODE),block-timeout-paging)
+CFLAGS += -DTEST_KERNEL_PAGING -DTEST_BLOCK_MMIO -DTEST_BLOCK_PAGING
+CFLAGS += -DTEST_BLOCK_READ -DTEST_BLOCK_TIMEOUT
+SOURCES += mm/pt.c mm/kvm.c drivers/virtio_blk.c drivers/block_timeout_test.c
+endif
+
+ifeq ($(MODE),block-bad-id)
+CFLAGS += -DTEST_BLOCK_READ -DTEST_BLOCK_BAD_ID
+SOURCES += drivers/virtio_blk.c drivers/block_bad_id_test.c
+endif
+
+ifeq ($(MODE),block-bad-id-paging)
+CFLAGS += -DTEST_KERNEL_PAGING -DTEST_BLOCK_MMIO -DTEST_BLOCK_PAGING
+CFLAGS += -DTEST_BLOCK_READ -DTEST_BLOCK_BAD_ID
+SOURCES += mm/pt.c mm/kvm.c drivers/virtio_blk.c drivers/block_bad_id_test.c
 endif
 
 .PHONY: all run clean
