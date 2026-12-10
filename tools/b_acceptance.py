@@ -147,7 +147,7 @@ def main():
     summary = {
         "schema": 1,
         "started_utc": datetime.now(timezone.utc).isoformat(),
-        "scope": "B v0.1 only; no U-mode execution or v0.2 lifecycle/scheduler implementation",
+        "scope": "B v0.1 regression plus P2-01 FIFO/RR runqueue policy; no context switch, timer preemption, U-mode execution, lifecycle, sleep/wakeup, or mutex integration",
         "host_status": "PASS" if host_ok else "FAIL",
         "target_status": ("PASS" if target_ok else "FAIL") if args.target else "NOT_RUN",
         "overall_status": "PASS" if host_ok and args.target and target_ok else "INCOMPLETE",

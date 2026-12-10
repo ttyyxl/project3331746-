@@ -3,6 +3,7 @@
 #include <kernel/panic.h>
 #include <kernel/mm.h>
 #include <kernel/proc.h>
+#include <kernel/runqueue.h>
 #include <kernel/syscall.h>
 #include <kernel/uart.h>
 #include <uapi/errno.h>
@@ -202,6 +203,85 @@ static void check_processes(void)
     uart_puts("B proc reservation/PID/snapshot tests: OK\n");
 }
 
+static struct proc runqueue_test_procs[NPROC + 8];
+static struct runqueue runqueue_test_queue;
+
+static void check_runqueue(void)
+{
+    struct proc *selected = NULL;
+    size_t count = 0;
+    const size_t rr_order[] = {0, 1, 2, 0, 1, 2};
+
+    for (size_t i = 0; i < NPROC + 8; i++) {
+        runqueue_test_procs[i].pid = (pid_t)(1000 + i);
+        runqueue_test_procs[i].state = RUNNABLE;
+    }
+
+    require(runqueue_init(&runqueue_test_queue) == 0,
+            "runqueue initialization");
+    require(runqueue_pop(&runqueue_test_queue, &selected) == -EAGAIN &&
+            selected == NULL, "runqueue empty pop");
+
+    for (size_t i = 0; i < 3; i++)
+        require(runqueue_push(&runqueue_test_queue,
+                              &runqueue_test_procs[i]) == 0,
+                "runqueue initial FIFO enqueue");
+    require(runqueue_push(&runqueue_test_queue,
+                          &runqueue_test_procs[0]) == -EEXIST,
+            "runqueue duplicate rejection");
+
+    for (size_t i = 0; i < sizeof(rr_order) / sizeof(rr_order[0]); i++) {
+        require(runqueue_pop(&runqueue_test_queue, &selected) == 0 &&
+                selected == &runqueue_test_procs[rr_order[i]],
+                "runqueue RR FIFO selection");
+        selected->state = RUNNING;
+        require(runqueue_push(&runqueue_test_queue, selected) == -EINVAL,
+                "runqueue rejects RUNNING process");
+        selected->state = RUNNABLE;
+        require(runqueue_push(&runqueue_test_queue, selected) == 0,
+                "runqueue requeues at tail");
+    }
+
+    require(runqueue_remove(&runqueue_test_queue,
+                            &runqueue_test_procs[1]) == 0,
+            "runqueue removes a selected waiter");
+    require(runqueue_count(&runqueue_test_queue, &count) == 0 && count == 2,
+            "runqueue count after removal");
+    require(runqueue_validate(&runqueue_test_queue) == 0,
+            "runqueue invariant after removal");
+
+    require(runqueue_init(&runqueue_test_queue) == 0,
+            "runqueue wraparound reinitialization");
+    for (size_t i = 0; i < NPROC; i++)
+        require(runqueue_push(&runqueue_test_queue,
+                              &runqueue_test_procs[i]) == 0,
+                "runqueue fill");
+    require(runqueue_push(&runqueue_test_queue,
+                          &runqueue_test_procs[NPROC]) == -EAGAIN,
+            "runqueue full rejection");
+    for (size_t i = 0; i < 8; i++)
+        require(runqueue_pop(&runqueue_test_queue, &selected) == 0 &&
+                selected == &runqueue_test_procs[i],
+                "runqueue pre-wrap FIFO");
+    for (size_t i = 0; i < 8; i++)
+        require(runqueue_push(&runqueue_test_queue,
+                              &runqueue_test_procs[NPROC + i]) == 0,
+                "runqueue wrapped enqueue");
+    for (size_t i = 8; i < NPROC; i++)
+        require(runqueue_pop(&runqueue_test_queue, &selected) == 0 &&
+                selected == &runqueue_test_procs[i],
+                "runqueue wrapped old entries");
+    for (size_t i = 0; i < 8; i++)
+        require(runqueue_pop(&runqueue_test_queue, &selected) == 0 &&
+                selected == &runqueue_test_procs[NPROC + i],
+                "runqueue wrapped new entries");
+    require(runqueue_count(&runqueue_test_queue, &count) == 0 && count == 0,
+            "runqueue drained after wraparound");
+    require(runqueue_validate(&runqueue_test_queue) == 0,
+            "runqueue final invariant");
+    uart_puts("B runqueue FIFO/RR policy tests: OK\n");
+}
+
 static void check_syscalls(void)
 {
     struct trapframe tf;
@@ -237,6 +317,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb)
     page_init(dtb);
     check_locks();
     check_processes();
+    check_runqueue();
     check_syscalls();
 
 #if B_TEST_CASE == 1

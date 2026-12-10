@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "artifact": "B phase-two P2-01 runqueue incremental patch",
+  "source_archive": {
+    "name": "project3331746-dev-B-phase2.zip",
+    "sha256": "f5509b87e40c694b93fcbdff8ea207bf4e9527b8275ed6efd26dfc208b742b6c"
+  },
+  "project_context": {
+    "branch": "dev-B-phase2",
+    "base_commit": "b434779",
+    "note": "Branch and base commit are from the user conversation context; uploaded ZIP excluded .git, so this patch builder could not independently verify Git metadata."
+  },
+  "scope": "B-owned fixed-capacity FIFO ready queue as the data-structure foundation for RR scheduling; no real context switch, timer preemption, process lifecycle, sleep/wakeup, mutex, U-mode, or filesystem integration.",
+  "files": [
+    {
+      "path": "B_PHASE2_P2_01_RUNQUEUE.md",
+      "action": "add",
+      "size": 6072,
+      "sha256": "52416c0b9f3c0ff36eac6441d0671a780536113653d7efeaa0996da91c90fdce"
+    },
+    {
+      "path": "include/kernel/runqueue.h",
+      "action": "add",
+      "size": 2358,
+      "sha256": "f47b47ebcd133167d01c36483db15b1d1e9ba3a873b4fa90ad3d384c3be1f70e"
+    },
+    {
+      "path": "kernel/runqueue.c",
+      "action": "add",
+      "size": 5027,
+      "sha256": "ffc08cea1605b2fc1b104172e8d9dde973ac4129199c57ed6cc1fb4c4e676935"
+    },
+    {
+      "path": "tests/runqueue_host_selftest.c",
+      "action": "add",
+      "size": 9987,
+      "sha256": "4235ef4bf17f0a49c099760084df5ceadc2a5e860906820d984482decddec591"
+    },
+    {
+      "path": "tests/test_runqueue_host.py",
+      "action": "add",
+      "size": 1459,
+      "sha256": "0b866647b10b3de9494bf223d04a6d22820fdcad690d4502dd987d8c1012ddc1"
+    },
+    {
+      "path": "tests/kernel_selftest.c",
+      "action": "modify",
+      "size": 14005,
+      "sha256": "641eab8814d985323e65f362c7223d6dbaf70707086c8af5cd35216202a70488",
+      "base_sha256": "e0b3c8478424d073fbced7dc3e6f42d2d1fd2185bae5b3f3d2e8577cc90185c3"
+    },
+    {
+      "path": "tests/Makefile",
+      "action": "modify",
+      "size": 1607,
+      "sha256": "66a5c5be7e29588b0174796d3dfc2a157619784c80d590924b12955c8a678aae",
+      "base_sha256": "11044d4277c0ad4949bd30438be71c2089e4b32fd74aa55506dc78244db804e4"
+    },
+    {
+      "path": "tools/b_acceptance.py",
+      "action": "modify",
+      "size": 8143,
+      "sha256": "6da00c6b1301e0f603641ec866517d9cfaf5a5016e96e2016fa51dd8cb76048a",
+      "base_sha256": "467a8cfbcf903e7086ee30ead942eeb267938dd4914d159917a80a70a9582666"
+    }
+  ],
+  "verification": {
+    "host_unittest": "23/23 PASS",
+    "runqueue_asan_ubsan": "PASS",
+    "clang_rv64_runqueue_object": "PASS; no undefined symbols",
+    "clang_rv64_kernel_selftest_compile": "PASS",
+    "ubuntu_gcc_10_2_qemu": "NOT_RUN; user must execute in Ubuntu"
+  },
+  "apply": "Extract into the repository root only after checking the branch and the three modified-file base SHA256 values. The patch contains only the listed B-owned files; do not run git clean/reset or git add .; inspect git status and diffs before staging."
+}

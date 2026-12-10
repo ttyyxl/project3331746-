@@ -16,7 +16,7 @@ CFLAGS += -Wall -Wextra -Werror -O2 -g -I../include -I$(M_ROOT)/include -I$(A_RO
 CFLAGS += -DB_TEST_CASE=$(CASE)
 SOURCES := $(A_ROOT)/arch/riscv/entry.S $(A_ROOT)/arch/riscv/irq.c
 SOURCES += $(A_ROOT)/kernel/uart.c $(A_ROOT)/kernel/panic.c
-SOURCES += ../kernel/sync.c ../kernel/proc.c ../kernel/syscall.c kernel_selftest.c
+SOURCES += ../kernel/sync.c ../kernel/proc.c ../kernel/syscall.c ../kernel/runqueue.c kernel_selftest.c
 SOURCES += $(M_ROOT)/mm/page.c
 
 .PHONY: all dependency-check inspect
