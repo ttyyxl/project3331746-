@@ -1,0 +1,5 @@
+{
+  "result": "PASS",
+  "cases": 4,
+  "scope": "user-trap routing; test-owned aspace/stack; no scheduler"
+}

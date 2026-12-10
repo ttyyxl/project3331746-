@@ -40,6 +40,17 @@ struct context;
 void arch_context_switch(struct context *old, const struct context *next);
 
 struct trapframe;
+/*
+ * User-trap policy bridge, called after saving the complete user frame.
+ * Requires SIE off, SPP=U, tf->epc matching observed epc, and no held locks.
+ * tf must remain live during syscall_dispatch.
+ * On syscall return, caller must reacquire the current process/frame:
+ * exec may have replaced them. Do not reuse the old tf after dispatch.
+ * Timer callback may schedule only under B's agreed user-trap policy.
+ */
+void arch_proc_user_dispatch(struct trapframe *tf, uint64_t cause,
+                             uint64_t epc, uint64_t tval, uint64_t status);
+
 
 /*
  * Requires an active kernel page table with the shared trampoline alias.

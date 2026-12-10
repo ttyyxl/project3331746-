@@ -21,3 +21,5 @@ docs/evidence/A_context_switch/*.log -text -whitespace
 docs/evidence/A_TIMER_API/**/*.log -text -whitespace
 
 docs/evidence/A3_KERNEL_TRAP/**/*.log -text -whitespace
+
+docs/evidence/A3_USER_TRAP/*.log -text -whitespace
