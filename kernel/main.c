@@ -118,11 +118,11 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
     page_init(dtb_addr);
     uart_puts("Page allocator initialized\n");
-#ifdef TEST_BLOCK_WRITE
+#if defined(TEST_BLOCK_WRITE) && !defined(TEST_BLOCK_PAGING)
     block_write_selftest();
 #endif
 
-#ifdef TEST_BLOCK_READ
+#if defined(TEST_BLOCK_READ) && !defined(TEST_BLOCK_PAGING)
     block_read_selftest();
 #endif
 
@@ -137,6 +137,14 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
 #ifdef TEST_KERNEL_PAGING
     kernel_paging_selftest();
+#endif
+
+#if defined(TEST_BLOCK_WRITE) && defined(TEST_BLOCK_PAGING)
+    block_write_selftest();
+#endif
+
+#if defined(TEST_BLOCK_READ) && defined(TEST_BLOCK_PAGING)
+    block_read_selftest();
 #endif
 
 #ifdef TEST_ASPACE

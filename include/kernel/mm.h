@@ -48,4 +48,8 @@ int as_resize_heap(struct aspace *as, int64_t delta,
 uint64_t as_satp(const struct aspace *as);
 void mem_stats(struct meminfo_v1 *out);
 
+/* Current kernel page table; contiguous allocator RAM, supervisor RW. */
+int kernel_dma_address(const void *buffer, uint64_t length,
+                       uint64_t *physical);
+
 #endif

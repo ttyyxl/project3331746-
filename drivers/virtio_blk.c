@@ -37,9 +37,23 @@ static void reg_write(unsigned offset, uint32_t value)
     __asm__ volatile("fence iorw, iorw" : : : "memory");
 }
 
+/* Only driver-owned, page-allocated buffers reach this helper. */
+static uint64_t dma_address(const void *memory, uint64_t length)
+{
+#ifdef TEST_BLOCK_PAGING
+    uint64_t physical;
+    if (kernel_dma_address(memory, length, &physical) != 0)
+        panic("invalid block DMA mapping");
+    return physical;
+#else
+    (void)length;
+    return (uintptr_t)memory;
+#endif
+}
+
 static void set_address(unsigned offset, void *memory)
 {
-    uint64_t pa = (uintptr_t)memory;
+    uint64_t pa = dma_address(memory, PAGE_SIZE);
     reg_write(offset, (uint32_t)pa);
     reg_write(offset + 4, (uint32_t)(pa >> 32));
 }
@@ -59,6 +73,15 @@ static int early_failure(int error)
     return error;
 }
 
+static int unsupported_address_mode(uint64_t satp)
+{
+#ifdef TEST_BLOCK_PAGING
+    return (satp >> 60) != 8;
+#else
+    return satp != 0;
+#endif
+}
+
 int block_init(void)
 {
     if (disk.ready)
@@ -70,7 +93,7 @@ int block_init(void)
     __asm__ volatile("csrr %0, sstatus" : "=r"(status));
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
-    if ((status & ARCH_SSTATUS_SIE) || satp != 0 || sources != 0)
+    if ((status & ARCH_SSTATUS_SIE) || unsupported_address_mode(satp) || sources != 0)
         return -ENOTSUP;
 
     disk.attempted = 1;
@@ -195,7 +218,7 @@ static int block_transfer(blkno_t bno, void *dst512,
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
 
-    if (satp != 0 || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
         arch_irq_restore(irq);
         return -ENOTSUP;
     }
@@ -215,6 +238,7 @@ static int block_transfer(blkno_t bno, void *dst512,
     }
 
     uint8_t *memory = disk.request;
+    uint64_t request_pa = dma_address(memory, PAGE_SIZE);
     struct block_request *request = (struct block_request *)memory;
     volatile uint8_t *data = memory + 512;
     volatile uint8_t *completion = memory + 1024;
@@ -234,13 +258,13 @@ static int block_transfer(blkno_t bno, void *dst512,
 
 
     descriptors[0] = (struct virtq_desc){
-        (uintptr_t)request, 16, 1, 1
+        request_pa, 16, 1, 1
     };
     descriptors[1] = (struct virtq_desc){
-        (uintptr_t)data, 512, writing ? 1 : (1 | 2), 2
+        request_pa + 512, 512, writing ? 1 : (1 | 2), 2
     };
     descriptors[2] = (struct virtq_desc){
-        (uintptr_t)completion, 1, 2, 0
+        request_pa + 1024, 1, 2, 0
     };
 
     available->ring[disk.published % 8] = 0;
@@ -325,7 +349,7 @@ int storage_fence(void)
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
 
-    if (satp != 0 || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
         arch_irq_restore(irq);
         return -ENOTSUP;
     }

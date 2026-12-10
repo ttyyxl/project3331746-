@@ -47,6 +47,11 @@ cases = [
     ('block-write', ['Public block write/readback: 12 writes OK']),
 ]
 
+cases += [
+    ('block-read-paging', cases[0][1]),
+    ('block-write-paging', cases[1][1]),
+]
+
 try:
     for tool in ('riscv64-unknown-elf-gcc', 'qemu-system-riscv64'):
         version = subprocess.run([tool, '--version'], stdout=subprocess.PIPE,
@@ -70,7 +75,7 @@ try:
         elf = ROOT / 'build' / mode / 'kernel.elf'
         elf_hash = sha(elf.read_bytes())
         drive = f'file={image},if=none,format=raw,id=testdisk,cache=writethrough'
-        if mode == 'block-read':
+        if mode.startswith('block-read'):
             drive += ',readonly=on'
         command = [
             'qemu-system-riscv64', '-machine', 'virt',
@@ -104,10 +109,16 @@ try:
             'Block flush rejection and model fence: OK',
             'Early platform interfaces: OK',
         ]
+        if mode.endswith('-paging'):
+            required += [
+                'Sv39 kernel paging enabled: OK',
+                'Paged virtio MMIO access and permissions: OK',
+                'Kernel DMA address checks: OK',
+            ]
         missing = [marker for marker in required if marker not in text]
         actual = image.read_bytes()
         expected = bytearray(base)
-        if mode == 'block-write':
+        if mode.startswith('block-write'):
             for sector, iteration in ((2, 9), (17, 10), (32766, 11)):
                 expected[sector * 512:(sector + 1) * 512] = bytes(
                     (iteration * 29 + i * 7 + 11) & 255 for i in range(512))

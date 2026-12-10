@@ -1,3 +1,4 @@
+#include <uapi/errno.h>
 #include <stdint.h>
 #include <kernel/arch.h>
 #include <kernel/mm.h>
@@ -109,6 +110,14 @@ void kernel_paging_selftest(void)
      */
     identity_map(readonly_limit, 0x88000000UL, PT_R | PT_W);
     identity_map(0x10000000UL, 0x10001000UL, PT_R | PT_W);
+#ifdef TEST_BLOCK_MMIO
+    /* Fixed QEMU virt transport slots; supervisor RW, never executable. */
+    identity_map(0x10001000UL, 0x10009000UL, PT_R | PT_W);
+    for (uintptr_t address = 0x10001000UL;
+         address < 0x10009000UL; address += PAGE_SIZE)
+        check_mapping(address, PT_R | PT_W);
+#endif
+
 
     check_mapping(start, PT_R | PT_X);
     check_mapping(text_limit, PT_R);
@@ -142,11 +151,42 @@ void kernel_paging_selftest(void)
         panic("satp activation failed");
 
     uart_puts("Sv39 kernel paging enabled: OK\n");
+#ifdef TEST_BLOCK_MMIO
+    unsigned found = 0;
+    for (unsigned slot = 1; slot <= 8; ++slot) {
+        uintptr_t base = 0x10000000UL + slot * PAGE_SIZE;
+        volatile uint32_t *registers = (volatile uint32_t *)base;
+        __asm__ volatile("fence iorw, iorw" : : : "memory");
+        uint32_t magic = registers[0];
+        uint32_t version = registers[1];
+        uint32_t device = registers[2];
+        __asm__ volatile("fence iorw, iorw" : : : "memory");
+        if (magic != 0x74726976U || version != 2)
+            panic("paged virtio transport mismatch");
+        if (device == 2)
+            ++found;
+    }
+    if (found != 1)
+        panic("paged probe requires exactly one block device");
+    uart_puts("Paged virtio MMIO access and permissions: OK\n");
+#endif
+
 
     uint64_t before = page_free_count();
     volatile uint64_t *page = page_alloc();
     if (page == 0 || page[0] != 0)
         panic("allocation after paging failed");
+    uint64_t dma_pa = 0;
+    if (kernel_dma_address((const void *)page, PAGE_SIZE, &dma_pa) != 0 ||
+        dma_pa != (uintptr_t)page)
+        panic("DMA RAM translation failed");
+    dma_pa = 0xdead;
+    if (kernel_dma_address(kernel_start, 16, &dma_pa) == 0 ||
+        dma_pa != 0xdead ||
+        kernel_dma_address((const void *)0x10008000UL, 16, &dma_pa) == 0 ||
+        dma_pa != 0xdead)
+        panic("DMA invalid range accepted");
+    uart_puts("Kernel DMA address checks: OK\n");
     page[0] = 0x123456789abcdef0UL;
     if (page[0] != 0x123456789abcdef0UL)
         panic("memory access after paging failed");
@@ -179,4 +219,52 @@ void kernel_paging_selftest(void)
     panic("TEST FAILED: data page execution succeeded");
 #endif
 
+}
+
+/* Current kernel table only; caller keeps the mapping stable. */
+int kernel_dma_address(const void *buffer, uint64_t length,
+                       uint64_t *physical)
+{
+    if (!buffer || !physical || length == 0 || !kernel_root)
+        return -EINVAL;
+
+    uint64_t active;
+    __asm__ volatile("csrr %0, satp" : "=r"(active));
+    uint64_t expected = (8UL << 60) | ((uintptr_t)kernel_root >> 12);
+    if (active != expected)
+        return -ENOTSUP;
+
+    uint64_t start = (uintptr_t)buffer;
+    if (length - 1 > UINT64_MAX - start)
+        return -EINVAL;
+    uint64_t last = start + length - 1;
+    uint64_t first_pa = 0;
+    uint64_t cursor = start;
+
+    for (;;) {
+        uint64_t pa, permissions;
+        if (pt_lookup(kernel_root, cursor, &pa, &permissions) != 0 ||
+            (permissions & (PT_R | PT_W)) != (PT_R | PT_W) ||
+            (permissions & PT_U))
+            return -EFAULT;
+
+        if (cursor == start)
+            first_pa = pa;
+        else if (pa != first_pa + (cursor - start))
+            return -EINVAL;
+
+        uint64_t chunk = PAGE_SIZE - (cursor & (PAGE_SIZE - 1));
+        if (chunk > last - cursor + 1)
+            chunk = last - cursor + 1;
+        if (pa < (uintptr_t)kernel_end || pa >= 0x87000000UL ||
+            chunk > 0x87000000UL - pa)
+            return -EINVAL;
+
+        if (chunk == last - cursor + 1)
+            break;
+        cursor += chunk;
+    }
+
+    *physical = first_pa;
+    return 0;
 }
