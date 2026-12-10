@@ -4,7 +4,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer
+VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -20,7 +20,7 @@ SOURCES := arch/riscv/entry.S arch/riscv/irq.c
 SOURCES += arch/riscv/trap_entry.S arch/riscv/trap.c arch/riscv/tlb.c
 SOURCES += arch/riscv/trampoline.S
 SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c
-HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h)
+HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h) $(wildcard drivers/*.h) $(wildcard include/uapi/*.h)
 
 ifeq ($(MODE),page)
 CFLAGS += -DTEST_PAGE
@@ -98,6 +98,21 @@ endif
 ifeq ($(MODE),user-timer)
 CFLAGS += -DTEST_USER_TIMER
 SOURCES += arch/riscv/timer.c
+endif
+
+ifeq ($(MODE),virtio-probe)
+CFLAGS += -DTEST_VIRTIO_PROBE
+SOURCES += drivers/virtio_probe.c
+endif
+
+ifeq ($(MODE),block-read)
+CFLAGS += -DTEST_BLOCK_READ
+SOURCES += drivers/virtio_blk.c drivers/block_read_test.c
+endif
+
+ifeq ($(MODE),block-write)
+CFLAGS += -DTEST_BLOCK_WRITE
+SOURCES += drivers/virtio_blk.c drivers/block_write_test.c
 endif
 
 .PHONY: all run clean

@@ -28,6 +28,18 @@ _Noreturn void user_roundtrip_selftest(void);
 void timer_pending_selftest(void);
 #endif
 
+#ifdef TEST_VIRTIO_PROBE
+void virtio_probe_selftest(void);
+#endif
+
+#ifdef TEST_BLOCK_READ
+void block_read_selftest(void);
+#endif
+
+#ifdef TEST_BLOCK_WRITE
+void block_write_selftest(void);
+#endif
+
 static uint64_t read_sstatus(void)
 {
     uint64_t value;
@@ -106,6 +118,18 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
     page_init(dtb_addr);
     uart_puts("Page allocator initialized\n");
+#ifdef TEST_BLOCK_WRITE
+    block_write_selftest();
+#endif
+
+#ifdef TEST_BLOCK_READ
+    block_read_selftest();
+#endif
+
+#ifdef TEST_VIRTIO_PROBE
+    virtio_probe_selftest();
+#endif
+
 #ifdef TEST_TIMER_PENDING
     timer_pending_selftest();
 #endif

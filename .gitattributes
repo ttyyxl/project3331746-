@@ -5,3 +5,6 @@ docs/evidence/A_stage2_arch_timer/*.log -text -whitespace
 
 # Preserve raw A/B integration logs.
 docs/evidence/A_stage2_ab_return/*.log -text -whitespace
+
+# Preserve raw block test logs.
+docs/evidence/A_block_polling/*.log -text -whitespace

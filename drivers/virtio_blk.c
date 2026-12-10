@@ -1,0 +1,341 @@
+#include <kernel/uart.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <kernel/arch.h>
+#include <kernel/block.h>
+#include <kernel/mm.h>
+#include <kernel/panic.h>
+#include <uapi/errno.h>
+#include "virtio_internal.h"
+
+static struct {
+    uintptr_t base;
+    struct block_caps caps;
+    void *desc;
+    void *avail;
+    void *used;
+    void *request;
+    uint16_t published;
+    uint16_t consumed;
+    int ready;
+    int attempted;
+    int readonly;
+} disk;
+
+static uint32_t reg_read(unsigned offset)
+{
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+    uint32_t value = *(volatile uint32_t *)(disk.base + offset);
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+    return value;
+}
+
+static void reg_write(unsigned offset, uint32_t value)
+{
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+    *(volatile uint32_t *)(disk.base + offset) = value;
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+}
+
+static void set_address(unsigned offset, void *memory)
+{
+    uint64_t pa = (uintptr_t)memory;
+    reg_write(offset, (uint32_t)pa);
+    reg_write(offset + 4, (uint32_t)(pa >> 32));
+}
+
+/* Only used before QueueReady: device cannot own these pages yet. */
+static int early_failure(int error)
+{
+    if (disk.desc)
+        page_free(disk.desc);
+    if (disk.avail)
+        page_free(disk.avail);
+    if (disk.used)
+        page_free(disk.used);
+    if (disk.request)
+        page_free(disk.request);
+    disk.desc = disk.avail = disk.used = disk.request = NULL;
+    return error;
+}
+
+int block_init(void)
+{
+    if (disk.ready)
+        return 0;
+    if (disk.attempted)
+        return -EIO;
+
+    uint64_t status, satp, sources;
+    __asm__ volatile("csrr %0, sstatus" : "=r"(status));
+    __asm__ volatile("csrr %0, satp" : "=r"(satp));
+    __asm__ volatile("csrr %0, sie" : "=r"(sources));
+    if ((status & ARCH_SSTATUS_SIE) || satp != 0 || sources != 0)
+        return -ENOTSUP;
+
+    disk.attempted = 1;
+
+    /* Fixed QEMU platform slots, not general DTB discovery. */
+    unsigned found = 0;
+    for (unsigned slot = 1; slot <= 8; ++slot) {
+        uintptr_t base = 0x10000000UL + slot * 0x1000UL;
+        volatile uint32_t *registers = (volatile uint32_t *)base;
+        __asm__ volatile("fence iorw, iorw" : : : "memory");
+        if (registers[0] == 0x74726976U && registers[2] == 2) {
+            disk.base = base;
+            ++found;
+        }
+    }
+    if (found == 0)
+        return -EIO;
+    if (found != 1 || reg_read(0x004) != 2)
+        return -ENOTSUP;
+
+    reg_write(0x070, 0);
+    unsigned attempt;
+    for (attempt = 0; attempt < 100000; ++attempt)
+        if (reg_read(0x070) == 0)
+            break;
+    if (attempt == 100000)
+        return -ETIMEDOUT;
+
+    reg_write(0x070, 1);
+    reg_write(0x070, 1 | 2);
+
+    reg_write(0x014, 0);
+    uint32_t low = reg_read(0x010);
+    reg_write(0x014, 1);
+    if (!(reg_read(0x010) & 1U))
+        return -ENOTSUP;
+
+    disk.readonly = (low & (1U << 5)) != 0;
+    reg_write(0x024, 0);
+    reg_write(0x020, low & (1U << 5));
+    reg_write(0x024, 1);
+    reg_write(0x020, 1);
+    reg_write(0x070, 1 | 2 | 8);
+    status = reg_read(0x070);
+    if (!(status & 8U) || (status & (64U | 128U)))
+        return -EIO;
+
+    int stable = 0;
+    for (attempt = 0; attempt < 100; ++attempt) {
+        uint32_t generation = reg_read(0x0fc);
+        uint32_t lo = reg_read(0x100);
+        uint32_t hi = reg_read(0x104);
+        if (generation == reg_read(0x0fc)) {
+            disk.caps.sector_count = ((uint64_t)hi << 32) | lo;
+            stable = 1;
+            break;
+        }
+    }
+    if (!stable)
+        return -EIO;
+    if (disk.caps.sector_count < 32768)
+        return -EINVAL;
+
+    disk.caps.sector_bytes = 512;
+    disk.caps.atomic_model_bytes = 512;
+    disk.caps.flush_supported = false;
+
+    reg_write(0x030, 0);
+    if (reg_read(0x044) != 0 || reg_read(0x034) < 8)
+        return -EIO;
+
+    disk.desc = page_alloc();
+    disk.avail = page_alloc();
+    disk.used = page_alloc();
+    disk.request = page_alloc();
+    if (!disk.desc || !disk.avail || !disk.used || !disk.request)
+        return early_failure(-ENOMEM);
+
+    ((struct virtq_avail *)disk.avail)->flags = 1;
+    reg_write(0x038, 8);
+    set_address(0x080, disk.desc);
+    set_address(0x090, disk.avail);
+    set_address(0x0a0, disk.used);
+    reg_write(0x044, 1);
+
+    /*
+     * After QueueReady retain DMA memory even on failure.
+     * No reset/recovery reuse is attempted in this milestone.
+     */
+    if (reg_read(0x044) != 1)
+        return -EIO;
+
+    reg_write(0x070, 1 | 2 | 8 | 4);
+    status = reg_read(0x070);
+    if ((status & 15U) != 15U || (status & (64U | 128U)))
+        return -EIO;
+
+    disk.ready = 1;
+    uart_puts("Storage profile: model-ordered-512\n");
+    return 0;
+}
+
+void block_get_caps(struct block_caps *out)
+{
+    if (!disk.ready || out == NULL)
+        panic("block_get_caps requires initialized device and output");
+    *out = disk.caps;
+}
+
+static uint64_t block_time(void)
+{
+    uint64_t value;
+    __asm__ volatile("rdtime %0" : "=r"(value) : : "memory");
+    return value;
+}
+
+static int block_transfer(blkno_t bno, void *dst512,
+                          const void *src512, int writing)
+{
+    uint64_t irq = arch_irq_save();
+    uint64_t satp, sources;
+    __asm__ volatile("csrr %0, satp" : "=r"(satp));
+    __asm__ volatile("csrr %0, sie" : "=r"(sources));
+
+    if (satp != 0 || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+        arch_irq_restore(irq);
+        return -ENOTSUP;
+    }
+    if (!disk.ready) {
+        arch_irq_restore(irq);
+        return -EIO;
+    }
+    if ((writing ? src512 == NULL : dst512 == NULL) ||
+        (uint64_t)bno >= disk.caps.sector_count) {
+        arch_irq_restore(irq);
+        return -EINVAL;
+    }
+
+    if (writing && disk.readonly) {
+        arch_irq_restore(irq);
+        return -EPERM;
+    }
+
+    uint8_t *memory = disk.request;
+    struct block_request *request = (struct block_request *)memory;
+    volatile uint8_t *data = memory + 512;
+    volatile uint8_t *completion = memory + 1024;
+    struct virtq_desc *descriptors = disk.desc;
+    volatile struct virtq_avail *available = disk.avail;
+    volatile struct virtq_used *used = disk.used;
+
+    request->type = writing ? 1U : 0U;
+    request->reserved = 0;
+    request->sector = bno;
+    *completion = 0xff;
+    if (writing) {
+        const uint8_t *source = src512;
+        for (unsigned i = 0; i < 512; ++i)
+            data[i] = source[i];
+    }
+
+
+    descriptors[0] = (struct virtq_desc){
+        (uintptr_t)request, 16, 1, 1
+    };
+    descriptors[1] = (struct virtq_desc){
+        (uintptr_t)data, 512, writing ? 1 : (1 | 2), 2
+    };
+    descriptors[2] = (struct virtq_desc){
+        (uintptr_t)completion, 1, 2, 0
+    };
+
+    available->ring[disk.published % 8] = 0;
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+    ++disk.published;
+    available->index = disk.published;
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+    reg_write(0x050, 0);
+
+    uint64_t start = block_time();
+    while (used->index == disk.consumed) {
+        if (reg_read(0x070) & (64U | 128U)) {
+            disk.ready = 0;
+            arch_irq_restore(irq);
+            return -EIO;
+        }
+        /* Temporary fixed-platform timeout: verified 10 MHz timebase. */
+        if (block_time() - start > 10000000UL) {
+            disk.ready = 0;
+            arch_irq_restore(irq);
+            return -ETIMEDOUT;
+        }
+    }
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+
+    unsigned slot = disk.consumed % 8;
+    if (used->index != (uint16_t)(disk.consumed + 1) ||
+        used->ring[slot].id != 0) {
+        disk.ready = 0;
+        arch_irq_restore(irq);
+        return -EIO;
+    }
+    ++disk.consumed;
+
+    uint32_t pending = reg_read(0x060);
+    if (pending)
+        reg_write(0x064, pending);
+
+    uint8_t result = *completion;
+    if (result != 0) {
+        if (result != 1 && result != 2)
+            disk.ready = 0;
+        arch_irq_restore(irq);
+        return result == 2 ? -ENOTSUP : -EIO;
+    }
+    if (used->ring[slot].length != (writing ? 1U : 513U)) {
+        disk.ready = 0;
+        arch_irq_restore(irq);
+        return -EIO;
+    }
+
+    if (!writing) {
+        uint8_t *destination = dst512;
+        for (unsigned i = 0; i < 512; ++i)
+            destination[i] = data[i];
+    }
+
+    arch_irq_restore(irq);
+    return 0;
+}
+
+int block_read(blkno_t bno, void *dst512)
+{
+    return block_transfer(bno, dst512, NULL, 0);
+}
+
+int block_write(blkno_t bno, const void *src512)
+{
+    return block_transfer(bno, NULL, src512, 1);
+}
+
+int block_flush(void)
+{
+    /* FLUSH was neither negotiated nor implemented. */
+    return -ENOTSUP;
+}
+
+int storage_fence(void)
+{
+    uint64_t irq = arch_irq_save();
+    uint64_t satp, sources;
+    __asm__ volatile("csrr %0, satp" : "=r"(satp));
+    __asm__ volatile("csrr %0, sie" : "=r"(sources));
+
+    if (satp != 0 || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+        arch_irq_restore(irq);
+        return -ENOTSUP;
+    }
+    if (!disk.ready || disk.published != disk.consumed) {
+        arch_irq_restore(irq);
+        return -EIO;
+    }
+
+    __asm__ volatile("fence iorw, iorw" : : : "memory");
+    arch_irq_restore(irq);
+    uart_puts("MODEL_FENCE: model-ordered-512\n");
+    return 0;
+}
