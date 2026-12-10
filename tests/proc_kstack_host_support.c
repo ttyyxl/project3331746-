@@ -71,34 +71,47 @@ uint64_t page_free_count(void)
     return n;
 }
 
-/* Host-only opaque aspace test double for B's ownership/binding tests. */
+/* Host-only opaque aspace test doubles for B's ownership/binding tests. */
 struct host_test_aspace_storage {
     struct trapframe tf;
     bool active;
 };
-static struct host_test_aspace_storage host_aspace;
+static struct host_test_aspace_storage host_aspaces[NPROC];
 static unsigned host_aspace_destroy_count;
+
+static struct host_test_aspace_storage *host_find_aspace(struct aspace *as)
+{
+    for (size_t i = 0; i < NPROC; i++)
+        if (as == (struct aspace *)&host_aspaces[i])
+            return &host_aspaces[i];
+    return NULL;
+}
 
 struct aspace *host_test_aspace_create(void)
 {
-    if (host_aspace.active)
-        panic("HOST aspace already active");
-    host_aspace.active = true;
-    return (struct aspace *)&host_aspace;
+    for (size_t i = 0; i < NPROC; i++) {
+        if (host_aspaces[i].active)
+            continue;
+        host_aspaces[i].active = true;
+        return (struct aspace *)&host_aspaces[i];
+    }
+    panic("HOST aspace table exhausted");
 }
 
 struct trapframe *as_trapframe(struct aspace *as)
 {
-    if (as != (struct aspace *)&host_aspace || !host_aspace.active)
+    struct host_test_aspace_storage *storage = host_find_aspace(as);
+    if (storage == NULL || !storage->active)
         return NULL;
-    return &host_aspace.tf;
+    return &storage->tf;
 }
 
 void as_destroy(struct aspace *as)
 {
-    if (as != (struct aspace *)&host_aspace || !host_aspace.active)
+    struct host_test_aspace_storage *storage = host_find_aspace(as);
+    if (storage == NULL || !storage->active)
         panic("HOST invalid/double aspace destroy");
-    host_aspace.active = false;
+    storage->active = false;
     host_aspace_destroy_count++;
 }
 

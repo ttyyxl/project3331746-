@@ -53,8 +53,8 @@ def main():
         "A_commit": COMMIT, "branch_integration": False,
         "A_sha256": {f: hashlib.sha256(b).hexdigest() for f, b in blobs.items()},
         "B_sha256": {f: hashlib.sha256((root / f).read_bytes()).hexdigest()
-                     for f in ["kernel/proc.c", "kernel/proc_internal.h",
-                               "kernel/sync.c",
+                     for f in ["kernel/proc.c", "kernel/runqueue.c", "include/kernel/runqueue.h",
+                               "kernel/proc_internal.h", "kernel/sync.c",
                                "include/kernel/proc.h", "tests/proc_kstack_selftest.c",
                                "tests/proc_kstack_host_support.c",
                                "tests/run_proc_kstack_tests.py"]}})
@@ -90,7 +90,8 @@ def main():
         for case in range(4):
             active_case = case
             exe = out / (f"case{case}.exe" if args.mode == "host" else f"case{case}.elf")
-            sources = [root / "kernel/proc.c", root / "tests/proc_kstack_selftest.c"]
+            sources = [root / "kernel/proc.c", root / "kernel/runqueue.c",
+                       root / "tests/proc_kstack_selftest.c"]
             if args.mode == "host":
                 sources += [root / "tests/proc_kstack_host_support.c"]
                 if is_cl:

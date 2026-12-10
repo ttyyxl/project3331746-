@@ -22,6 +22,7 @@ class ProcAspaceHostTests(unittest.TestCase):
             "-I" + str(ROOT / "tests/host_include"),
             "-I" + str(ROOT / "include"),
             str(ROOT / "kernel/proc.c"),
+            str(ROOT / "kernel/runqueue.c"),
             str(ROOT / "tests/proc_kstack_host_support.c"),
             str(ROOT / "tests/proc_aspace_host_selftest.c"),
             "-o", str(cls.exe),

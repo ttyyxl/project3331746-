@@ -34,31 +34,52 @@ static void test_zero(void *dst, size_t size)
  */
 struct test_aspace {
     struct trapframe tf;
+    bool active;
 };
-static struct test_aspace binding_test_aspace;
+static struct test_aspace binding_test_aspaces[NPROC];
 static unsigned binding_test_destroy_count;
 
 static void require(bool condition, const char *message);
 
+static struct test_aspace *find_test_aspace(struct aspace *as)
+{
+    for (size_t i = 0; i < NPROC; i++)
+        if (as == (struct aspace *)&binding_test_aspaces[i])
+            return &binding_test_aspaces[i];
+    return NULL;
+}
+
+static struct aspace *create_test_aspace(void)
+{
+    for (size_t i = 0; i < NPROC; i++) {
+        if (binding_test_aspaces[i].active)
+            continue;
+        binding_test_aspaces[i].active = true;
+        return (struct aspace *)&binding_test_aspaces[i];
+    }
+    panic("binding test: test aspace table exhausted");
+}
+
 struct trapframe *as_trapframe(struct aspace *as)
 {
-    if (as != (struct aspace *)&binding_test_aspace)
-        return NULL;
-    return &binding_test_aspace.tf;
+    struct test_aspace *storage = find_test_aspace(as);
+    return storage != NULL && storage->active ? &storage->tf : NULL;
 }
 
 void as_destroy(struct aspace *as)
 {
-    if (as != (struct aspace *)&binding_test_aspace ||
-        binding_test_destroy_count != 0)
+    struct test_aspace *storage = find_test_aspace(as);
+    if (storage == NULL || !storage->active)
         panic("binding test: invalid/double aspace destroy");
+    storage->active = false;
     binding_test_destroy_count++;
 }
 
 static void check_aspace_binding(struct proc *p, struct proc *other)
 {
-    struct aspace *as = (struct aspace *)&binding_test_aspace;
+    struct aspace *as = create_test_aspace();
     struct aspace *unknown = (struct aspace *)(uintptr_t)1;
+    unsigned destroyed_before = binding_test_destroy_count;
 
     require(proc_bind_aspace(NULL, as) == -EINVAL, "bind null proc");
     require(proc_bind_aspace(p, NULL) == -EINVAL, "bind null aspace");
@@ -68,7 +89,7 @@ static void check_aspace_binding(struct proc *p, struct proc *other)
 
     require(proc_bind_aspace(p, as) == 0, "bind valid aspace");
     require(proc_aspace(p) == as &&
-            proc_trapframe(p) == &binding_test_aspace.tf,
+            proc_trapframe(p) == as_trapframe(as),
             "bind publishes matching aspace/trapframe");
     require(proc_bind_aspace(p, as) == -EBUSY, "reject duplicate bind");
     require(proc_bind_aspace(other, as) == -EBUSY,
@@ -78,9 +99,10 @@ static void check_aspace_binding(struct proc *p, struct proc *other)
 
     require(proc_unbind_aspace(p) == 0, "unbind destroys owned aspace");
     require(proc_aspace(p) == NULL && proc_trapframe(p) == NULL &&
-            binding_test_destroy_count == 1,
+            binding_test_destroy_count == destroyed_before + 1,
             "unbind clears pair and destroys once");
-    require(proc_unbind_aspace(p) == 0 && binding_test_destroy_count == 1,
+    require(proc_unbind_aspace(p) == 0 &&
+            binding_test_destroy_count == destroyed_before + 1,
             "unbind is idempotent");
 }
 
@@ -203,6 +225,90 @@ static void check_processes(void)
     uart_puts("B proc reservation/PID/snapshot tests: OK\n");
 }
 
+static void first_run_test_entry(void)
+{
+    /* The target test validates initial context metadata, not execution. */
+}
+
+static void check_proc_runnable(void)
+{
+    struct proc *procs[3] = { NULL, NULL, NULL };
+    struct aspace *aspaces[3] = { NULL, NULL, NULL };
+    size_t ready = 99;
+    uint64_t free_pages_before = page_free_count();
+    unsigned destroyed_before = binding_test_destroy_count;
+
+    require(proc_ready_count(&ready) == 0 && ready == 0,
+            "process ready queue starts empty");
+    require(proc_ready_validate() == 0,
+            "initial process/ready-queue invariant");
+    require(proc_publish_runnable(NULL) == -EINVAL,
+            "reject null runnable publication");
+
+    for (size_t i = 0; i < 3; i++) {
+        require(proc_reserve_slot(&procs[i]) == 0,
+                "reserve runnable test process");
+        aspaces[i] = create_test_aspace();
+        require(proc_bind_aspace(procs[i], aspaces[i]) == 0,
+                "bind runnable test address space");
+        procs[i]->context.ra = (uint64_t)(uintptr_t)&first_run_test_entry;
+        procs[i]->context.sp = proc_kstack_top(procs[i]);
+        require(proc_publish_runnable(procs[i]) == 0,
+                "publish fully constructed process");
+    }
+
+    require(proc_current() == NULL,
+            "runnable publication does not fabricate current process");
+    require(proc_ready_count(&ready) == 0 && ready == 3,
+            "three processes are queued");
+    require(proc_ready_validate() == 0,
+            "three RUNNABLE PCBs match ready queue");
+    require(proc_publish_runnable(procs[0]) == -EBUSY,
+            "reject duplicate process publication");
+
+    procs[1]->state = RUNNING;
+    require(proc_ready_validate() == -ECORRUPT,
+            "detect RUNNING process left in ready queue");
+    procs[1]->state = RUNNABLE;
+    uint64_t saved_sp = procs[1]->context.sp;
+    procs[1]->context.sp = saved_sp + 8;
+    require(proc_ready_validate() == -ECORRUPT,
+            "detect invalid context on RUNNABLE process");
+    procs[1]->context.sp = saved_sp;
+    require(proc_ready_validate() == 0,
+            "ready invariant restored after test mutation");
+
+    require(proc_unpublish_runnable(procs[1]) == 0,
+            "rollback a not-yet-dispatched runnable process");
+    require(procs[1]->state == EMBRYO,
+            "unpublish restores EMBRYO state");
+    require(proc_ready_count(&ready) == 0 && ready == 2,
+            "unpublish removes one queue entry");
+    require(proc_publish_runnable(procs[1]) == 0,
+            "republish process after rollback");
+    require(proc_ready_validate() == 0,
+            "ready invariant after republish");
+
+    for (size_t i = 0; i < 3; i++)
+        require(proc_unpublish_runnable(procs[i]) == 0,
+                "unpublish before resource rollback");
+    require(proc_ready_count(&ready) == 0 && ready == 0,
+            "ready queue drained after rollback");
+    require(proc_ready_validate() == 0,
+            "final process/ready-queue invariant");
+
+    for (size_t i = 0; i < 3; i++) {
+        require(proc_unbind_aspace(procs[i]) == 0,
+                "unbind test address space");
+        proc_release_slot(procs[i]);
+    }
+    require(binding_test_destroy_count == destroyed_before + 3,
+            "all runnable test address spaces destroyed exactly once");
+    require(page_free_count() == free_pages_before,
+            "all runnable test kernel stacks returned");
+    uart_puts("B proc RUNNABLE publication/queue invariant tests: OK\n");
+}
+
 static struct proc runqueue_test_procs[NPROC + 8];
 static struct runqueue runqueue_test_queue;
 
@@ -317,6 +423,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb)
     page_init(dtb);
     check_locks();
     check_processes();
+    check_proc_runnable();
     check_runqueue();
     check_syscalls();
 

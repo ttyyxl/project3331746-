@@ -1,6 +1,7 @@
 #include <kernel/proc.h>
 #include <kernel/panic.h>
 #include <kernel/mm.h>
+#include <kernel/runqueue.h>
 #include <uapi/errno.h>
 
 #include "proc_internal.h"
@@ -16,12 +17,14 @@ extern struct trapframe *as_trapframe(struct aspace *as);
 static struct proc proc_table[NPROC];
 static struct proc *current_proc;
 static struct spinlock table_lock;
+static struct runqueue ready_queue;
 static uint64_t next_pid;
 static uint64_t boot_ticks;
 static bool initialized;
 
 /* B-private ownership records; never infer ownership from a caller's pointer.
- * busy prevents reuse/release while allocation or freeing runs outside lock. */
+ * busy prevents reuse/release while allocation, external validation, or
+ * freeing runs outside table_lock. */
 static struct {
     void *base;
     bool busy;
@@ -59,6 +62,8 @@ void proc_init(void)
     if (initialized)
         panic("proc_init: already initialized");
     spin_init(&table_lock, "proc table");
+    if (runqueue_init(&ready_queue) != 0)
+        panic("proc_init: ready queue initialization failed");
     for (size_t i = 0; i < NPROC; i++) {
         clear_slot(&proc_table[i]);
         stacks[i].base = NULL;
@@ -122,6 +127,9 @@ void proc_release_slot(struct proc *p)
     if (i == NPROC || p->state != EMBRYO || p == current_proc ||
         stacks[i].busy)
         panic("proc_release_slot: invalid reservation");
+    bool queued = false;
+    if (runqueue_contains(&ready_queue, p, &queued) != 0 || queued)
+        panic("proc_release_slot: process still in ready queue");
     if (p->aspace || p->trapframe || p->cwd)
         panic("proc_release_slot: resources still owned");
     for (size_t fd = 0; fd < NOFILE; fd++)
@@ -144,6 +152,207 @@ void proc_release_slot(struct proc *p)
 struct proc *proc_current(void)
 {
     return current_proc;
+}
+
+int proc_publish_runnable(struct proc *p)
+{
+    require_initialized();
+    if (p == NULL)
+        return -EINVAL;
+
+    size_t i;
+    struct aspace *as;
+    struct trapframe *tf;
+    void *stack;
+    uint64_t initial_ra;
+    uint64_t initial_sp;
+
+    spin_lock(&table_lock);
+    i = slot_index(p);
+    if (i == NPROC) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+    if (p->state != EMBRYO || p == current_proc || stacks[i].busy) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+    if (stacks[i].base == NULL || p->kstack != stacks[i].base) {
+        spin_unlock(&table_lock);
+        return -ECORRUPT;
+    }
+
+    as = p->aspace;
+    tf = p->trapframe;
+    stack = stacks[i].base;
+    if (as == NULL || tf == NULL) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+
+    uintptr_t base = (uintptr_t)stack;
+    if ((uint64_t)base > UINT64_MAX - PAGE_SIZE)
+        panic("proc_publish_runnable: kernel stack range overflow");
+    uintptr_t top = base + PAGE_SIZE;
+    initial_ra = p->context.ra;
+    initial_sp = p->context.sp;
+    if (initial_ra == 0 || initial_sp <= (uint64_t)base ||
+        initial_sp > (uint64_t)top || (initial_sp & 15U) != 0) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+
+    int qstatus = runqueue_validate(&ready_queue);
+    if (qstatus != 0) {
+        spin_unlock(&table_lock);
+        return qstatus;
+    }
+
+    /* Validate A's borrowed getter outside table_lock. The busy marker keeps
+     * the EMBRYO reservation and its owned resources from being released. */
+    stacks[i].busy = true;
+    spin_unlock(&table_lock);
+    bool pair_matches = as_trapframe(as) == tf;
+
+    spin_lock(&table_lock);
+    if (slot_index(p) != i || p->state != EMBRYO || !stacks[i].busy ||
+        stacks[i].base != stack || p->kstack != stack ||
+        p->aspace != as || p->trapframe != tf)
+        panic("proc_publish_runnable: reservation changed during validation");
+    stacks[i].busy = false;
+    if (!pair_matches) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+    if (p->context.ra != initial_ra || p->context.sp != initial_sp) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+
+    /* State and queue membership become visible as one table-lock operation. */
+    p->state = RUNNABLE;
+    int result = runqueue_push(&ready_queue, p);
+    if (result != 0)
+        p->state = EMBRYO;
+    spin_unlock(&table_lock);
+    return result;
+}
+
+int proc_unpublish_runnable(struct proc *p)
+{
+    require_initialized();
+    if (p == NULL)
+        return -EINVAL;
+
+    spin_lock(&table_lock);
+    size_t i = slot_index(p);
+    if (i == NPROC) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+    if (p == current_proc) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+    if (p->state != RUNNABLE) {
+        spin_unlock(&table_lock);
+        return -ENOENT;
+    }
+
+    int result = runqueue_remove(&ready_queue, p);
+    if (result == -ENOENT)
+        result = -ECORRUPT;
+    if (result == 0)
+        p->state = EMBRYO;
+    spin_unlock(&table_lock);
+    return result;
+}
+
+int proc_ready_count(size_t *out)
+{
+    require_initialized();
+    if (out == NULL)
+        return -EINVAL;
+    *out = 0;
+    spin_lock(&table_lock);
+    int result = runqueue_count(&ready_queue, out);
+    spin_unlock(&table_lock);
+    return result;
+}
+
+int proc_ready_validate(void)
+{
+    require_initialized();
+    spin_lock(&table_lock);
+
+    int result = runqueue_validate(&ready_queue);
+    if (result != 0) {
+        spin_unlock(&table_lock);
+        return result;
+    }
+
+    size_t runnable_count = 0;
+    size_t running_count = 0;
+    for (size_t i = 0; i < NPROC; i++) {
+        struct proc *p = &proc_table[i];
+        bool queued = false;
+        result = runqueue_contains(&ready_queue, p, &queued);
+        if (result != 0) {
+            spin_unlock(&table_lock);
+            return result;
+        }
+        if (p->state == RUNNABLE) {
+            runnable_count++;
+            if (!queued || stacks[i].busy || stacks[i].base == NULL ||
+                p->kstack != stacks[i].base || p->aspace == NULL ||
+                p->trapframe == NULL || p->context.ra == 0) {
+                spin_unlock(&table_lock);
+                return -ECORRUPT;
+            }
+            uintptr_t base = (uintptr_t)stacks[i].base;
+            if ((uint64_t)base > UINT64_MAX - PAGE_SIZE) {
+                spin_unlock(&table_lock);
+                return -ECORRUPT;
+            }
+            uint64_t top = (uint64_t)base + PAGE_SIZE;
+            if (p->context.sp <= (uint64_t)base || p->context.sp > top ||
+                (p->context.sp & 15U) != 0) {
+                spin_unlock(&table_lock);
+                return -ECORRUPT;
+            }
+        } else if (queued) {
+            spin_unlock(&table_lock);
+            return -ECORRUPT;
+        }
+        if (p->state == RUNNING) {
+            running_count++;
+            if (current_proc != p) {
+                spin_unlock(&table_lock);
+                return -ECORRUPT;
+            }
+        }
+        if (current_proc == p && p->state != RUNNING) {
+            spin_unlock(&table_lock);
+            return -ECORRUPT;
+        }
+    }
+
+    if (current_proc == NULL) {
+        if (running_count != 0) {
+            spin_unlock(&table_lock);
+            return -ECORRUPT;
+        }
+    } else if (slot_index(current_proc) == NPROC || running_count != 1) {
+        spin_unlock(&table_lock);
+        return -ECORRUPT;
+    }
+
+    size_t actual_count = 0;
+    result = runqueue_count(&ready_queue, &actual_count);
+    if (result == 0 && actual_count != runnable_count)
+        result = -ECORRUPT;
+    spin_unlock(&table_lock);
+    return result;
 }
 
 struct aspace *proc_aspace(struct proc *p)
