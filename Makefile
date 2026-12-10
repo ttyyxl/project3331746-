@@ -4,7 +4,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging block-timeout block-timeout-paging block-bad-id block-bad-id-paging kernel-irq-return kernel-irq-return-paging kernel-irq-fault plic-paging block-read-irq-paging block-write-irq-paging
+VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging block-timeout block-timeout-paging block-bad-id block-bad-id-paging kernel-irq-return kernel-irq-return-paging kernel-irq-fault plic-paging block-read-irq-paging block-write-irq-paging block-write-trace block-write-trace-paging block-write-trace-timeout block-write-trace-timeout-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -184,6 +184,22 @@ endif
 ifeq ($(MODE),block-write-irq-paging)
 CFLAGS += -DTEST_BLOCK_WRITE
 SOURCES += drivers/block_write_test.c
+endif
+
+ifneq ($(filter $(MODE),block-write-trace block-write-trace-paging block-write-trace-timeout block-write-trace-timeout-paging),)
+CFLAGS += -DTEST_BLOCK_WRITE -DCONFIG_BLOCK_TRACE
+CFLAGS += -DTRACE_GIT_COMMIT=\"$(shell git rev-parse HEAD)\"
+SOURCES += drivers/virtio_blk.c drivers/block_write_test.c
+SOURCES += drivers/trace.c drivers/trace_codec.c
+endif
+
+ifneq ($(filter $(MODE),block-write-trace-paging block-write-trace-timeout-paging),)
+CFLAGS += -DTEST_KERNEL_PAGING -DTEST_BLOCK_MMIO -DTEST_BLOCK_PAGING
+SOURCES += mm/pt.c mm/kvm.c
+endif
+
+ifneq ($(filter $(MODE),block-write-trace-timeout block-write-trace-timeout-paging),)
+CFLAGS += -DTEST_BLOCK_TIMEOUT -DTEST_TRACE_WRITE_TIMEOUT
 endif
 
 .PHONY: all run clean

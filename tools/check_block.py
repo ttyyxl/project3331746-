@@ -1,3 +1,4 @@
+from check_write_trace import validate as validate_write_trace
 from pathlib import Path
 from datetime import datetime, timezone
 import hashlib
@@ -65,6 +66,11 @@ cases += [
 cases += [
     ('block-read-irq-paging', cases[0][1]),
     ('block-write-irq-paging', cases[1][1]),
+]
+
+cases += [
+    ('block-write-trace', cases[1][1]),
+    ('block-write-trace-paging', cases[1][1]),
 ]
 
 try:
@@ -141,6 +147,30 @@ try:
             observed_irqs = text.splitlines().count('Virtio completion IRQ verified: OK')
             if observed_irqs != expected_irqs:
                 missing.append(f'completion IRQ count: expected {expected_irqs}, got {observed_irqs}')
+        trace_report = None
+        if mode.startswith('block-write-trace'):
+            trace_report = validate_write_trace(output)
+            if (trace_report['successful_writes'] != 12 or
+                    trace_report['events'] != 15 or
+                    trace_report['fences'] != 1):
+                raise RuntimeError(mode + ': unexpected trace counts')
+            # Independently check every write snapshot, including overwritten data.
+            import base64
+            records = [
+                json.loads(line[len(b'@@LITHE1 '):])
+                for line in output.splitlines()
+                if line.startswith(b'@@LITHE1 ')
+            ]
+            writes = [r for r in records if r['event'] == 'WRITE_OK']
+            for iteration, record in enumerate(writes):
+                sector = (2, 17, 32766)[iteration % 3]
+                expected_data = bytes(
+                    (iteration * 29 + i * 7 + 11) & 255
+                    for i in range(512))
+                if (record['block'] != sector or
+                        base64.b64decode(record['data_b64'], validate=True)
+                        != expected_data):
+                    raise RuntimeError(mode + ': write snapshot mismatch')
         actual = image.read_bytes()
         expected = bytearray(base)
         if mode.startswith('block-write'):
@@ -153,6 +183,7 @@ try:
               and 'TEST FAILED' not in text and actual == expected)
         results.append({
             'mode': mode, 'pass': ok, 'missing': missing,
+            'trace_validation': trace_report,
             'bounded_stop': bounded, 'qemu_returncode': process.returncode,
             'elf_sha256': elf_hash, 'base_sha256': sha(base),
             'image_sha256': sha(actual), 'full_image_matches': actual == expected,

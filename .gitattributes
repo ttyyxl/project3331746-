@@ -23,3 +23,5 @@ docs/evidence/A_TIMER_API/**/*.log -text -whitespace
 docs/evidence/A3_KERNEL_TRAP/**/*.log -text -whitespace
 
 docs/evidence/A3_USER_TRAP/*.log -text -whitespace
+
+docs/evidence/A3_WRITE_TRACE/**/*.log -text -whitespace

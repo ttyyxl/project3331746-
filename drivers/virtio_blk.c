@@ -1,3 +1,6 @@
+#ifdef CONFIG_BLOCK_TRACE
+#include <kernel/trace.h>
+#endif
 #ifdef TEST_BLOCK_IRQ
 #include <kernel/plic.h>
 #endif
@@ -346,6 +349,10 @@ static int block_transfer(blkno_t bno, void *dst512,
 #endif
             disk.ready = 0;
             arch_irq_restore(irq);
+#ifdef CONFIG_BLOCK_TRACE
+            if (writing)
+                trace_write_error((uint64_t)bno, -EIO);
+#endif
             return -EIO;
         }
         /* Temporary fixed-platform timeout: verified 10 MHz timebase. */
@@ -358,6 +365,10 @@ static int block_transfer(blkno_t bno, void *dst512,
 #endif
             disk.ready = 0;
             arch_irq_restore(irq);
+#ifdef CONFIG_BLOCK_TRACE
+            if (writing)
+                trace_write_error((uint64_t)bno, -ETIMEDOUT);
+#endif
             return -ETIMEDOUT;
         }
     }
@@ -380,6 +391,10 @@ static int block_transfer(blkno_t bno, void *dst512,
     if (used->index != (uint16_t)(disk.consumed + 1) ||
         completed_id != 0) {
         disk.ready = 0;
+#ifdef CONFIG_BLOCK_TRACE
+        if (writing)
+            trace_write_error((uint64_t)bno, -EIO);
+#endif
         arch_irq_restore(irq);
         return -EIO;
     }
@@ -394,13 +409,26 @@ static int block_transfer(blkno_t bno, void *dst512,
         if (result != 1 && result != 2)
             disk.ready = 0;
         arch_irq_restore(irq);
+#ifdef CONFIG_BLOCK_TRACE
+        if (writing)
+            trace_write_error((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO);
+#endif
         return result == 2 ? -ENOTSUP : -EIO;
     }
     if (used->ring[slot].length != (writing ? 1U : 513U)) {
         disk.ready = 0;
+#ifdef CONFIG_BLOCK_TRACE
+        if (writing)
+            trace_write_error((uint64_t)bno, -EIO);
+#endif
         arch_irq_restore(irq);
         return -EIO;
     }
+
+#ifdef CONFIG_BLOCK_TRACE
+    if (writing)
+        trace_write_ok((uint64_t)bno, memory + 512);
+#endif
 
     if (!writing) {
         uint8_t *destination = dst512;
@@ -449,6 +477,9 @@ int storage_fence(void)
 
     __asm__ volatile("fence iorw, iorw" : : : "memory");
     arch_irq_restore(irq);
+#ifdef CONFIG_BLOCK_TRACE
+    trace_model_fence();
+#endif
     uart_puts("MODEL_FENCE: model-ordered-512\n");
     return 0;
 }
