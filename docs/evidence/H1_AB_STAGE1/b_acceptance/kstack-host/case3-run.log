@@ -1,0 +1,3 @@
+PANIC: proc_release_slot: resources still owned
+HOST STUB allocator/IRQ/locks; real B proc
+B_KSTACK resource/alignment/OOM/reuse: PASS

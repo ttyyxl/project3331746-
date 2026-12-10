@@ -8,8 +8,8 @@
 struct trapframe;
 
 /*
- * B01 freezes this declaration and call convention only.  The existing
- * dispatcher is a stub, not a completed syscall/lifecycle implementation.
+ * B01 freezes this declaration and call convention.  v0.1 provides basic
+ * dispatch only, not a completed syscall/lifecycle implementation.
  * Called by A's trap layer after a user ecall.
  * - syscall number is tf->a7
  * - arguments are tf->a0..tf->a5

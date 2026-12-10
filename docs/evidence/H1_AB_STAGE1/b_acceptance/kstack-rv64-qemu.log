@@ -1,0 +1,5 @@
+A_MEMORY_ROOT=/home/lyx/projects/project3331746-/build/h1-b-full-03/kstack-rv64/a-source
+rv64 case0: PASS
+rv64 case1: PASS
+rv64 case2: PASS
+rv64 case3: PASS

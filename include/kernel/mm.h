@@ -28,6 +28,12 @@ uint64_t page_free_count(void);
 #define U_EXEC  4U
 
 struct aspace;
+struct trapframe;
+
+/* Borrowed pointer for a live address space, valid until as_destroy().
+ * NULL input returns NULL. Other inputs must be valid live objects.
+ */
+struct trapframe *as_trapframe(struct aspace *as);
 struct meminfo_v1;
 
 /* Contract declarations; implementation delivered incrementally. */

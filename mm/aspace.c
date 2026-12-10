@@ -373,3 +373,8 @@ int as_resize_heap(struct aspace *as, int64_t delta,
     *old_brk = old;
     return 0;
 }
+
+struct trapframe *as_trapframe(struct aspace *as)
+{
+    return as == NULL ? NULL : as->trapframe;
+}

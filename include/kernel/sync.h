@@ -6,14 +6,15 @@
 
 /*
  * B01 publishes V1 declarations (contract 6.2) and preserves B's existing
- * object layouts.  There is no kernel/sync.c implementation yet: including
- * this header does not make these functions available for linking/running.
+ * object layouts.  kernel/sync.c now provides the four spin operations;
+ * target validation and integration of A's dependencies are still required.
+ * The three mutex operations remain declarations only, deferred to v0.2.
  *
- * Required implementation semantics, not implemented by this header:
+ * Required implementation semantics (no implementation lives in this header):
  * - spin_lock uses nested interrupt-disable counting; the final unlock
  *   restores the interrupt state from before the outermost acquisition.
- * - A's IRQ save/restore semantics are confirmed, but its implementation
- *   is not delivered.  The declarations belong in A's arch.h, not here.
+ * - A's IRQ implementation was reviewed at cbc45c5; its declarations belong
+ *   in A's arch.h.  B does not provide a second CSR/IRQ implementation.
  * - volatile fields are not atomic operations or a mutual-exclusion proof.
  * - Under a spinlock: no disk I/O, file parsing, or ordinary scheduling.
  * - The sole scheduling exception is proc_sleep(chan, held): the caller

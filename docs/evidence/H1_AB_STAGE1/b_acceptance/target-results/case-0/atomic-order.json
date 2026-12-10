@@ -1,0 +1,6 @@
+{
+  "acquire_ordering": "PASS",
+  "release_ordering": "PASS",
+  "acquire_function_found": true,
+  "release_function_found": true
+}
