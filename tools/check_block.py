@@ -62,6 +62,11 @@ cases += [
     ('block-bad-id-paging', ['Block bad ID and fail-closed selftest: OK']),
 ]
 
+cases += [
+    ('block-read-irq-paging', cases[0][1]),
+    ('block-write-irq-paging', cases[1][1]),
+]
+
 try:
     for tool in ('riscv64-unknown-elf-gcc', 'qemu-system-riscv64'):
         version = subprocess.run([tool, '--version'], stdout=subprocess.PIPE,
@@ -131,6 +136,11 @@ try:
                 'Kernel DMA address checks: OK',
             ]
         missing = [marker for marker in required if marker not in text]
+        if '-irq-' in mode:
+            expected_irqs = 12 if mode.startswith('block-read') else 24
+            observed_irqs = text.splitlines().count('Virtio completion IRQ verified: OK')
+            if observed_irqs != expected_irqs:
+                missing.append(f'completion IRQ count: expected {expected_irqs}, got {observed_irqs}')
         actual = image.read_bytes()
         expected = bytearray(base)
         if mode.startswith('block-write'):

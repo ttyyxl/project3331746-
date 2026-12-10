@@ -4,6 +4,9 @@
 #include <kernel/uart.h>
 
 extern void arch_kernel_fault_entry(void);
+#if defined(TEST_KERNEL_IRQ_RETURN) || defined(TEST_BLOCK_IRQ)
+extern void arch_kernel_irq_entry(void);
+#endif
 
 static void print_hex(uint64_t value)
 {
@@ -29,7 +32,11 @@ void arch_trap_init(void)
     (void)arch_irq_save();
     __asm__ volatile("csrw sie, zero" : : : "memory");
 
+#if defined(TEST_KERNEL_IRQ_RETURN) || defined(TEST_BLOCK_IRQ)
+    uintptr_t vector = (uintptr_t)arch_kernel_irq_entry;
+#else
     uintptr_t vector = (uintptr_t)arch_kernel_fault_entry;
+#endif
     __asm__ volatile("csrw stvec, %0" : : "r"(vector) : "memory");
 }
 

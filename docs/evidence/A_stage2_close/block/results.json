@@ -1,0 +1,134 @@
+[
+  {
+    "mode": "block-read",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "bac06717cd0cba6338d5e726f1d4177d2df6322af34125d76f0e313f08571740",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "f61b99c0c40d3e51e3d532ffbf6192cda94664f350762f4d93b6cfe12c6c702a",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  },
+  {
+    "mode": "block-read-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "74ebc21001be0837028887fc0fcf1009e6d7fa0b033af27b59956ff3b1fb93b7",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "bf1448a9eeb0fc837de4a522f8ba37905b7c0d6aa961f8d71fa8b1efbadf0f47",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  },
+  {
+    "mode": "block-timeout",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "f97c7de39d03f998b20e72d539ca5d5397aba536d65a8afb42b0e9ead3a6a8b4",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-timeout-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "4eae5d5f3b44f77d81671dadf1ca453a6f27a9aaa34b53c5e83ce723728be775",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-bad-id",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "a97cc5a235efb02066d1a4ca97129313b24c22f5a2581b6d23f3775bd780856e",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-bad-id-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "195e3d3e69430a3dfbedc538b93f2d8dc706f8e538d7fc90c3958984c210cefa",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-read-irq-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "8d56f1bc2f81e7921418e6f80d354ce6a7202270e432288ae255781da69bd2b1",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write-irq-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "66666f7a561cfddcb7472d3c52627e7dfede78c6c03bcc5d5e85703bd754754c",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  }
+]

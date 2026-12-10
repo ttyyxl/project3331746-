@@ -1,0 +1,158 @@
+[
+  {
+    "mode": "normal",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "timer-pending",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "page",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "pt",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "aspace",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "double-free",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [
+      "PANIC: double free or unallocated page"
+    ],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "invalid-free",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [
+      "PANIC: invalid page_free address"
+    ],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "panic",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [
+      "PANIC: intentional panic test"
+    ],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "trap",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [
+      "PANIC: fatal kernel trap"
+    ],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "paging",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "text-write",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [
+      "PANIC: fatal kernel trap"
+    ],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "data-exec",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [
+      "PANIC: fatal kernel trap"
+    ],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "paging-aspace",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "user-regs",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "user-timer",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "user-roundtrip",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "user-kernel-read",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "user-trapframe-read",
+    "pass": true,
+    "missing": [],
+    "panic_lines": [],
+    "stopped_by_runner": true,
+    "qemu_returncode": 0
+  }
+]

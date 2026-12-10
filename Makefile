@@ -4,7 +4,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging block-timeout block-timeout-paging block-bad-id block-bad-id-paging
+VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging block-timeout block-timeout-paging block-bad-id block-bad-id-paging kernel-irq-return kernel-irq-return-paging kernel-irq-fault plic-paging block-read-irq-paging block-write-irq-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -150,6 +150,40 @@ ifeq ($(MODE),block-bad-id-paging)
 CFLAGS += -DTEST_KERNEL_PAGING -DTEST_BLOCK_MMIO -DTEST_BLOCK_PAGING
 CFLAGS += -DTEST_BLOCK_READ -DTEST_BLOCK_BAD_ID
 SOURCES += mm/pt.c mm/kvm.c drivers/virtio_blk.c drivers/block_bad_id_test.c
+endif
+
+ifneq ($(filter $(MODE),kernel-irq-return kernel-irq-return-paging kernel-irq-fault),)
+CFLAGS += -DTEST_KERNEL_IRQ_RETURN
+SOURCES += arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq_test.c arch/riscv/timer.c arch/riscv/kernel_irq_regs.S
+endif
+
+ifeq ($(MODE),kernel-irq-return-paging)
+CFLAGS += -DTEST_KERNEL_PAGING
+SOURCES += mm/pt.c mm/kvm.c
+endif
+
+ifeq ($(MODE),kernel-irq-fault)
+CFLAGS += -DTEST_KERNEL_TRAP
+endif
+
+ifeq ($(MODE),plic-paging)
+CFLAGS += -DTEST_KERNEL_PAGING -DTEST_PLIC
+SOURCES += mm/pt.c mm/kvm.c arch/riscv/plic.c arch/riscv/plic_test.c
+endif
+
+ifneq ($(filter $(MODE),block-read-irq-paging block-write-irq-paging),)
+CFLAGS += -DTEST_KERNEL_PAGING -DTEST_BLOCK_MMIO -DTEST_BLOCK_PAGING -DTEST_PLIC -DTEST_BLOCK_IRQ
+SOURCES += mm/pt.c mm/kvm.c drivers/virtio_blk.c arch/riscv/plic.c arch/riscv/kernel_irq_entry.S
+endif
+
+ifeq ($(MODE),block-read-irq-paging)
+CFLAGS += -DTEST_BLOCK_READ
+SOURCES += drivers/block_read_test.c
+endif
+
+ifeq ($(MODE),block-write-irq-paging)
+CFLAGS += -DTEST_BLOCK_WRITE
+SOURCES += drivers/block_write_test.c
 endif
 
 .PHONY: all run clean

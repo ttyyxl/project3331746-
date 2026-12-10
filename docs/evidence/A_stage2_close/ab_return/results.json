@@ -1,0 +1,14 @@
+[
+  {
+    "case": "bind",
+    "pass": true,
+    "bounded_stop": true,
+    "elf_sha256": "517622ef98d38e349d5accc604ae0ce76681669edae7cb35a37aea66ce0ae707"
+  },
+  {
+    "case": "return",
+    "pass": true,
+    "bounded_stop": true,
+    "elf_sha256": "d2e8b6e04fb7f9ac37584f06b14d4dd765e01eb7fd032b4da409ccd3e622a54a"
+  }
+]

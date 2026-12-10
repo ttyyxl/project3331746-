@@ -119,6 +119,16 @@ void kernel_paging_selftest(void)
 #endif
 
 
+#ifdef TEST_PLIC
+    /* Priority, supervisor enable, supervisor threshold/claim pages. */
+    identity_map(0x0c000000UL, 0x0c001000UL, PT_R | PT_W);
+    identity_map(0x0c002000UL, 0x0c003000UL, PT_R | PT_W);
+    identity_map(0x0c201000UL, 0x0c202000UL, PT_R | PT_W);
+    check_mapping(0x0c000000UL, PT_R | PT_W);
+    check_mapping(0x0c002000UL, PT_R | PT_W);
+    check_mapping(0x0c201000UL, PT_R | PT_W);
+#endif
+
     check_mapping(start, PT_R | PT_X);
     check_mapping(text_limit, PT_R);
     check_mapping((uintptr_t)kernel_end, PT_R | PT_W);

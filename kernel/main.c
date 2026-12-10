@@ -40,6 +40,14 @@ void block_read_selftest(void);
 void block_write_selftest(void);
 #endif
 
+#ifdef TEST_KERNEL_IRQ_RETURN
+void kernel_irq_return_selftest(void);
+#endif
+
+#if defined(TEST_PLIC) && !defined(TEST_BLOCK_IRQ)
+void plic_selftest(void);
+#endif
+
 static uint64_t read_sstatus(void)
 {
     uint64_t value;
@@ -181,6 +189,14 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
 #ifdef TEST_USER_ROUNDTRIP
     user_roundtrip_selftest();
+#endif
+
+#ifdef TEST_KERNEL_IRQ_RETURN
+    kernel_irq_return_selftest();
+#endif
+
+#if defined(TEST_PLIC) && !defined(TEST_BLOCK_IRQ)
+    plic_selftest();
 #endif
 
     uart_puts("Early platform interfaces: OK\n");
