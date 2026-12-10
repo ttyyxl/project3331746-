@@ -15,3 +15,5 @@ docs/evidence/A_block_paging/*.log -text -whitespace
 docs/evidence/A_block_faults/*.log -text -whitespace
 
 docs/evidence/A_stage2_close/**/*.log -text -whitespace
+
+docs/evidence/A_context_switch/*.log -text -whitespace

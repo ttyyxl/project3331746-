@@ -18,6 +18,18 @@ void arch_trap_init(void);
 void arch_tlb_flush(void);
 
 
+struct context;
+
+/*
+ * Cooperative kernel context switch: save old, restore next.
+ * Caller disables interrupts and exclusively owns distinct live contexts.
+ * Both stacks remain alive and 16-byte aligned. Same kernel address space,
+ * gp and hart tp; no satp, CSR, process state or ownership changes.
+ * Saves ra/sp/s0-s11; caller-saved registers follow the C ABI.
+ * A fresh context needs a valid ra entry and sp; entry must not return.
+ */
+void arch_context_switch(struct context *old, const struct context *next);
+
 struct trapframe;
 
 /*
