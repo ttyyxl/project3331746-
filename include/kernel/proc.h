@@ -179,6 +179,13 @@ int proc_fork(void);
 int proc_wait(uint64_t user_status); /* user address; 0 means no status output */
 _Noreturn void proc_exit(int32_t status);
 _Noreturn void proc_fault(int32_t reason);
+/*
+ * Enter B's single-hart scheduler after proc_init() and publication of at
+ * least one RUNNABLE process.  This is a non-returning boot handoff; it keeps
+ * SIE disabled and starts the oldest process through its prepared context.
+ * Idle, exit, sleep/wakeup, and timer preemption are not yet implemented.
+ */
+_Noreturn void proc_scheduler_start(void);
 void proc_yield(void);
 void proc_tick(bool from_user);
 int proc_sleep_ticks(uint64_t ticks);

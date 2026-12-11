@@ -33,10 +33,24 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--cc", help="host compiler; cl in a VS developer prompt, or cc")
     parser.add_argument("--timeout", type=float, default=10)
+    parser.add_argument("--a3-root", type=Path, default=Path("build/a3-674010f"),
+                        help="A3 worktree supplying the current arch.h declaration")
     args = parser.parse_args()
     if args.timeout <= 0 or args.timeout > 60:
         parser.error("timeout must be in (0, 60]")
     root = Path(__file__).resolve().parents[1]
+    a3_root = args.a3_root if args.a3_root.is_absolute() else root / args.a3_root
+    a3_root = a3_root.resolve()
+    if args.mode == "rv64" and not a3_root.is_dir():
+        parser.error("--a3-root must point to the reviewed A3 worktree")
+    if args.mode == "rv64":
+        check = subprocess.run(
+            [sys.executable, "-B", str(root / "tests/check_a_scheduler_dependency.py"),
+             "--a3-root", str(a3_root)],
+            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, check=False)
+        if check.returncode != 0:
+            parser.error("A3 context-switch dependency check failed: " + check.stdout.strip())
     out = args.out.resolve()
     if out.exists() or any(p.is_symlink() for p in [out, *out.parents]):
         parser.error("output must be fresh and not symlinked")
@@ -51,6 +65,15 @@ def main():
         path.write_bytes(data)
     save_json(out / "source-manifest.json", {
         "A_commit": COMMIT, "branch_integration": False,
+        "A3_commit": (subprocess.check_output(
+            ["git", "-C", str(a3_root), "rev-parse", "HEAD"], text=True).strip()
+            if args.mode == "rv64" else "NOT_USED"),
+        "A3_sha256": ({
+            "include/kernel/arch.h": hashlib.sha256(
+                (a3_root / "include/kernel/arch.h").read_bytes()).hexdigest(),
+            "arch/riscv/context_switch.S": hashlib.sha256(
+                (a3_root / "arch/riscv/context_switch.S").read_bytes()).hexdigest(),
+        } if args.mode == "rv64" else {}),
         "A_sha256": {f: hashlib.sha256(b).hexdigest() for f, b in blobs.items()},
         "B_sha256": {f: hashlib.sha256((root / f).read_bytes()).hexdigest()
                      for f in ["kernel/proc.c", "kernel/runqueue.c", "include/kernel/runqueue.h",
@@ -98,13 +121,17 @@ def main():
                 if is_cl:
                     cmd = [cc, "/nologo", "/std:c11", "/W4", "/WX",
                            "/DB_KSTACK_HOST", f"/DB_KSTACK_CASE={case}",
-                           "/I" + str(root / "include"), "/I" + str(a / "include"),
+                           "/I" + str(root / "include"),
+                           "/I" + str(root / "tests/host_include"),
+                           "/I" + str(a / "include"),
                            *map(str, sources), "/Fe:" + str(exe),
                            "/link", "/INCREMENTAL:NO"]
                 else:
                     cmd = [cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
                            "-DB_KSTACK_HOST", f"-DB_KSTACK_CASE={case}",
-                           "-I" + str(root / "include"), "-I" + str(a / "include"),
+                           "-I" + str(root / "include"),
+                           "-I" + str(root / "tests/host_include"),
+                           "-I" + str(a / "include"),
                            *map(str, sources), "-o", str(exe)]
             else:
                 sources += [root / "kernel/sync.c", *[a / f for f in
@@ -122,6 +149,7 @@ def main():
                        "-fno-pie", "-ffunction-sections", "-fdata-sections",
                        "-Wall", "-Wextra", "-Werror",
                        f"-DB_KSTACK_CASE={case}", "-I" + str(root / "include"),
+                       "-I" + str(a3_root / "include"),
                        "-I" + str(a / "include"), "-nostdlib", "-nostartfiles",
                        "-static", "-no-pie", "-Wl,--build-id=none",
                        "-Wl,--gc-sections",

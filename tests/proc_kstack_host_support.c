@@ -69,6 +69,25 @@ void arch_irq_restore(uint64_t flags)
         host_sstatus &= ~ARCH_SSTATUS_SIE;
 }
 
+
+/* Host-only architecture handoff hook. Existing host tests never set it;
+ * scheduler-specific tests install a longjmp probe. It is not a CPU switch. */
+typedef void (*host_context_switch_hook_fn)(struct context *old,
+                                            const struct context *next);
+static host_context_switch_hook_fn host_context_switch_hook;
+
+void host_set_context_switch_hook(host_context_switch_hook_fn hook)
+{
+    host_context_switch_hook = hook;
+}
+
+void arch_context_switch(struct context *old, const struct context *next)
+{
+    if (host_context_switch_hook == NULL)
+        panic("HOST unexpected arch_context_switch");
+    host_context_switch_hook(old, next);
+}
+
 void spin_assert_schedulable(void)
 {
     uint64_t flags = arch_irq_save();

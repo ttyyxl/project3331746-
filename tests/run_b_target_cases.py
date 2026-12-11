@@ -39,6 +39,18 @@ def inspect_elf(exe, out, case):
         return {"status": "FAIL", "detail": "unresolved symbols in target ELF"}
 
     atomic = {"acquire_ordering": "NOT_CHECKED", "release_ordering": "NOT_CHECKED"}
+    if case == 6:
+        try:
+            symbols = subprocess.run(
+                ["riscv64-unknown-elf-nm", "-n", str(exe)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=30, check=False)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"status": "ENV_ERROR", "detail": str(exc)}
+        (out / "defined-symbols.log").write_bytes(symbols.stdout)
+        if symbols.returncode != 0 or not re.search(
+                rb"\b[TR]\s+arch_context_switch\b", symbols.stdout):
+            return {"status": "FAIL", "detail": "A3 arch_context_switch is not linked"}
     if case == 0:
         disassembly = captured["objdump"]
 
@@ -81,16 +93,19 @@ def main():
                         help="fresh build directory, relative to repository root")
     parser.add_argument("--a-root", type=Path, default=Path("build/a-cbc45c5"))
     parser.add_argument("--m-root", type=Path, default=Path("build/a-30d2ce9"))
+    parser.add_argument("--a3-root", type=Path, default=Path("build/a3-674010f"))
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     out = args.out if args.out.is_absolute() else root / args.out
     build_out = args.build_out if args.build_out.is_absolute() else root / args.build_out
     a_root = args.a_root if args.a_root.is_absolute() else root / args.a_root
     m_root = args.m_root if args.m_root.is_absolute() else root / args.m_root
+    a3_root = args.a3_root if args.a3_root.is_absolute() else root / args.a3_root
     out = out.resolve()
     build_out = build_out.resolve()
     a_root = a_root.resolve()
     m_root = m_root.resolve()
+    a3_root = a3_root.resolve()
     for path, label in ((out, "results"), (build_out, "build")):
         try:
             path.relative_to(root.resolve())
@@ -98,15 +113,16 @@ def main():
             parser.error(label + " path must remain inside the repository")
         if path.exists() or path.is_symlink():
             parser.error(label + " path must be new; existing evidence is preserved")
-    if not a_root.is_dir() or not m_root.is_dir():
-        parser.error("A_ROOT/M_ROOT snapshots are missing; run the two prepare scripts first")
+    if not a_root.is_dir() or not m_root.is_dir() or not a3_root.is_dir():
+        parser.error("A_ROOT/M_ROOT/A3_ROOT snapshots are missing; prepare the reviewed A snapshots first")
     out.mkdir(parents=True, exist_ok=False)
     base = json.loads((root / "tests/boot_b_v01.json").read_text(encoding="utf-8"))
     expected = {0: None, 1: "spin_lock: recursive lock",
                 2: "spin_unlock: IRQ nesting underflow/unheld lock",
                 3: "proc_exit: lifecycle unavailable in v0.1",
                 4: "spin: SIE enabled inside critical section",
-                5: "spin_unlock: SIE enabled while locked"}
+                5: "spin_unlock: SIE enabled while locked",
+                6: None}
     def make_path(path):
         return Path(os.path.relpath(path, root / "tests")).as_posix()
     a_make = make_path(a_root)
@@ -116,8 +132,9 @@ def main():
     for case, message in expected.items():
         config = copy.deepcopy(base)
         config["build"][-1] = "CASE=" + str(case)
+        a3_make = make_path(a3_root)
         config["build"].extend(["A_ROOT=" + a_make, "M_ROOT=" + m_make,
-                                "OUT=" + build_make])
+                                "A3_ROOT=" + a3_make, "OUT=" + build_make])
         config["qemu"][-1] = (build_out / f"kernel-case{case}.elf").relative_to(root).as_posix()
         case_out = out / f"case-{case}"
         result = run_case(root, config, case_out)

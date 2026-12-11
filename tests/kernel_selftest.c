@@ -225,11 +225,49 @@ static void check_processes(void)
     uart_puts("B proc reservation/PID/snapshot tests: OK\n");
 }
 
+#if B_TEST_CASE == 6
+static struct proc *scheduler_test_procs[3];
+static volatile unsigned scheduler_test_step;
+#endif
+
 static _Noreturn void first_run_test_entry(struct proc *p)
 {
-    /* The target test validates the trampoline target, not its execution. */
+#if B_TEST_CASE == 6
+    /*
+     * Executed only by CASE 6 after A's real context switch enters the B
+     * first-run trampoline.  The FIFO trace and stack canary validate process
+     * continuation across repeated cooperative yields.
+     */
+    volatile uint64_t stack_canary =
+        (uint64_t)(uint32_t)p->pid ^ UINT64_C(0x5a17c0de9b31);
+    for (;;) {
+        unsigned step = scheduler_test_step;
+        if (step >= 6 || p != scheduler_test_procs[step % 3])
+            panic("scheduler target: FIFO execution order mismatch");
+        if (stack_canary !=
+            ((uint64_t)(uint32_t)p->pid ^ UINT64_C(0x5a17c0de9b31)))
+            panic("scheduler target: process stack canary corrupted");
+        scheduler_test_step = step + 1;
+        if (scheduler_test_step == 6) {
+            if (proc_ready_validate() != 0)
+                panic("scheduler target: invariant failed after six handoffs");
+            uart_puts("B_SCHEDULER_CONTEXT_SWITCH: PASS\n");
+            uart_puts("B_V01_SELFTEST: PASS\n");
+            for (;;)
+                __asm__ volatile("wfi");
+        }
+        proc_yield();
+        if (proc_current() != p || p->state != RUNNING)
+            panic("scheduler target: yielded process resumed incorrectly");
+        if (stack_canary !=
+            ((uint64_t)(uint32_t)p->pid ^ UINT64_C(0x5a17c0de9b31)))
+            panic("scheduler target: process stack canary corrupted after yield");
+    }
+#else
+    /* Earlier target cases validate the prepared target, not its execution. */
     (void)p;
     for (;;) { }
+#endif
 }
 
 static void check_scheduler_transitions(struct proc **procs, size_t count)
@@ -379,9 +417,23 @@ static void check_scheduler_state_machine(void)
                 "prepare scheduler first-run context");
         require(proc_publish_runnable(procs[i]) == 0,
                 "publish scheduler state-machine process");
+#if B_TEST_CASE == 6
+        scheduler_test_procs[i] = procs[i];
+#endif
     }
 
     check_scheduler_transitions(procs, 3);
+
+#if B_TEST_CASE == 6
+    /*
+     * The state-machine test leaves the ready queue rotated:
+     * procs[1] -> procs[2] -> procs[0].
+     * Align the execution trace with the actual FIFO queue order.
+     */
+    scheduler_test_procs[0] = procs[1];
+    scheduler_test_procs[1] = procs[2];
+    scheduler_test_procs[2] = procs[0];
+#endif
 }
 
 static struct proc runqueue_test_procs[NPROC + 8];
@@ -530,6 +582,8 @@ void kernel_main(uint64_t hart_id, uint64_t dtb)
     spin_lock(&a);
     arch_irq_restore(ARCH_SSTATUS_SIE);
     spin_unlock(&a); /* Expected PANIC: unlock entered with SIE enabled. */
+#elif B_TEST_CASE == 6
+    proc_scheduler_start();
 #elif B_TEST_CASE != 0
 #error Unsupported B_TEST_CASE
 #endif

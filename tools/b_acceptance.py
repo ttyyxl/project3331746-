@@ -69,6 +69,7 @@ def main():
                         help="also run RV64/QEMU and user ELF builds; intended for Ubuntu VM")
     parser.add_argument("--a-root", type=Path, default=Path("build/a-cbc45c5"))
     parser.add_argument("--m-root", type=Path, default=Path("build/a-30d2ce9"))
+    parser.add_argument("--a3-root", type=Path, default=Path("build/a3-674010f"))
     args = parser.parse_args()
 
     out = args.out if args.out.is_absolute() else root / args.out
@@ -106,6 +107,7 @@ def main():
     if args.target and all(item["status"] == "PASS" for item in results):
         a_root = args.a_root if args.a_root.is_absolute() else root / args.a_root
         m_root = args.m_root if args.m_root.is_absolute() else root / args.m_root
+        a3_root = args.a3_root if args.a3_root.is_absolute() else root / args.a3_root
         results.append(run_step(root, out, "check-a-boot-snapshot", [
             py, "-B", "tests/check_a_dependency.py", "--a-root", str(a_root)], 30))
         if results[-1]["status"] == "PASS":
@@ -113,8 +115,13 @@ def main():
                 py, "-B", "tests/check_a_dependency.py", "--a-root", str(m_root),
                 "--memory"], 30))
         if results[-1]["status"] == "PASS":
+            results.append(run_step(root, out, "check-a3-context-switch", [
+                py, "-B", "tests/check_a_scheduler_dependency.py",
+                "--a3-root", str(a3_root)], 30))
+        if results[-1]["status"] == "PASS":
             results.append(run_step(root, out, "kstack-rv64-qemu", [
                 py, "-B", "tests/run_proc_kstack_tests.py", "--mode", "rv64",
+                "--a3-root", str(a3_root),
                 "--out", str((out / "kstack-rv64").relative_to(root))], 300))
         if results[-1]["status"] == "PASS":
             build_out = out / "target-build"
@@ -122,7 +129,8 @@ def main():
                 py, "-B", "tests/run_b_target_cases.py",
                 "--out", str((out / "target-results").relative_to(root)),
                 "--build-out", str(build_out.relative_to(root)),
-                "--a-root", str(a_root), "--m-root", str(m_root)], 600))
+                "--a-root", str(a_root), "--m-root", str(m_root),
+                "--a3-root", str(a3_root)], 600))
         if results[-1]["status"] == "PASS":
             user_out = out / "user-build"
             user_out_arg = os.path.relpath(user_out, root / "user")
@@ -133,7 +141,7 @@ def main():
     if args.target and not all(item["status"] == "PASS" for item in results):
         completed = {item["name"] for item in results}
         for name in ("check-a-boot-snapshot", "check-a-memory-snapshot",
-                     "kstack-rv64-qemu", "kernel-rv64-qemu-cases",
+                     "check-a3-context-switch", "kstack-rv64-qemu", "kernel-rv64-qemu-cases",
                      "user-elf-check-inspect-embed"):
             if name not in completed:
                 results.append({"name": name, "status": "NOT_RUN",
@@ -147,7 +155,7 @@ def main():
     summary = {
         "schema": 1,
         "started_utc": datetime.now(timezone.utc).isoformat(),
-        "scope": "B v0.1 regression plus P2-01 FIFO/RR runqueue, P2-02A EMBRYO-to-RUNNABLE publication, P2-02B-1 scheduler state transitions/FIFO dispatch, and P2-02B-2 first-run context preparation; no arch_context_switch/real CPU handoff, timer preemption, U-mode execution, lifecycle, sleep/wakeup, or mutex integration",
+        "scope": "B v0.1 regression plus P2-01 FIFO/RR runqueue, P2-02A EMBRYO-to-RUNNABLE publication, P2-02B scheduler state transitions/first-run context, and P2-02C scheduler-loop/proc_yield integration with A3 arch_context_switch; no timer preemption, process exit/reaping, sleep/wakeup, or mutex integration",
         "host_status": "PASS" if host_ok else "FAIL",
         "target_status": ("PASS" if target_ok else "FAIL") if args.target else "NOT_RUN",
         "overall_status": "PASS" if host_ok and args.target and target_ok else "INCOMPLETE",

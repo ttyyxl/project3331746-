@@ -1,4 +1,5 @@
 #include <kernel/proc.h>
+#include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/mm.h>
 #include <kernel/runqueue.h>
@@ -16,6 +17,8 @@ extern struct trapframe *as_trapframe(struct aspace *as);
 
 static struct proc proc_table[NPROC];
 static struct proc *current_proc;
+static struct context scheduler_context;
+static bool scheduler_started;
 static struct spinlock table_lock;
 static struct runqueue ready_queue;
 static uint64_t next_pid;
@@ -109,6 +112,11 @@ void proc_init(void)
         stacks[i].ever_dispatched = false;
     }
     current_proc = NULL;
+    scheduler_started = false;
+    volatile unsigned char *scheduler_raw =
+        (volatile unsigned char *)&scheduler_context;
+    for (size_t b = 0; b < sizeof(scheduler_context); b++)
+        scheduler_raw[b] = 0;
     next_pid = 1;
     boot_ticks = 0;
     initialized = true;
@@ -706,9 +714,78 @@ _Noreturn void proc_fault(int32_t reason)
     panic("proc_fault: user lifecycle unavailable in v0.1");
 }
 
+/*
+ * Start the single-hart scheduler from the boot context.  The scheduler owns
+ * this saved context for the lifetime of the kernel; processes return here
+ * only through proc_yield().  SIE remains disabled while the scheduler runs.
+ *
+ * The caller must have initialized the process table and published at least
+ * one fully constructed process.  Idle, sleep/wakeup, and process termination
+ * are deliberately not handled here yet; an empty ready queue is diagnosed.
+ */
+_Noreturn void proc_scheduler_start(void)
+{
+    require_initialized();
+
+    (void)arch_irq_save();
+    spin_assert_schedulable();
+
+    if (scheduler_started)
+        panic("proc_scheduler_start: already started");
+    if (proc_current() != NULL)
+        panic("proc_scheduler_start: current process already exists");
+
+    scheduler_started = true;
+
+    for (;;) {
+        struct proc *next = NULL;
+        spin_assert_schedulable();
+
+        int result = proc_schedule_dispatch(&next);
+        if (result == -EAGAIN)
+            panic("proc_scheduler_start: no runnable process");
+        if (result != 0 || next == NULL)
+            panic("proc_scheduler_start: dispatch failed");
+
+        /*
+         * A's arch_context_switch saves the scheduler continuation and loads
+         * next->context.  It returns here only after a process has yielded
+         * back to scheduler_context.  A resumes every context with SIE=0.
+         */
+        arch_context_switch(&scheduler_context, &next->context);
+
+        if (proc_current() != NULL)
+            panic("proc_scheduler_start: resumed with current process set");
+    }
+}
+
 void proc_yield(void)
 {
-    panic("proc_yield: scheduler unavailable in v0.1");
+    require_initialized();
+
+    /* Save this process's prior SIE state, then obey A's no-lock switch rule. */
+    uint64_t irq_flags = arch_irq_save();
+    spin_assert_schedulable();
+
+    if (!scheduler_started)
+        panic("proc_yield: scheduler not started");
+
+    struct proc *old = NULL;
+    int result = proc_schedule_relinquish(&old);
+    if (result != 0 || old == NULL)
+        panic("proc_yield: no RUNNING current process to relinquish");
+
+    /*
+     * The process context is saved on its own kernel stack.  The scheduler
+     * dispatches another RUNNABLE process, or this same process if it is the
+     * only one.  No lock is held and SIE stays disabled across the switch.
+     */
+    arch_context_switch(&old->context, &scheduler_context);
+
+    /* This call resumes only after the scheduler has selected old again. */
+    if (proc_current() != old || old->state != RUNNING)
+        panic("proc_yield: resumed without RUNNING publication");
+    arch_irq_restore(irq_flags);
 }
 
 void proc_tick(bool from_user)

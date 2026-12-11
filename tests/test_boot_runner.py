@@ -76,12 +76,14 @@ class BootRunnerTests(unittest.TestCase):
             out = temp_root / "batch"
             a_root = temp_root / "a"
             m_root = temp_root / "m"
+            a3_root = temp_root / "a3"
             a_root.mkdir()
             m_root.mkdir()
+            a3_root.mkdir()
             build_out = temp_root / "build"
             argv = ["run_b_target_cases.py", "--out", str(out),
                     "--build-out", str(build_out), "--a-root", str(a_root),
-                    "--m-root", str(m_root)]
+                    "--m-root", str(m_root), "--a3-root", str(a3_root)]
             with mock.patch.object(sys, "argv", argv):
                 with mock.patch.object(target, "run_case",
                                        return_value={"status": "ENV_ERROR"}) as run:
@@ -90,7 +92,7 @@ class BootRunnerTests(unittest.TestCase):
             import json
             summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary[0]["actual_status"], "ENV_ERROR")
-            self.assertEqual([case["actual_status"] for case in summary[1:]], ["NOT_RUN"] * 5)
+            self.assertEqual([case["actual_status"] for case in summary[1:]], ["NOT_RUN"] * 6)
 
 
 
