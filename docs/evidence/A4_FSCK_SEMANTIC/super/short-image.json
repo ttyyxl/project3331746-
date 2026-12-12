@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": null,
+  "structural_checked": true,
+  "semantic_checked": false,
+  "expect_supplied": false,
+  "matched_state": null,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": null,
+    "owned_data_blocks": null
+  },
+  "warnings": [],
+  "image": "/home/lyx/projects/project3331746-/build/fsck-super-check-20261212T182525310466Z/test.img",
+  "image_sha256": null,
+  "image_bytes": 512,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "INVALID",
+  "errors": [
+    {
+      "code": "F01",
+      "message": "invalid image size",
+      "expected": 16777216,
+      "actual": 512
+    }
+  ],
+  "checks_completed": [],
+  "exit_code": 1
+}

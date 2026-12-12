@@ -1,0 +1,18 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-links-check-20261212T182532096117Z
+PASS root-only
+PASS single-file
+PASS subdirectory
+PASS last-inode
+PASS root-nlink-zero
+PASS root-posix-nlink
+PASS file-nlink-zero
+PASS file-nlink-two
+PASS max-nlink
+PASS missing-name
+PASS hard-link
+PASS root-reference
+PASS two-errors
+PASS tree-valid
+PASS tree-file-alias
+PASS tree-cross-directory-alias
+F10 link regression: ALL PASS

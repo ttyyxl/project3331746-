@@ -1,0 +1,170 @@
+[
+  {
+    "case": "digest-0",
+    "pass": true,
+    "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "expected": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "case": "digest-1",
+    "pass": true,
+    "actual": "084fed08b978af4d7d196a7446a86b58009e636b611db16211b65a9aadff29c5",
+    "expected": "084fed08b978af4d7d196a7446a86b58009e636b611db16211b65a9aadff29c5"
+  },
+  {
+    "case": "digest-511",
+    "pass": true,
+    "actual": "10d4434f85014b5df08810f8a776ee68e30edda1da880cb2f469e1d6cca0af00",
+    "expected": "10d4434f85014b5df08810f8a776ee68e30edda1da880cb2f469e1d6cca0af00"
+  },
+  {
+    "case": "digest-512",
+    "pass": true,
+    "actual": "6f5f7ceb5229e96a34998ff6db1ae67c265e7947e83a0549769d6adf92694958",
+    "expected": "6f5f7ceb5229e96a34998ff6db1ae67c265e7947e83a0549769d6adf92694958"
+  },
+  {
+    "case": "digest-513",
+    "pass": true,
+    "actual": "0a77604962cc34fc5634a43bc72290b345219ad16850a0c98f29c9dd48612bc6",
+    "expected": "0a77604962cc34fc5634a43bc72290b345219ad16850a0c98f29c9dd48612bc6"
+  },
+  {
+    "case": "digest-4096",
+    "pass": true,
+    "actual": "6da510ead745b6c891a73bb797bacdce45b1290134bf5172e43e8bc2d2c92300",
+    "expected": "6da510ead745b6c891a73bb797bacdce45b1290134bf5172e43e8bc2d2c92300"
+  },
+  {
+    "case": "digest-4097",
+    "pass": true,
+    "actual": "fffe07654427efa832d56e9ae5da8129f6e0e1f212ad60a54fc411d86568c739",
+    "expected": "fffe07654427efa832d56e9ae5da8129f6e0e1f212ad60a54fc411d86568c739"
+  },
+  {
+    "case": "digest-69632",
+    "pass": true,
+    "actual": "245f1e5fbab4a1f1c8d650e132dcaf927d146cb2ddc8863589eab0e3b67db6e8",
+    "expected": "245f1e5fbab4a1f1c8d650e132dcaf927d146cb2ddc8863589eab0e3b67db6e8"
+  },
+  {
+    "case": "root",
+    "pass": true,
+    "actual": 1,
+    "expected": 1
+  },
+  {
+    "case": "parent",
+    "pass": true,
+    "actual": 1,
+    "expected": 1
+  },
+  {
+    "case": "slashes",
+    "pass": true,
+    "actual": 3,
+    "expected": 3
+  },
+  {
+    "case": "missing",
+    "pass": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "case": "case",
+    "pass": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "case": "dir",
+    "pass": true,
+    "actual": 2,
+    "expected": 2
+  },
+  {
+    "case": "limit",
+    "pass": true,
+    "actual": 1,
+    "expected": 1
+  },
+  {
+    "case": "raw",
+    "pass": true,
+    "actual": 3,
+    "expected": 3
+  },
+  {
+    "case": "name27",
+    "pass": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "case": "empty",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  },
+  {
+    "case": "relative",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  },
+  {
+    "case": "embedded-nul",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  },
+  {
+    "case": "path128",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  },
+  {
+    "case": "name28",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  },
+  {
+    "case": "utf8-limit",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  },
+  {
+    "case": "file-slash",
+    "pass": true,
+    "actual": "NotADirectoryError",
+    "expected": "NotADirectoryError"
+  },
+  {
+    "case": "file-parent",
+    "pass": true,
+    "actual": "NotADirectoryError",
+    "expected": "NotADirectoryError"
+  },
+  {
+    "case": "hash-directory",
+    "pass": true,
+    "actual": "IsADirectoryError",
+    "expected": "IsADirectoryError"
+  },
+  {
+    "case": "short-map",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  },
+  {
+    "case": "bad-block",
+    "pass": true,
+    "actual": "ValueError",
+    "expected": "ValueError"
+  }
+]

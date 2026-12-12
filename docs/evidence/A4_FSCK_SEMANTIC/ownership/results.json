@@ -1,0 +1,62 @@
+[
+  {
+    "case": "reserved-only",
+    "pass": true
+  },
+  {
+    "case": "direct",
+    "pass": true
+  },
+  {
+    "case": "indirect",
+    "pass": true
+  },
+  {
+    "case": "same-inode",
+    "pass": true
+  },
+  {
+    "case": "two-inodes",
+    "pass": true
+  },
+  {
+    "case": "index-as-data",
+    "pass": true
+  },
+  {
+    "case": "index-self",
+    "pass": true
+  },
+  {
+    "case": "index-direct",
+    "pass": true
+  },
+  {
+    "case": "shared-index",
+    "pass": true
+  },
+  {
+    "case": "leaks",
+    "pass": true
+  },
+  {
+    "case": "duplicate-and-leak",
+    "pass": true
+  },
+  {
+    "case": "missing-bit",
+    "pass": true
+  },
+  {
+    "case": "unread-index",
+    "pass": true
+  },
+  {
+    "case": "missing-direct",
+    "pass": true
+  },
+  {
+    "case": "extra-direct",
+    "pass": true
+  }
+]

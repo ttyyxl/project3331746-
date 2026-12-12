@@ -1,0 +1,39 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F09",
+      "inode": 2,
+      "field": "unreachable",
+      "message": "active inode unreachable from root"
+    },
+    {
+      "code": "F09",
+      "inode": 3,
+      "field": "unreachable",
+      "message": "active inode unreachable from root"
+    },
+    {
+      "code": "F09",
+      "inode": 2,
+      "field": "cycle",
+      "message": "directory cycle",
+      "parent_inode": 3
+    }
+  ],
+  "checks_completed": [
+    "directory_slots",
+    "directory_reachability"
+  ],
+  "directory_summary": {
+    "directories": 3,
+    "ordinary_entries": 2
+  },
+  "tree_summary": {
+    "active": 3,
+    "reachable": 1,
+    "directories": 3
+  }
+}

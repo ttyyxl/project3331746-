@@ -1,0 +1,43 @@
+{
+  "semantic_checked": true,
+  "semantic_ok": false,
+  "matched_state": null,
+  "errors": [
+    {
+      "code": "F12",
+      "state_index": 0,
+      "path": "/b",
+      "expected": {
+        "exists": true,
+        "type": "file",
+        "size": 1,
+        "sha256": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"
+      },
+      "actual": {
+        "exists": true,
+        "type": "file",
+        "size": 1,
+        "sha256": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c"
+      },
+      "message": "path does not match allowed state"
+    },
+    {
+      "code": "F12",
+      "state_index": 1,
+      "path": "/a",
+      "expected": {
+        "exists": true,
+        "type": "file",
+        "size": 1,
+        "sha256": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c"
+      },
+      "actual": {
+        "exists": true,
+        "type": "file",
+        "size": 1,
+        "sha256": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"
+      },
+      "message": "path does not match allowed state"
+    }
+  ]
+}

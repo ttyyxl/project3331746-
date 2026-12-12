@@ -1,0 +1,22 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F08",
+      "inode": 1,
+      "field": "duplicate_name",
+      "message": "duplicate name bytes: 61",
+      "slot": 16,
+      "block": 90
+    }
+  ],
+  "checks_completed": [
+    "directory_slots"
+  ],
+  "directory_summary": {
+    "directories": 1,
+    "ordinary_entries": 1
+  }
+}

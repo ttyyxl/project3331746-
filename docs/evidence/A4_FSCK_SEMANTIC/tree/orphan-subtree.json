@@ -1,0 +1,27 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F09",
+      "inode": 2,
+      "field": "unreachable",
+      "message": "active inode unreachable from root"
+    },
+    {
+      "code": "F09",
+      "inode": 3,
+      "field": "unreachable",
+      "message": "active inode unreachable from root"
+    }
+  ],
+  "checks_completed": [
+    "directory_reachability"
+  ],
+  "tree_summary": {
+    "active": 3,
+    "reachable": 1,
+    "directories": 2
+  }
+}

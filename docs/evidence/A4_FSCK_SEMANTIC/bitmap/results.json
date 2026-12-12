@@ -1,0 +1,106 @@
+[
+  {
+    "case": "initial-root-bitmap",
+    "pass": true
+  },
+  {
+    "case": "reserved-only",
+    "pass": true
+  },
+  {
+    "case": "empty-bitmap",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-0",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-1",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-2",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-3",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-4",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-7",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-8",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-19",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-20",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-51",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-52",
+    "pass": true
+  },
+  {
+    "case": "missing-reserved-59",
+    "pass": true
+  },
+  {
+    "case": "multiple-missing",
+    "pass": true
+  },
+  {
+    "case": "last-data-block",
+    "pass": true
+  },
+  {
+    "case": "bitmap-block-boundaries",
+    "pass": true
+  },
+  {
+    "case": "all-allocated",
+    "pass": true
+  },
+  {
+    "case": "negative-index",
+    "pass": true
+  },
+  {
+    "case": "excess-index",
+    "pass": true
+  },
+  {
+    "case": "boolean-index",
+    "pass": true
+  },
+  {
+    "case": "short-bitmap",
+    "pass": true
+  },
+  {
+    "case": "oversized-bitmap",
+    "pass": true
+  },
+  {
+    "case": "short-image",
+    "pass": true
+  },
+  {
+    "case": "oversized-image",
+    "pass": true
+  }
+]

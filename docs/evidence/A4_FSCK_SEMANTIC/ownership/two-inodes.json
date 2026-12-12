@@ -1,0 +1,54 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F06",
+      "block": 60,
+      "references": [
+        {
+          "inode": 2,
+          "field": "direct[0]"
+        },
+        {
+          "inode": 3,
+          "field": "direct[0]"
+        }
+      ],
+      "message": "block referenced by multiple slots"
+    }
+  ],
+  "checks_completed": [
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 61,
+    "free_blocks": 32707,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 1,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 2,
+    "regular_files": 2,
+    "directories": 0,
+    "distinct_referenced_blocks": 1
+  },
+  "ownership": {
+    "duplicate_blocks": [
+      60
+    ],
+    "leaked_blocks": [],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "input_sha256": "2ec3e5526b4708c05689eda72ef245fbf9532aa7d3e79a919e0a578b4e5f5ef0"
+}

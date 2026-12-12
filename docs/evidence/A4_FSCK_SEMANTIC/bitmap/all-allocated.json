@@ -1,0 +1,22 @@
+{
+  "status": "INCOMPLETE",
+  "structural_ok": null,
+  "semantic_ok": null,
+  "errors": [],
+  "checks_completed": [
+    "fixed_reserved_bitmap"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 32768,
+    "free_blocks": 0,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 32708,
+    "missing_reserved_blocks": []
+  },
+  "image_sha256": "a8f223ab188a74cc6ab720d940618c90f5e592f000d76fc401b66c8f8db73c0c",
+  "input_unchanged": true
+}

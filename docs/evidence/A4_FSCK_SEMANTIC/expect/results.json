@@ -1,0 +1,98 @@
+[
+  {
+    "case": "exact",
+    "pass": true
+  },
+  {
+    "case": "second-state",
+    "pass": true
+  },
+  {
+    "case": "reject-mixed",
+    "pass": true
+  },
+  {
+    "case": "hash",
+    "pass": true
+  },
+  {
+    "case": "length",
+    "pass": true
+  },
+  {
+    "case": "absent",
+    "pass": true
+  },
+  {
+    "case": "unexpected",
+    "pass": true
+  },
+  {
+    "case": "missing",
+    "pass": true
+  },
+  {
+    "case": "directory",
+    "pass": true
+  },
+  {
+    "case": "wrong-kind",
+    "pass": true
+  },
+  {
+    "case": "empty-file",
+    "pass": true
+  },
+  {
+    "case": "nondir-prefix",
+    "pass": true
+  },
+  {
+    "case": "bad-json",
+    "pass": true
+  },
+  {
+    "case": "empty-list",
+    "pass": true
+  },
+  {
+    "case": "empty-state",
+    "pass": true
+  },
+  {
+    "case": "version",
+    "pass": true
+  },
+  {
+    "case": "dup-key",
+    "pass": true
+  },
+  {
+    "case": "path-set",
+    "pass": true
+  },
+  {
+    "case": "relative",
+    "pass": true
+  },
+  {
+    "case": "alias",
+    "pass": true
+  },
+  {
+    "case": "bad-hash",
+    "pass": true
+  },
+  {
+    "case": "bool-size",
+    "pass": true
+  },
+  {
+    "case": "unknown",
+    "pass": true
+  },
+  {
+    "case": "absent-size",
+    "pass": true
+  }
+]

@@ -1,0 +1,504 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F03",
+      "block": 0,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 1,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 2,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 3,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 4,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 5,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 6,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 7,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 8,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 9,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 10,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 11,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 12,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 13,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 14,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 15,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 16,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 17,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 18,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 19,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 20,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 21,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 22,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 23,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 24,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 25,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 26,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 27,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 28,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 29,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 30,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 31,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 32,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 33,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 34,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 35,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 36,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 37,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 38,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 39,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 40,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 41,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 42,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 43,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 44,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 45,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 46,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 47,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 48,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 49,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 50,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 51,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 52,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 53,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 54,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 55,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 56,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 57,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 58,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    },
+    {
+      "code": "F03",
+      "block": 59,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    }
+  ],
+  "checks_completed": [
+    "fixed_reserved_bitmap"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 0,
+    "free_blocks": 32768,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 0,
+    "allocated_data_blocks": 0,
+    "missing_reserved_blocks": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59
+    ]
+  },
+  "image_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+  "input_unchanged": true
+}

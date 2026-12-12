@@ -1,0 +1,27 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-dirents-check-20261212T182532003069Z
+PASS root
+PASS empty-slot
+PASS max-name
+PASS byte-name
+PASS case-sensitive
+PASS noncontiguous
+PASS slot-63
+PASS tail-ignored
+PASS child
+PASS child-self
+PASS parent-file
+PASS root-other
+PASS dup-cross
+PASS dirty-empty
+PASS blank
+PASS no-nul
+PASS slash
+PASS inactive
+PASS outside
+PASS max-u32
+PASS no-dot
+PASS no-parent
+PASS wrong-dot
+PASS dup-dot
+PASS dup-parent
+F08 directory slots: ALL PASS

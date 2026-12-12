@@ -1,0 +1,20 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F08",
+      "inode": 1,
+      "field": "dotdot",
+      "message": "missing required dot entry"
+    }
+  ],
+  "checks_completed": [
+    "directory_slots"
+  ],
+  "directory_summary": {
+    "directories": 1,
+    "ordinary_entries": 0
+  }
+}

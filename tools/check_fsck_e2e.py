@@ -43,7 +43,7 @@ def base_image():
 
 def cases():
     buf = base_image()
-    yield 'root', buf, 3, []
+    yield 'root', buf, 0, []
     mark(buf, 32767)
     yield 'last-leak', buf, 1, [('F11', 32767)]
     buf = base_image()
@@ -76,9 +76,9 @@ def cases():
     put(buf, 1556, crc)
     struct.pack_into('<IIQIIII', buf, 1024, 0x4c434f4d, 1, 8, 1, crc, 0, 0)
     put(buf, 1048, zlib.crc32(buf[1024:1536]))
-    yield 'pending-gate', buf, 4, []
+    yield 'pending-gate', buf, 3, []
     buf[2048] ^= 1
-    yield 'bad-journal-gate', buf, 1, [('F02', 4)]
+    yield 'bad-journal-gate', buf, 4, [('F02', 4)]
     buf[1020] ^= 1
     yield 'bad-super-gate', buf, 1, [('F01', 1)]
 
@@ -114,9 +114,9 @@ def main():
                 if sha(image.read_bytes()) != digest or r['image_sha256'] != digest:
                     raise ValueError(name + ': input hash mismatch')
                 got = [(e['code'],e.get('block')) for e in r['errors']]
-                if got != expected or r['status'] != {1:'INVALID',3:'INCOMPLETE',4:'RECOVERY_REQUIRED'}[rc]:
+                if got != expected or r['status'] != {0:'STRUCTURAL_OK',1:'INVALID',3:'RECOVERY_REQUIRED',4:'CORRUPT_JOURNAL'}[rc]:
                     raise ValueError((name, got, r['status']))
-                if r['structural_ok'] is not (False if rc == 1 else None) or r['semantic_ok'] is not None:
+                if r['structural_ok'] is not (None if rc == 3 else rc == 0) or r['semantic_checked'] or r['semantic_ok'] is not None:
                     raise ValueError(name + ': wrong verdict')
                 gated = name.endswith('-gate')
                 keys = {'bitmap','inode_summary','ownership'}

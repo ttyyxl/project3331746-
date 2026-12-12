@@ -94,7 +94,7 @@ def main():
                 save('commands',commands)
                 r=subprocess.run(cmd,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
                 (out/(name+'.log')).write_bytes(r.stdout)
-                if r.returncode != (1 if want else 3):
+                if r.returncode != (1 if want else 0):
                     raise ValueError((name,r.returncode,r.stdout))
                 report=json.loads(path.read_text())
                 if sha(img.read_bytes())!=digest or report['image_sha256']!=digest:
@@ -106,7 +106,7 @@ def main():
                 stages=['directory_slots','directory_reachability','single_name_ownership']
                 if [x for x in report['checks_completed'] if x in stages]!=stages[:n]:
                     raise ValueError(('wrong scan order',report['checks_completed']))
-                if report['status']!=('INVALID' if want else 'INCOMPLETE') or report['semantic_ok'] is not None or report['structural_ok'] is not (False if want else None):
+                if report['status']!=('INVALID' if want else 'STRUCTURAL_OK') or report['semantic_ok'] is not None or report['structural_ok'] is not (not want) or report['semantic_checked']:
                     raise ValueError('unexpected verdict')
                 results.append({'case':name,'pass':True,'input_unchanged':True,'image_sha256':digest,'returncode':r.returncode})
                 save('results',results)

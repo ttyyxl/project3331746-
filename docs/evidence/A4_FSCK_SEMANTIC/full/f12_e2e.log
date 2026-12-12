@@ -1,0 +1,22 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-f12-e2e-check-20261212T182535191307Z
+PASS structure-only
+PASS exact
+PASS second-state
+PASS mixed
+PASS hash
+PASS size
+PASS missing
+PASS unexpected
+PASS wrong-kind
+PASS nondir
+PASS direct
+PASS indirect
+PASS tail
+PASS malformed
+PASS utf8
+PASS schema
+PASS last-leak
+PASS pending-gate
+PASS bad-journal-gate
+PASS bad-super-gate
+F12 CLI regression: ALL PASS

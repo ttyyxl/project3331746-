@@ -62,19 +62,19 @@ def passed(name, rc, digest):
 def check(name, raw, field=None, block=1):
     IMAGE.write_bytes(raw)
     report = OUT / (name + '.json')
-    rc = 3 if field is None else 1
+    rc = 0 if field is None else (2 if field == 'format_version' else 1)
     digest = invoke(name, IMAGE, report, rc)
     data = json.loads(report.read_text())
     require(data['image_sha256'] == digest, name + ': hash mismatch')
     require(data['semantic_ok'] is None, name + ': semantic overclaim')
     if field is None:
-        require(data['status'] == 'INCOMPLETE', name)
-        require(data['structural_ok'] is None, name)
+        require(data['status'] == 'STRUCTURAL_OK', name)
+        require(data['structural_ok'] is True and not data['semantic_checked'], name)
         require(not data['errors'], name)
         require(data['journal']['state'] == 'EMPTY', name)
     else:
-        require(data['status'] == 'INVALID', name)
-        require(data['structural_ok'] is False, name)
+        require(data['status'] == ('UNSUPPORTED_VERSION' if rc == 2 else 'INVALID'), name)
+        require(data['structural_ok'] is (None if rc == 2 else False), name)
         require('journal' not in data, name + ': journal parsed after F01 error')
         if field == 'all-zero':
             require(any(e.get('field') == 'magic' and e['code'] == 'F01'

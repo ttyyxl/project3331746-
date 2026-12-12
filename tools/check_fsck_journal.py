@@ -128,15 +128,16 @@ def run(name, raw, state, field=None, block=None, targets=None):
     r = subprocess.run(cmd, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=30)
     (OUT / (name + '.log')).write_bytes(r.stdout)
-    expected_rc = {'EMPTY': 3, 'RECOVERY_REQUIRED': 4, 'CORRUPT': 1}[state]
+    expected_rc = {'EMPTY': 0, 'RECOVERY_REQUIRED': 3, 'CORRUPT': 4}[state]
     require(r.returncode == expected_rc, name + ': wrong exit code')
     require(sha(IMAGE.read_bytes()) == before, name + ': image changed')
     data = json.loads(report.read_text())
     require(data['image_sha256'] == before, name + ': wrong hash')
     require(data['journal']['state'] == state, name + ': wrong journal state')
-    require(data['semantic_ok'] is None, name + ': semantic overclaim')
+    require(data['needs_recovery'] is (state == 'RECOVERY_REQUIRED'), name)
+    require(not data['semantic_checked'] and data['semantic_ok'] is None, name + ': semantic overclaim')
     if field is not None:
-        require(data['status'] == 'INVALID', name)
+        require(data['status'] == 'CORRUPT_JOURNAL', name)
         require(data['structural_ok'] is False, name)
         require(len(data['errors']) == 1, name)
         error = data['errors'][0]
@@ -145,8 +146,8 @@ def run(name, raw, state, field=None, block=None, targets=None):
         require(error['block'] == block, name + ': wrong block')
     else:
         require(not data['errors'], name)
-        require(data['structural_ok'] is None, name)
-        expected = 'INCOMPLETE' if state == 'EMPTY' else state
+        require(data['structural_ok'] is (True if state == 'EMPTY' else None), name)
+        expected = 'STRUCTURAL_OK' if state == 'EMPTY' else state
         require(data['status'] == expected, name)
         if targets is not None:
             require(data['journal']['targets'] == targets, name)
