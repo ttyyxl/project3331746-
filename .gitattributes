@@ -25,3 +25,5 @@ docs/evidence/A3_KERNEL_TRAP/**/*.log -text -whitespace
 docs/evidence/A3_USER_TRAP/*.log -text -whitespace
 
 docs/evidence/A3_WRITE_TRACE/**/*.log -text -whitespace
+
+docs/evidence/A3_AB_COOP/*.log -text -whitespace

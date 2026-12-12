@@ -1,0 +1,40 @@
+{
+  "a_baseline": "73e868d4fccccca223e602d6ea2635b017b69bbf",
+  "git_status": "?? tests/ab_coop_scheduler.c\n?? tools/check_ab_coop.py\n",
+  "b_commit": "555cd59923df4327c7aa04f5a1f78413ecf663f0",
+  "b_sha256": {
+    "include/kernel/proc.h": "87504f8b99744b89373e43a5c546015e176fb592c35c8b8cb9746d2dfca96342",
+    "include/kernel/sync.h": "0a74f05c9318cd601205bbc0186a34b94dd5dead8a3ea339aa5994f78fb18857",
+    "include/kernel/runqueue.h": "f47b47ebcd133167d01c36483db15b1d1e9ba3a873b4fa90ad3d384c3be1f70e",
+    "include/uapi/abi.h": "60e9378840e7d4d3922b179eb59307169da2adf68059b828a02e9847e5d3efdf",
+    "include/uapi/errno.h": "3def2aa8c3a5de5d099c7fc6aa219d62c82b197ef44fdc7449d55f8a70d8f18c",
+    "kernel/proc.c": "add42f0b6454a7981404a3848dfc6823aee6192fccf3cfb186f868dbd16c00ec",
+    "kernel/proc_internal.h": "2095624cd12d80f90df8c15b5f0105be0ed5200db0450b22700614a4c8596530",
+    "kernel/runqueue.c": "ffc08cea1605b2fc1b104172e8d9dde973ac4129199c57ed6cc1fb4c4e676935",
+    "kernel/sync.c": "8b775b43b47a2a658c4b0190c01dc512f11360bd95e0fd5d96c71ee86edfcd8c"
+  },
+  "a_sha256": {
+    "arch/riscv/entry.S": "497a6026abd8c9cf371d6952ecb1d6658cc307789e2fe3207c0b114431b69b3f",
+    "arch/riscv/irq.c": "172b82876690f5a9d4d77ce0daaeda3330bad99acdc7f03aaa5719f2ceba11b6",
+    "arch/riscv/trampoline.S": "88e5002b5fc7f67d403691a5d63237915530a6ce0740328855c70fc734397439",
+    "arch/riscv/context_switch.S": "a677115a3501440261193f7553695563355b20f7e30b60f6200761eec3cb2cbd",
+    "arch/riscv/trap_entry.S": "e207eba108e681e23c1c53f8f557c8a5302f6b3c94e98559359c4d70e469b5d1",
+    "arch/riscv/trap.c": "0b3a15b1a5f526e560d8acc724e4a40a0334cc4289578436a9518543bff88d06",
+    "kernel/uart.c": "84925be5975e75b9a8409a574f2470f33a4bb0e399ad88af8954e67d494cec78",
+    "kernel/panic.c": "85c2ce5454f218dc5709ce8711447d31113a38e596b6122e1e09e9d5bedf6eb0",
+    "mm/page.c": "462339ba73490454e739e500ff1bef05ccceba029c758bf4caca718628d7c9b3",
+    "mm/pt.c": "b396558dd1688ceba3f22505c4f96513f8eb023cc0dd05520210661b3ab4b99a",
+    "mm/aspace.c": "9a5e18dc88098fd2273cc7484cefff866766a6c05cddc1241aee85a9fcb637d0",
+    "tests/ab_coop_scheduler.c": "866b59b92aad4112f028ce1a232c349ebab54129a2d5a0f799cd5587d0ed3c5d",
+    "mm/kvm.c": "7ce3edaf4cdda9c60e352b13f1a6052d66d96707f5d5a97f75dbed2013e6b31b",
+    "arch/riscv/tlb.c": "24f31682d43c0b2de37a70999f3ba2e188b9795ca10dd01c21dfacedfd227a6a",
+    "arch/riscv/kernel.ld": "8c61919e49db16506ee8af406487205b265fe64e77752c58cfc1b178eb763df0",
+    "include/kernel/arch.h": "126e1f1bdd7500579f48f475870a62a02b76c489ad01bfa6f2a9706134e7b8b0",
+    "include/kernel/mm.h": "de2463db8b268a8ddf1ef62a673875f203141e1e5f31acf2d08e8754db0da8e6",
+    "include/kernel/asm_offsets.h": "2d126dc1b6be1e72425b084d192b985e2dbaca766de31e5bc94319b422932e2c",
+    "mm/pt.h": "1b4499047b85244552169f98435001ca0148abfa0704a7b24cb40da2300617a0",
+    "mm/aspace_internal.h": "d1c728c90ff6bc64af5adb7e10395ac7da242d3b991b600b4a3a2bb7c60b7ce5",
+    "tools/check_ab_coop.py": "c24c9fd2e6aa000cc26d0c7cd967a373954afa8d9192052360e81b978d827dcc"
+  },
+  "scope": "single-hart cooperative kernel execution; no user mode, preemption or reaping"
+}
