@@ -1,0 +1,332 @@
+[
+  {
+    "case": "empty",
+    "pass": true,
+    "journal_state": "EMPTY",
+    "returncode": 3,
+    "expected_field": null,
+    "expected_block": null,
+    "input_unchanged": true,
+    "image_sha256": "eb76d6875fc959b569394db33392ebdced6c416ee18f44f3b33d6ac0b140cd9e"
+  },
+  {
+    "case": "stale",
+    "pass": true,
+    "journal_state": "EMPTY",
+    "returncode": 3,
+    "expected_field": null,
+    "expected_block": null,
+    "input_unchanged": true,
+    "image_sha256": "535305ba823eb6057cb7956587e2ee9dfb4b5ab7126a1db54a67d596a2963d3a"
+  },
+  {
+    "case": "single",
+    "pass": true,
+    "journal_state": "RECOVERY_REQUIRED",
+    "returncode": 4,
+    "expected_field": null,
+    "expected_block": null,
+    "input_unchanged": true,
+    "image_sha256": "063e4241a89448bfc45f06891e72a57013801894672df8363fe7329abb8e5cd9"
+  },
+  {
+    "case": "lower-bound",
+    "pass": true,
+    "journal_state": "RECOVERY_REQUIRED",
+    "returncode": 4,
+    "expected_field": null,
+    "expected_block": null,
+    "input_unchanged": true,
+    "image_sha256": "2b2413d0870a4c74324f884da34d84216f6508644ad16d3a48ba687d351ee877"
+  },
+  {
+    "case": "upper-bound",
+    "pass": true,
+    "journal_state": "RECOVERY_REQUIRED",
+    "returncode": 4,
+    "expected_field": null,
+    "expected_block": null,
+    "input_unchanged": true,
+    "image_sha256": "426c9131cf709867c67b15d7482a40ceaee42295bdf30ec230b49bed078d37f2"
+  },
+  {
+    "case": "capacity-16",
+    "pass": true,
+    "journal_state": "RECOVERY_REQUIRED",
+    "returncode": 4,
+    "expected_field": null,
+    "expected_block": null,
+    "input_unchanged": true,
+    "image_sha256": "8ede0a0d99ad97b425e63073ea4ffe38ee10e824cc94324cc6f833a4d100bca1"
+  },
+  {
+    "case": "commit-magic",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "magic",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "38d9a2c6edbe99e08d39f6d1987fd283d7a79716c0057ae4a78680ab769f5417"
+  },
+  {
+    "case": "commit-version",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "version",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "cfff59405ba61f1e583dee99c640c9fee2d59c32600198f3b8d8d6b9115454f4"
+  },
+  {
+    "case": "commit-flags",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "reserved",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "1eca1e34083178d801e6b73b1dfcbe6bf61fda5f2f3e1601664bc3badfba06b1"
+  },
+  {
+    "case": "commit-padding",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "reserved",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "47f3eb8edfd70dbd126df13f460d162d54da8279b4e2ae5fff0228763f079f80"
+  },
+  {
+    "case": "commit-crc",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "commit_crc",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "74bd8738f598031e9a941d770adf3df0044f157c8ab2fc36e815ae0f4f696744"
+  },
+  {
+    "case": "zero-count",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "count",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "0e85de47d582f997769cc654d0c65b85e99b85491b89d7bf4b15ce529d058e26"
+  },
+  {
+    "case": "excess-count",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "count",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "dd69204abc09dd526d8da97211c331258de6e22532543dd0b9e4cdb03fd6e6c0"
+  },
+  {
+    "case": "desc-magic",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "magic",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "72bc9a0b122c617f503b843916473fcb6eb3985343100abd81d5b9c285733cce"
+  },
+  {
+    "case": "desc-version",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "version",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "1b1cda444a7ccf05834e33e6861ff280e9706dffe45fbb072514e259ba740dec"
+  },
+  {
+    "case": "txn-mismatch",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "txn_id",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "9f502f825427e03510eec59107573f00e47cefac99f5f650a19fa4b2d332a261"
+  },
+  {
+    "case": "count-mismatch",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "count",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "a97583dd15f86dc732dd4f541a74d71cd2f9102ade07a1c955c050defa316799"
+  },
+  {
+    "case": "desc-reserved",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "reserved",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "f8d7199c57d21a824aa115ae7ce888731616befeb32ad29fadd0764383b2c20e"
+  },
+  {
+    "case": "unused-entry",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "reserved",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "78a06a50254ec70d762bcc91944b3bce31f2624fadeaf8578bc641307cc77caa"
+  },
+  {
+    "case": "desc-padding",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "reserved",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "23e6912a5751acee94ad298bd804a17cd6e46143ecb107e9a22e96de825c4fc5"
+  },
+  {
+    "case": "desc-crc",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "descriptor_crc",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "8fb4bfbb4902b14f1a2525a967dbdf7a11351bc293e1687b8f118bdbe3ab4baa"
+  },
+  {
+    "case": "desc-reference",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "descriptor_crc",
+    "expected_block": 2,
+    "input_unchanged": true,
+    "image_sha256": "c2968c197ea461b8f9a01ec1bb2847c988faee19c629d83d0629c6f3e9859c10"
+  },
+  {
+    "case": "payload-crc",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "payload_crc",
+    "expected_block": 4,
+    "input_unchanged": true,
+    "image_sha256": "3240fd4249fd71ce475ea26688adc33510191e4d7d021460b0e298f287adc3bc"
+  },
+  {
+    "case": "bad-target-0",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "d9fa0c2de007e6e8bb624b3deee7715cacc69511c51a140323dd272b7db77c75"
+  },
+  {
+    "case": "bad-target-1",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "8fcfce45f3e6af8ee00a06410797defc77b0d8ef9a059b5e503843c343324c2f"
+  },
+  {
+    "case": "bad-target-2",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "b730b112f392d9487ce758a92d57ca86b2a0a3206d1d9cfb71565e8e2c43e1f9"
+  },
+  {
+    "case": "bad-target-3",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "16c1a2bbc94b6e36230d0ac6460e3c5eff80da101fa7f3bcdc1bda0c2467b5b6"
+  },
+  {
+    "case": "bad-target-4",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "9ea012c008d2c66d9dfdf2d1556be245f6e3175d4f2e306f64f314459173d488"
+  },
+  {
+    "case": "bad-target-19",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "20c297d0c57ae4774e8042ff9322cbbf64abec54a3adc81d18b7d54e5a1bfeef"
+  },
+  {
+    "case": "bad-target-32768",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "b19c912a6bfa675a6e3637e342d9a14697305f02ffce83849f05810668a01541"
+  },
+  {
+    "case": "bad-target-4294967295",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "6648e36585ff4a52ff2c21e3a8e055b06bc416cdc216f5fcd9daa04788003bda"
+  },
+  {
+    "case": "duplicate-target",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "target",
+    "expected_block": 3,
+    "input_unchanged": true,
+    "image_sha256": "1460d1254d507ef60719982d9cfe52a5329b33d284652a220332fef5470318e5"
+  },
+  {
+    "case": "last-payload-crc",
+    "pass": true,
+    "journal_state": "CORRUPT",
+    "returncode": 1,
+    "expected_field": "payload_crc",
+    "expected_block": 19,
+    "input_unchanged": true,
+    "image_sha256": "269470b27396ca2f4406b24ac7dd3ac0a7512fc6efde745a6764de913c5f5156"
+  }
+]

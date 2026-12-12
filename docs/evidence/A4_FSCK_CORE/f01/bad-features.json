@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "stage": "A4-03B",
+  "image": "/home/lyx/projects/project3331746-/build/fsck-super-check-20261212T161514789350Z/test.img",
+  "image_sha256": "4de9299948613b50675dded1c55b4f0dadee69eb1f2559cbe3655414d3dcee21",
+  "image_bytes": 16777216,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "INVALID",
+  "errors": [
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "features",
+      "expected": 0,
+      "actual": 1,
+      "message": "invalid superblock features"
+    }
+  ],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 1,
+    "stored_crc32": "0b24c45b",
+    "computed_crc32": "0b24c45b"
+  },
+  "expect_supplied": false,
+  "pending": [
+    "inode and bitmap ownership",
+    "directory reachability",
+    "semantic expectation checks"
+  ]
+}

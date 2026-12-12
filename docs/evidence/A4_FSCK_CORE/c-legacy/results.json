@@ -1,0 +1,18 @@
+[
+  {
+    "case": "legacy-original",
+    "pass": true,
+    "image_sha256": "7aa9e15d9731a265d6136ecd8f837837cd4a0c97318f9f222037f37c307ce283",
+    "returncode": 1,
+    "status": "INVALID",
+    "input_unchanged": true
+  },
+  {
+    "case": "crc-corrected-control",
+    "pass": true,
+    "image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+    "returncode": 3,
+    "status": "INCOMPLETE",
+    "input_unchanged": true
+  }
+]

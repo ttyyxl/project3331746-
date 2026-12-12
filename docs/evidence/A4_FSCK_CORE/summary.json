@@ -1,0 +1,8 @@
+{
+  "result": "PASS",
+  "formal_suites": 2,
+  "formal_cases": 61,
+  "supplementary_cases": 2,
+  "base_commit": "c15b70fc7a586b3251b1991709ed2135b701c044",
+  "scope": "CLI, F01 and F02 only; not complete fsck"
+}
