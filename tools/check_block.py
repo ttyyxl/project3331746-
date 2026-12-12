@@ -105,6 +105,18 @@ try:
             '-kernel', str(elf), '-drive', drive,
             '-device', 'virtio-blk-device,drive=testdisk',
         ]
+        host_trace_ids = None
+        if mode.startswith('block-write-trace'):
+            host_trace_ids = {'run_id': OUT.name, 'boot_id': mode}
+            config_files = {}
+            for key, value in host_trace_ids.items():
+                path = OUT / (mode + '-' + key + '.txt')
+                data = value.encode('ascii')
+                with path.open('xb') as f:
+                    f.write(data)
+                command += ['-fw_cfg', f'name=opt/litheos/{key},file={path}']
+                config_files[key] = {'value': value, 'sha256': sha(data)}
+            save(mode + '-host-config.json', config_files)
         commands.append(command)
         save('commands.json', commands)
         process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
@@ -150,6 +162,9 @@ try:
         trace_report = None
         if mode.startswith('block-write-trace'):
             trace_report = validate_write_trace(output)
+            if any(trace_report[key] != value
+                   for key, value in host_trace_ids.items()):
+                raise RuntimeError(mode + ': host identifier mismatch')
             if (trace_report['successful_writes'] != 12 or
                     trace_report['events'] != 15 or
                     trace_report['fences'] != 1):

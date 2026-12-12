@@ -14,7 +14,7 @@ static uint8_t result[512];
 void block_write_selftest(void)
 {
 #ifdef CONFIG_BLOCK_TRACE
-    trace_begin("block-trace-dev", "write-test", TRACE_GIT_COMMIT, 0);
+    trace_begin_host(TRACE_GIT_COMMIT, 0);
 #endif
 
     if (block_init() != 0)

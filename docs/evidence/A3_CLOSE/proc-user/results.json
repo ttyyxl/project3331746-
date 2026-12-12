@@ -1,0 +1,34 @@
+[
+  {
+    "case": "c-dispatch",
+    "pass": true,
+    "expected_panic": null,
+    "bounded_stop": true,
+    "elf_sha256": "d1159c524fd34456f7816753f920f6c6179929b78eb0424f7e518ed4c9ebea72",
+    "qemu_returncode": 0
+  },
+  {
+    "case": "user-ecall",
+    "pass": true,
+    "expected_panic": null,
+    "bounded_stop": true,
+    "elf_sha256": "637f64e34b5f2731a196a4327aaaab954755ce4f34d1d346f9031a312c93a192",
+    "qemu_returncode": 0
+  },
+  {
+    "case": "user-fault",
+    "pass": true,
+    "expected_panic": "PANIC: proc_fault: user lifecycle unavailable in v0.1",
+    "bounded_stop": true,
+    "elf_sha256": "e588392f012340d04353d0ab0cc1dadb3d9321174702dfd23c93420050c881a2",
+    "qemu_returncode": 0
+  },
+  {
+    "case": "user-timer",
+    "pass": true,
+    "expected_panic": "PANIC: proc_tick: user execution unavailable in v0.1",
+    "bounded_stop": true,
+    "elf_sha256": "d836e1cc1767cc59469e8b7ea2020cf9cee7ad19b84b41838ac604e6392ff198",
+    "qemu_returncode": 0
+  }
+]

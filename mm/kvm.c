@@ -129,6 +129,11 @@ void kernel_paging_selftest(void)
     check_mapping(0x0c201000UL, PT_R | PT_W);
 #endif
 
+#ifdef CONFIG_BLOCK_TRACE
+    identity_map(0x10100000UL, 0x10101000UL, PT_R | PT_W);
+    check_mapping(0x10100000UL, PT_R | PT_W);
+#endif
+
     check_mapping(start, PT_R | PT_X);
     check_mapping(text_limit, PT_R);
     check_mapping((uintptr_t)kernel_end, PT_R | PT_W);

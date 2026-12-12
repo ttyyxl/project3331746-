@@ -1,0 +1,16 @@
+[
+  {
+    "mode": "bare",
+    "pass": true,
+    "elf_sha256": "65ec5799b92755f8e8251e13171ad95c8913083379badb0c13ffd86b11fbe8c0",
+    "bounded_stop": true,
+    "qemu_returncode": 0
+  },
+  {
+    "mode": "paging",
+    "pass": true,
+    "elf_sha256": "5dcd060b4f47c77c40e5865f4a42413b9e17bcaaa454a021bda67739d518da81",
+    "bounded_stop": true,
+    "qemu_returncode": 0
+  }
+]

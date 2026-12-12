@@ -190,7 +190,7 @@ ifneq ($(filter $(MODE),block-write-trace block-write-trace-paging block-write-t
 CFLAGS += -DTEST_BLOCK_WRITE -DCONFIG_BLOCK_TRACE
 CFLAGS += -DTRACE_GIT_COMMIT=\"$(shell git rev-parse HEAD)\"
 SOURCES += drivers/virtio_blk.c drivers/block_write_test.c
-SOURCES += drivers/trace.c drivers/trace_codec.c
+SOURCES += drivers/trace.c drivers/trace_codec.c drivers/trace_host.c
 endif
 
 ifneq ($(filter $(MODE),block-write-trace-paging block-write-trace-timeout-paging),)

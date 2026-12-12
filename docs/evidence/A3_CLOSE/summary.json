@@ -1,0 +1,7 @@
+{
+  "result": "PASS",
+  "suites": 7,
+  "cases": 64,
+  "base_commit": "0abefff7218abc21f5447fc3ee350a9568712376",
+  "scope": "A3 final regression; overlapping test coverage"
+}

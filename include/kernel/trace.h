@@ -11,6 +11,13 @@
  */
 void trace_begin(const char *run_id, const char *boot_id,
                  const char *git_commit, uint32_t disk_version);
+/* Read required host IDs through fixed QEMU fw_cfg MMIO.
+ * Requires SIE=0, sie=0 and mapped MMIO when paging is active.
+ * Files contain exactly 1..63 identifier bytes, without NUL/newline.
+ * Invalid/missing config panics before trace_begin; never silently defaults.
+ */
+void trace_begin_host(const char *git_commit, uint32_t disk_version);
+
 void trace_write_ok(uint64_t block, const uint8_t *snapshot);
 void trace_write_error(uint64_t block, int error);
 void trace_model_fence(void);
