@@ -1,0 +1,19 @@
+{
+  "status": "INCOMPLETE",
+  "structural_ok": null,
+  "semantic_ok": null,
+  "errors": [],
+  "checks_completed": [
+    "directory_slots",
+    "directory_reachability"
+  ],
+  "directory_summary": {
+    "directories": 1,
+    "ordinary_entries": 1
+  },
+  "tree_summary": {
+    "active": 2,
+    "reachable": 2,
+    "directories": 1
+  }
+}

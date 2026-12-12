@@ -11,6 +11,9 @@ from journal import check_journal
 from bitmap import check_bitmap
 from inode import check_inodes
 from ownership import check_ownership
+from dirents import check_dirents
+from tree import check_tree
+from links import check_links
 
 BLOCK_SIZE = 512
 TOTAL_BLOCKS = 32768
@@ -20,7 +23,7 @@ IMAGE_SIZE = BLOCK_SIZE * TOTAL_BLOCKS
 def inspect_image(path):
     report = {
         'schema': 1,
-        'stage': 'A4-04C',
+        'stage': 'A4-05C',
         'image': str(path),
         'image_sha256': None,
         'image_bytes': None,
@@ -68,6 +71,12 @@ def inspect_image(path):
         bitmap = check_bitmap(data, report)
         active, owners = check_inodes(data, bitmap, report)
         check_ownership(bitmap, owners, report)
+        if not report['errors']:
+            edges, parents = check_dirents(data, active, report)
+            if not report['errors']:
+                incoming = check_tree(active, edges, report)
+                if not report['errors']:
+                    check_links(active, incoming, report)
     return report
 
 
@@ -93,8 +102,6 @@ def main():
         report = inspect_image(args.image)
         report['expect_supplied'] = args.expect is not None
         report['pending'] = [
-            'directory entries and link counts',
-            'directory reachability',
             'semantic expectation checks',
         ]
         with args.json.open('x', encoding='utf-8') as out:

@@ -1,0 +1,14 @@
+{
+  "status": "INCOMPLETE",
+  "structural_ok": null,
+  "semantic_ok": null,
+  "errors": [],
+  "checks_completed": [
+    "single_name_ownership"
+  ],
+  "link_summary": {
+    "active_inodes": 1,
+    "ordinary_references": 0,
+    "root_references": 0
+  }
+}

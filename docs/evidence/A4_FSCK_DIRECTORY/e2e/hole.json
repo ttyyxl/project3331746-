@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "stage": "A4-05C",
+  "image": "/home/lyx/projects/project3331746-/build/fsck-e2e-check-20261212T173135908241Z/tmp478y8ewl/fixture.img",
+  "image_sha256": "5cbb1b4a5b55fdfe1255cf05db88424af7be20a52c04fcc8251998f3bc2495e3",
+  "image_bytes": 16777216,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "INVALID",
+  "errors": [
+    {
+      "code": "F07",
+      "inode": 2,
+      "field": "direct[0]",
+      "message": "missing required direct block"
+    }
+  ],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation",
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "EMPTY"
+  },
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 61,
+    "free_blocks": 32707,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 1,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 2,
+    "regular_files": 1,
+    "directories": 1,
+    "distinct_referenced_blocks": 1
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": null,
+    "referenced_but_free": [],
+    "leak_scan_complete": false
+  },
+  "expect_supplied": false,
+  "pending": [
+    "semantic expectation checks"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F10",
+      "inode": 2,
+      "field": "nlink",
+      "expected": 1,
+      "actual": 2,
+      "message": "V1 active inode must have nlink equal to one"
+    },
+    {
+      "code": "F10",
+      "inode": 2,
+      "field": "ordinary_references",
+      "expected": 1,
+      "actual": 2,
+      "message": "invalid ordinary directory reference count"
+    }
+  ],
+  "checks_completed": [
+    "single_name_ownership"
+  ],
+  "link_summary": {
+    "active_inodes": 2,
+    "ordinary_references": 2,
+    "root_references": 0
+  }
+}

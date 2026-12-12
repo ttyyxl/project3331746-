@@ -1,0 +1,28 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F09",
+      "inode": 2,
+      "field": "multiple_parents",
+      "message": "directory has multiple ordinary entries",
+      "parent_inode": 1,
+      "slot": 3
+    }
+  ],
+  "checks_completed": [
+    "directory_slots",
+    "directory_reachability"
+  ],
+  "directory_summary": {
+    "directories": 2,
+    "ordinary_entries": 2
+  },
+  "tree_summary": {
+    "active": 2,
+    "reachable": 2,
+    "directories": 2
+  }
+}

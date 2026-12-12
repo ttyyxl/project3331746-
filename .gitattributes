@@ -30,3 +30,4 @@ docs/evidence/A3_AB_COOP/*.log -text -whitespace
 docs/evidence/A3_CLOSE/**/*.log -text -whitespace
 docs/evidence/A4_FSCK_CORE/**/*.log -text -whitespace
 docs/evidence/A4_FSCK_OWNERSHIP/**/*.log -text -whitespace
+docs/evidence/A4_FSCK_DIRECTORY/**/*.log -text -whitespace

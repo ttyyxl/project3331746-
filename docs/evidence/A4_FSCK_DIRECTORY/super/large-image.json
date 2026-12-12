@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "stage": "A4-05C",
+  "image": "/home/lyx/projects/project3331746-/build/fsck-super-check-20261212T173129121476Z/test.img",
+  "image_sha256": null,
+  "image_bytes": 16777728,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "INVALID",
+  "errors": [
+    {
+      "code": "F01",
+      "message": "invalid image size",
+      "expected": 16777216,
+      "actual": 16777728
+    }
+  ],
+  "checks_completed": [],
+  "expect_supplied": false,
+  "pending": [
+    "semantic expectation checks"
+  ]
+}

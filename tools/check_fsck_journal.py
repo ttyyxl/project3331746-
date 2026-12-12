@@ -48,7 +48,10 @@ struct.pack_into('<16I', sb, 0,
 seal(sb, 508)
 base[512:1024] = sb
 # Fixed V1 reserved blocks 0..59 must be allocated.
-base[52 * 512:52 * 512 + 8] = ((1 << 60) - 1).to_bytes(8, 'little')
+base[52 * 512:52 * 512 + 8] = ((1 << 61) - 1).to_bytes(8, 'little')
+# V1 root inode and dot entries for directory validation.
+struct.pack_into('<HHII', base, 20 * 512 + 64, 2, 1, 64, 60)
+struct.pack_into('<I28sI28s', base, 60 * 512, 1, b'.', 1, b'..')
 
 
 

@@ -1,0 +1,23 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F10",
+      "inode": 2,
+      "field": "nlink",
+      "expected": 1,
+      "actual": 2,
+      "message": "V1 active inode must have nlink equal to one"
+    }
+  ],
+  "checks_completed": [
+    "single_name_ownership"
+  ],
+  "link_summary": {
+    "active_inodes": 2,
+    "ordinary_references": 1,
+    "root_references": 0
+  }
+}
