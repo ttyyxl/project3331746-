@@ -47,6 +47,9 @@ struct.pack_into('<16I', sb, 0,
     8, 60, 2, 3, 4, 16, 1, 0)
 seal(sb, 508)
 base[512:1024] = sb
+# Fixed V1 reserved blocks 0..59 must be allocated.
+base[52 * 512:52 * 512 + 8] = ((1 << 60) - 1).to_bytes(8, 'little')
+
 
 
 def make(targets, variant=''):

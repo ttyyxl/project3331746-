@@ -1,0 +1,32 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F03",
+      "block": 59,
+      "bitmap_block": 52,
+      "field": "reserved_allocation",
+      "message": "fixed reserved block is marked free"
+    }
+  ],
+  "checks_completed": [
+    "fixed_reserved_bitmap"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 59,
+    "free_blocks": 32709,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 59,
+    "allocated_data_blocks": 0,
+    "missing_reserved_blocks": [
+      59
+    ]
+  },
+  "image_sha256": "06be0fd49ff6aac4d62261c28e9ac41e99233e4bf5424996d638cf085662b7f8",
+  "input_unchanged": true
+}

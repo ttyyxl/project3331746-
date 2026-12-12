@@ -106,6 +106,9 @@ valid = make_sb(fields)
 seal(valid)
 base = bytearray(SIZE)
 base[512:1024] = valid
+# Fixed V1 reserved blocks 0..59 must be allocated.
+base[52 * 512:52 * 512 + 8] = ((1 << 60) - 1).to_bytes(8, 'little')
+
 
 
 def super_case(name, sb, field):

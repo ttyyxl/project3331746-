@@ -1,0 +1,42 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F07",
+      "inode": 2,
+      "field": "direct[0]",
+      "message": "missing required direct block"
+    }
+  ],
+  "checks_completed": [
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 60,
+    "free_blocks": 32708,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 0,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 1,
+    "directories": 0,
+    "distinct_referenced_blocks": 0
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": null,
+    "referenced_but_free": [],
+    "leak_scan_complete": false
+  },
+  "input_sha256": "88394a3d6affc682c5ee7c654d5bce2bda0fef548f40009d5d07fcc418fecec6"
+}

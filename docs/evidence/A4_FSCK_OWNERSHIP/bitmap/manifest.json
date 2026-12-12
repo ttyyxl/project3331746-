@@ -1,0 +1,8 @@
+{
+  "baseline": "64f810681ac658e19a09def2e0efadae9217e1c8",
+  "source_sha256": {
+    "tools/fsck/bitmap.py": "d201867612607491b807bd8c8cc7681dbb2297832e74e3f3a1c1cdbe72a7c94c",
+    "tools/check_fsck_bitmap.py": "a7e0c61b5c48ad219a1070ca410ce5d88b19effdc6a6d0001295e1f73438893c"
+  },
+  "scope": "standalone F03; no inode ownership interpretation"
+}

@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "stage": "A4-04C",
+  "image": "/home/lyx/projects/project3331746-/build/fsck-super-check-20261212T164811023818Z/test.img",
+  "image_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+  "image_bytes": 16777216,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "INVALID",
+  "errors": [
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "magic",
+      "expected": 1279874120,
+      "actual": 0,
+      "message": "invalid superblock magic"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "format_version",
+      "expected": 1,
+      "actual": 0,
+      "message": "invalid superblock format_version"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "block_bytes",
+      "expected": 512,
+      "actual": 0,
+      "message": "invalid superblock block_bytes"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "total_blocks",
+      "expected": 32768,
+      "actual": 0,
+      "message": "invalid superblock total_blocks"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "inode_count",
+      "expected": 256,
+      "actual": 0,
+      "message": "invalid superblock inode_count"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "inode_start",
+      "expected": 20,
+      "actual": 0,
+      "message": "invalid superblock inode_start"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "inode_blocks",
+      "expected": 32,
+      "actual": 0,
+      "message": "invalid superblock inode_blocks"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "bitmap_start",
+      "expected": 52,
+      "actual": 0,
+      "message": "invalid superblock bitmap_start"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "bitmap_blocks",
+      "expected": 8,
+      "actual": 0,
+      "message": "invalid superblock bitmap_blocks"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "data_start",
+      "expected": 60,
+      "actual": 0,
+      "message": "invalid superblock data_start"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "log_commit",
+      "expected": 2,
+      "actual": 0,
+      "message": "invalid superblock log_commit"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "log_desc",
+      "expected": 3,
+      "actual": 0,
+      "message": "invalid superblock log_desc"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "log_payload",
+      "expected": 4,
+      "actual": 0,
+      "message": "invalid superblock log_payload"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "log_capacity",
+      "expected": 16,
+      "actual": 0,
+      "message": "invalid superblock log_capacity"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "root_ino",
+      "expected": 1,
+      "actual": 0,
+      "message": "invalid superblock root_ino"
+    },
+    {
+      "code": "F01",
+      "block": 1,
+      "field": "crc32",
+      "expected": "b2aa7578",
+      "actual": "00000000",
+      "message": "invalid superblock crc32"
+    }
+  ],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32"
+  ],
+  "superblock": {
+    "magic": 0,
+    "format_version": 0,
+    "block_bytes": 0,
+    "total_blocks": 0,
+    "inode_count": 0,
+    "inode_start": 0,
+    "inode_blocks": 0,
+    "bitmap_start": 0,
+    "bitmap_blocks": 0,
+    "data_start": 0,
+    "log_commit": 0,
+    "log_desc": 0,
+    "log_payload": 0,
+    "log_capacity": 0,
+    "root_ino": 0,
+    "features": 0,
+    "stored_crc32": "00000000",
+    "computed_crc32": "b2aa7578"
+  },
+  "expect_supplied": false,
+  "pending": [
+    "directory entries and link counts",
+    "directory reachability",
+    "semantic expectation checks"
+  ]
+}

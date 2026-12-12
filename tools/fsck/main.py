@@ -8,6 +8,9 @@ import stat
 import sys
 from superblock import check_superblock
 from journal import check_journal
+from bitmap import check_bitmap
+from inode import check_inodes
+from ownership import check_ownership
 
 BLOCK_SIZE = 512
 TOTAL_BLOCKS = 32768
@@ -17,7 +20,7 @@ IMAGE_SIZE = BLOCK_SIZE * TOTAL_BLOCKS
 def inspect_image(path):
     report = {
         'schema': 1,
-        'stage': 'A4-03B',
+        'stage': 'A4-04C',
         'image': str(path),
         'image_sha256': None,
         'image_bytes': None,
@@ -60,6 +63,11 @@ def inspect_image(path):
     check_superblock(data, report)
     if not report['errors']:
         check_journal(data, report)
+    if (not report['errors'] and
+            report.get('journal', {}).get('state') == 'EMPTY'):
+        bitmap = check_bitmap(data, report)
+        active, owners = check_inodes(data, bitmap, report)
+        check_ownership(bitmap, owners, report)
     return report
 
 
@@ -85,7 +93,7 @@ def main():
         report = inspect_image(args.image)
         report['expect_supplied'] = args.expect is not None
         report['pending'] = [
-            'inode and bitmap ownership',
+            'directory entries and link counts',
             'directory reachability',
             'semantic expectation checks',
         ]
