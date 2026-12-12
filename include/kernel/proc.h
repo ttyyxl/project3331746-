@@ -183,13 +183,19 @@ _Noreturn void proc_fault(int32_t reason);
  * Enter B's single-hart scheduler after proc_init() and publication of at
  * least one RUNNABLE process.  This is a non-returning boot handoff; it keeps
  * SIE disabled and starts the oldest process through its prepared context.
- * Idle, exit, sleep/wakeup, and timer preemption are not yet implemented.
+ * Cooperative yield, channel sleep/wakeup, proc_tick-driven timed sleep,
+ * and deferred exit-resource reclamation are implemented. Idle scheduling
+ * and periodic hardware-timer preemption remain unavailable.
  */
 _Noreturn void proc_scheduler_start(void);
 void proc_yield(void);
 void proc_tick(bool from_user);
+/* Sleep for the requested number of proc_tick() events. Periodic hardware
+ * timer delivery is integrated separately. */
 int proc_sleep_ticks(uint64_t ticks);
+/* Caller holds only held, with SIE already disabled; returns holding held. */
 void proc_sleep(void *chan, struct spinlock *held);
+/* Wake every SLEEPING process registered on chan; caller protects condition. */
 void proc_wakeup(void *chan);
 size_t proc_snapshot(struct procinfo_v1 *dst, size_t cap);
 

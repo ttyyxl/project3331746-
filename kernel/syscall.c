@@ -24,8 +24,8 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = enosys;
         break;
     case SYS_EXIT:
-        /* No real lifecycle yet: the guard diagnoses and does not return.
-         * It is not a successful user-process exit implementation. */
+        /* Transfer to B's non-returning exit path. User-mode lifecycle
+         * integration remains dependent on the complete trap/exec path. */
         proc_exit((int32_t)tf->a0);
     case SYS_WAIT:
         /* 3: wait - TODO: v0.2 */

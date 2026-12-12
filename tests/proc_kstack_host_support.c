@@ -53,6 +53,30 @@ void spin_unlock(struct spinlock *lk)
     if (locks_held == 0)
         arch_irq_restore(outer_irq_flags);
 }
+bool spin_holding(struct spinlock *lk)
+{
+    if (lk == NULL) panic("HOST spin_holding null lock");
+    uint64_t flags = arch_irq_save();
+    bool held = locks_held != 0 && lk->locked != 0;
+    arch_irq_restore(flags);
+    return held;
+}
+
+void spin_unlock_pair_for_sched(struct spinlock *condition,
+                                struct spinlock *guard)
+{
+    uint64_t flags = arch_irq_save();
+    if (condition == NULL || guard == NULL || condition == guard ||
+        (flags & ARCH_SSTATUS_SIE) != 0 || locks_held != 2 ||
+        (outer_irq_flags & ARCH_SSTATUS_SIE) != 0 ||
+        !condition->locked || !guard->locked)
+        panic("HOST invalid scheduler lock-pair release");
+    condition->locked = 0;
+    guard->locked = 0;
+    locks_held = 0;
+    outer_irq_flags = 0;
+    /* Keep SIE disabled across the simulated handoff. */
+}
 
 uint64_t arch_irq_save(void)
 {

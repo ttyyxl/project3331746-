@@ -39,7 +39,7 @@ def inspect_elf(exe, out, case):
         return {"status": "FAIL", "detail": "unresolved symbols in target ELF"}
 
     atomic = {"acquire_ordering": "NOT_CHECKED", "release_ordering": "NOT_CHECKED"}
-    if case == 6:
+    if case in (6, 7, 8, 9, 10):
         try:
             symbols = subprocess.run(
                 ["riscv64-unknown-elf-nm", "-n", str(exe)],
@@ -119,10 +119,10 @@ def main():
     base = json.loads((root / "tests/boot_b_v01.json").read_text(encoding="utf-8"))
     expected = {0: None, 1: "spin_lock: recursive lock",
                 2: "spin_unlock: IRQ nesting underflow/unheld lock",
-                3: "proc_exit: lifecycle unavailable in v0.1",
+                3: "proc_exit: scheduler not started",
                 4: "spin: SIE enabled inside critical section",
                 5: "spin_unlock: SIE enabled while locked",
-                6: None}
+                6: None, 7: None, 8: None, 9: None, 10: None}
     def make_path(path):
         return Path(os.path.relpath(path, root / "tests")).as_posix()
     a_make = make_path(a_root)
@@ -140,6 +140,10 @@ def main():
         result = run_case(root, config, case_out)
         if message is None:
             passed = result["status"] == "BOOT_OK"
+            if case == 10:
+                log = case_out / "serial.log"
+                output = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+                passed = passed and "B_PROCESS_EXIT_REAP: PASS" in output
         else:
             log = case_out / "serial.log"
             output = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""

@@ -37,6 +37,8 @@ int proc_prepare_first_run(struct proc *p, proc_first_entry_fn entry);
  */
 int proc_schedule_relinquish(struct proc **old_out);
 int proc_schedule_dispatch(struct proc **next_out);
+/* Scheduler-context-only deferred teardown; exposed for B Host protocol tests. */
+void proc_scheduler_reap_exited(void);
 
 /* Exposed only to B tests for validating the prepared first-run target. */
 uintptr_t proc_first_run_entry_address(void);

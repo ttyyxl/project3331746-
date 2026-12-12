@@ -92,7 +92,7 @@ class BootRunnerTests(unittest.TestCase):
             import json
             summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary[0]["actual_status"], "ENV_ERROR")
-            self.assertEqual([case["actual_status"] for case in summary[1:]], ["NOT_RUN"] * 6)
+            self.assertEqual([case["actual_status"] for case in summary[1:]], ["NOT_RUN"] * 10)
 
 
 

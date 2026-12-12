@@ -6,6 +6,7 @@
 #include <uapi/errno.h>
 
 #include "proc_internal.h"
+#include "sync_internal.h"
 
 /*
  * A-owned public API required for opaque address spaces:
@@ -19,8 +20,13 @@ static struct proc proc_table[NPROC];
 static struct proc *current_proc;
 static struct context scheduler_context;
 static bool scheduler_started;
+static struct proc *exiting_proc;
 static struct spinlock table_lock;
 static struct runqueue ready_queue;
+static void *sleep_channels[NPROC];
+static uint64_t sleep_deadlines[NPROC];
+static bool sleep_timed[NPROC];
+static char timed_sleep_channel;
 static uint64_t next_pid;
 static uint64_t boot_ticks;
 static bool initialized;
@@ -55,6 +61,10 @@ static void clear_slot(struct proc *p)
         raw[b] = 0;
     p->state = UNUSED;
     p->pid = -1;
+    size_t i = slot_index(p);
+    sleep_channels[i] = NULL;
+    sleep_deadlines[i] = 0;
+    sleep_timed[i] = false;
 }
 
 static void require_initialized(void)
@@ -66,8 +76,8 @@ static void require_initialized(void)
 /*
  * Every new process starts through this B-owned trampoline.  Its callback is
  * supplied by the creator; a user process passes A3's arch_user_return.
- * The callback must not return (a returning kernel-thread entry is handled by
- * the later process-lifecycle work, not by silently falling off this frame).
+ * The callback must not return; a kernel-thread entry must explicitly call
+ * proc_exit() when it has completed, rather than falling off this frame.
  */
 static _Noreturn void proc_first_run_entry(void)
 {
@@ -105,6 +115,9 @@ void proc_init(void)
         panic("proc_init: ready queue initialization failed");
     for (size_t i = 0; i < NPROC; i++) {
         clear_slot(&proc_table[i]);
+        sleep_channels[i] = NULL;
+        sleep_deadlines[i] = 0;
+        sleep_timed[i] = false;
         stacks[i].base = NULL;
         stacks[i].busy = false;
         stacks[i].first_entry = NULL;
@@ -113,6 +126,7 @@ void proc_init(void)
     }
     current_proc = NULL;
     scheduler_started = false;
+    exiting_proc = NULL;
     volatile unsigned char *scheduler_raw =
         (volatile unsigned char *)&scheduler_context;
     for (size_t b = 0; b < sizeof(scheduler_context); b++)
@@ -411,6 +425,24 @@ static int proc_ready_validate_locked(void)
         result = runqueue_contains(&ready_queue, p, &queued);
         if (result != 0)
             return result;
+        if (p->state == SLEEPING) {
+            if (sleep_channels[i] == NULL || queued || current_proc == p ||
+                !stacks[i].ever_dispatched || stacks[i].busy ||
+                stacks[i].base == NULL || p->kstack != stacks[i].base ||
+                p->aspace == NULL || p->trapframe == NULL)
+                return -ECORRUPT;
+            if (sleep_timed[i]) {
+                if (sleep_channels[i] != &timed_sleep_channel ||
+                    sleep_deadlines[i] == 0)
+                    return -ECORRUPT;
+            } else if (sleep_deadlines[i] != 0 ||
+                       sleep_channels[i] == &timed_sleep_channel) {
+                return -ECORRUPT;
+            }
+        } else if (sleep_channels[i] != NULL || sleep_timed[i] ||
+                   sleep_deadlines[i] != 0) {
+            return -ECORRUPT;
+        }
         if (p->state == RUNNABLE) {
             runnable_count++;
             if (!queued || stacks[i].busy || stacks[i].base == NULL ||
@@ -689,39 +721,131 @@ pid_t proc_pid(struct proc *p)
 
 int proc_fork(void)
 {
-    /* TODO: v0.2 - allocate PID/kernel stack, clone aspace, dup fds/cwd. */
+    /* Requires the still-unavailable complete user-context construction path. */
     return -ENOSYS;
 }
 
 int proc_wait(uint64_t user_status)
 {
     (void)user_status;
-    /* TODO: v0.2 - select a zombie child, copy status, reap. */
+    /* User-memory copyout and parent/child creation are not yet integrated. */
     return -ENOSYS;
+}
+
+/*
+ * Called only by the scheduler continuation, after arch_context_switch has
+ * moved execution off the exiting process's kernel stack. The ZOMBIE PCB is
+ * retained for a future proc_wait; only B/A-owned execution resources are
+ * reclaimed here. FD/cwd references remain attached until C's close/put API
+ * is available and proc_wait can perform complete resource teardown.
+ */
+void proc_scheduler_reap_exited(void)
+{
+    require_initialized();
+    spin_assert_schedulable();
+
+    spin_lock(&table_lock);
+    struct proc *p = exiting_proc;
+    if (p == NULL) {
+        spin_unlock(&table_lock);
+        return;
+    }
+    size_t i = slot_index(p);
+    if (i == NPROC || p->state != ZOMBIE || p == current_proc ||
+        !stacks[i].busy || stacks[i].base == NULL ||
+        p->kstack != stacks[i].base)
+        panic("proc_scheduler_reap_exited: invalid exit reservation");
+
+    void *stack = stacks[i].base;
+    struct aspace *as = p->aspace;
+    struct trapframe *tf = p->trapframe;
+    stacks[i].base = NULL;
+    p->kstack = NULL;
+    p->aspace = NULL;
+    p->trapframe = NULL;
+    spin_unlock(&table_lock);
+
+    if ((as == NULL) != (tf == NULL))
+        panic("proc_scheduler_reap_exited: incomplete address-space pair");
+    if (as != NULL) {
+        if (as_trapframe(as) != tf)
+            panic("proc_scheduler_reap_exited: address-space pair mismatch");
+        as_destroy(as);
+    }
+    page_free(stack);
+
+    spin_lock(&table_lock);
+    if (exiting_proc != p || p->state != ZOMBIE ||
+        stacks[i].base != NULL || p->kstack != NULL ||
+        p->aspace != NULL || p->trapframe != NULL)
+        panic("proc_scheduler_reap_exited: reservation changed");
+    stacks[i].busy = false;
+    stacks[i].first_entry = NULL;
+    stacks[i].first_run_pending = false;
+    stacks[i].ever_dispatched = false;
+    exiting_proc = NULL;
+    spin_unlock(&table_lock);
 }
 
 _Noreturn void proc_exit(int32_t status)
 {
-    (void)status;
-    /* TODO: v0.2 - release fds/cwd, publish ZOMBIE, wake parent. */
-    panic("proc_exit: lifecycle unavailable in v0.1");
+    require_initialized();
+    uint64_t irq_flags = arch_irq_save();
+    (void)irq_flags;
+    spin_assert_schedulable();
+
+    if (!scheduler_started)
+        panic("proc_exit: scheduler not started");
+
+    spin_lock(&table_lock);
+    struct proc *old = current_proc;
+    size_t i = slot_index(old);
+    if (old == NULL || i == NPROC || old->state != RUNNING ||
+        exiting_proc != NULL || stacks[i].busy ||
+        stacks[i].base == NULL || old->kstack != stacks[i].base)
+        panic("proc_exit: no valid RUNNING process");
+
+    if (proc_ready_validate_locked() != 0)
+        panic("proc_exit: scheduler invariant invalid before exit");
+
+    /* Reserve the PCB until the scheduler continuation reclaims its stack. */
+    stacks[i].busy = true;
+    old->state = ZOMBIE;
+    old->exit_status = status;
+    sleep_channels[i] = NULL;
+    sleep_deadlines[i] = 0;
+    sleep_timed[i] = false;
+    current_proc = NULL;
+    exiting_proc = old;
+
+    if (proc_ready_validate_locked() != 0)
+        panic("proc_exit: scheduler invariant invalid after exit");
+    spin_unlock(&table_lock);
+
+    /* Never free or return on old's stack. The scheduler reaps after switch. */
+    arch_context_switch(&old->context, &scheduler_context);
+    panic("proc_exit: exited context resumed");
 }
 
 _Noreturn void proc_fault(int32_t reason)
 {
-    (void)reason;
-    /* TODO: v0.2 - encode status as 0x100 + reason and terminate. */
-    panic("proc_fault: user lifecycle unavailable in v0.1");
+    int64_t status = INT64_C(0x100) + (int64_t)reason;
+    if (status < INT32_MIN || status > INT32_MAX)
+        panic("proc_fault: reason cannot be encoded");
+    proc_exit((int32_t)status);
 }
 
 /*
- * Start the single-hart scheduler from the boot context.  The scheduler owns
+ * Start the single-hart scheduler from the boot context. The scheduler owns
  * this saved context for the lifetime of the kernel; processes return here
- * only through proc_yield().  SIE remains disabled while the scheduler runs.
+ * through yield, sleep, or non-returning exit handoff. SIE remains disabled
+ * while the scheduler runs.
  *
  * The caller must have initialized the process table and published at least
- * one fully constructed process.  Idle, sleep/wakeup, and process termination
- * are deliberately not handled here yet; an empty ready queue is diagnosed.
+ * one fully constructed process. Cooperative yield, sleep/wakeup, and
+ * deferred exit-resource reclamation are handled by this scheduler loop.
+ * Idle scheduling and timer-driven preemption remain unavailable; an empty
+ * ready queue is diagnosed.
  */
 _Noreturn void proc_scheduler_start(void)
 {
@@ -753,6 +877,9 @@ _Noreturn void proc_scheduler_start(void)
          * back to scheduler_context.  A resumes every context with SIE=0.
          */
         arch_context_switch(&scheduler_context, &next->context);
+
+        /* Any exiting process is now off-CPU and its stack can be freed. */
+        proc_scheduler_reap_exited();
 
         if (proc_current() != NULL)
             panic("proc_scheduler_start: resumed with current process set");
@@ -793,10 +920,29 @@ void proc_tick(bool from_user)
     require_initialized();
     if (from_user)
         panic("proc_tick: user execution unavailable in v0.1");
+
     spin_lock(&table_lock);
     if (boot_ticks == UINT64_MAX)
         panic("proc_tick: tick overflow");
     boot_ticks++;
+
+    /* Timer delivery only changes process state; it never context-switches. */
+    for (size_t i = 0; i < NPROC; i++) {
+        struct proc *p = &proc_table[i];
+        if (p->state != SLEEPING || !sleep_timed[i] ||
+            sleep_deadlines[i] > boot_ticks)
+            continue;
+
+        sleep_channels[i] = NULL;
+        sleep_deadlines[i] = 0;
+        sleep_timed[i] = false;
+        p->state = RUNNABLE;
+        int result = runqueue_push(&ready_queue, p);
+        if (result != 0)
+            panic("proc_tick: failed to enqueue expired sleeper");
+    }
+    if (proc_ready_validate_locked() != 0)
+        panic("proc_tick: scheduler invariant invalid after timed wakeup");
     spin_unlock(&table_lock);
 }
 
@@ -811,23 +957,137 @@ uint64_t proc_uptime_ticks(void)
 
 int proc_sleep_ticks(uint64_t ticks)
 {
-    (void)ticks;
-    /* TODO: v0.2 - sleep for ticks; sleep(0) must return 0. */
-    return -ENOSYS;
+    require_initialized();
+    if (ticks == 0)
+        return 0;
+    if (!scheduler_started)
+        panic("proc_sleep_ticks: scheduler not started");
+
+    /* Keep interrupts disabled from the deadline check through publication. */
+    uint64_t irq_flags = arch_irq_save();
+    spin_assert_schedulable();
+    spin_lock(&table_lock);
+
+    struct proc *old = current_proc;
+    size_t i = slot_index(old);
+    if (old == NULL || i == NPROC || old->state != RUNNING ||
+        sleep_channels[i] != NULL) {
+        spin_unlock(&table_lock);
+        arch_irq_restore(irq_flags);
+        panic("proc_sleep_ticks: no valid RUNNING current process");
+    }
+    if (ticks > UINT64_MAX - boot_ticks) {
+        spin_unlock(&table_lock);
+        arch_irq_restore(irq_flags);
+        return -EOVERFLOW;
+    }
+    if (proc_ready_validate_locked() != 0) {
+        spin_unlock(&table_lock);
+        arch_irq_restore(irq_flags);
+        panic("proc_sleep_ticks: scheduler invariant invalid before sleep");
+    }
+
+    sleep_channels[i] = &timed_sleep_channel;
+    sleep_deadlines[i] = boot_ticks + ticks;
+    sleep_timed[i] = true;
+    old->state = SLEEPING;
+    current_proc = NULL;
+    if (proc_ready_validate_locked() != 0)
+        panic("proc_sleep_ticks: scheduler invariant invalid after sleep");
+
+    /* SIE remains disabled and no lock is held across the context switch. */
+    spin_unlock(&table_lock);
+    arch_context_switch(&old->context, &scheduler_context);
+
+    if (proc_current() != old || old->state != RUNNING ||
+        sleep_channels[i] != NULL || sleep_timed[i] ||
+        sleep_deadlines[i] != 0)
+        panic("proc_sleep_ticks: resumed before deadline wakeup/dispatch");
+    arch_irq_restore(irq_flags);
+    return 0;
 }
 
 void proc_sleep(void *chan, struct spinlock *held)
 {
-    (void)chan;
-    (void)held;
-    /* TODO: v0.2 - atomically publish SLEEPING, drop held, reacquire. */
-    panic("proc_sleep: scheduler unavailable in v0.1");
+    require_initialized();
+    if (chan == NULL || held == NULL || held == &table_lock)
+        panic("proc_sleep: invalid channel or condition lock");
+    if (!spin_holding(held))
+        panic("proc_sleep: condition lock is not held");
+    if (!scheduler_started)
+        panic("proc_sleep: scheduler not started");
+
+    /*
+     * The caller's condition lock prevents a lost wakeup.  Acquire the
+     * process-table guard before publishing SLEEPING; wakeup takes the same
+     * guard after the caller updates its condition under the condition lock.
+     */
+    spin_lock(&table_lock);
+    struct proc *old = current_proc;
+    size_t i = slot_index(old);
+    if (old == NULL || i == NPROC || old->state != RUNNING ||
+        sleep_channels[i] != NULL) {
+        spin_unlock(&table_lock);
+        panic("proc_sleep: no valid RUNNING current process");
+    }
+    if (proc_ready_validate_locked() != 0) {
+        spin_unlock(&table_lock);
+        panic("proc_sleep: scheduler invariant invalid before sleep");
+    }
+
+    sleep_channels[i] = chan;
+    sleep_deadlines[i] = 0;
+    sleep_timed[i] = false;
+    old->state = SLEEPING;
+    current_proc = NULL;
+    if (proc_ready_validate_locked() != 0)
+        panic("proc_sleep: scheduler invariant invalid after sleep");
+
+    /*
+     * Release condition then process-table lock without restoring SIE.  The
+     * helper rejects additional nested locks and an SIE-enabled outer entry.
+     * The scheduler resumes with no lock held and SIE still disabled.
+     */
+    spin_unlock_pair_for_sched(held, &table_lock);
+    arch_context_switch(&old->context, &scheduler_context);
+
+    /* Wakeup made old RUNNABLE; dispatch must have selected it before resume. */
+    spin_lock(held);
+    if (proc_current() != old || old->state != RUNNING ||
+        sleep_channels[i] != NULL)
+        panic("proc_sleep: resumed without wakeup/dispatch");
 }
 
 void proc_wakeup(void *chan)
 {
-    (void)chan;
-    panic("proc_wakeup: scheduler unavailable in v0.1");
+    require_initialized();
+    if (chan == NULL)
+        panic("proc_wakeup: null channel");
+
+    spin_lock(&table_lock);
+    if (proc_ready_validate_locked() != 0) {
+        spin_unlock(&table_lock);
+        panic("proc_wakeup: scheduler invariant invalid before wakeup");
+    }
+
+    for (size_t i = 0; i < NPROC; i++) {
+        struct proc *p = &proc_table[i];
+        if (p->state != SLEEPING || sleep_timed[i] ||
+            sleep_channels[i] != chan)
+            continue;
+
+        sleep_channels[i] = NULL;
+        sleep_deadlines[i] = 0;
+        sleep_timed[i] = false;
+        p->state = RUNNABLE;
+        int result = runqueue_push(&ready_queue, p);
+        if (result != 0)
+            panic("proc_wakeup: failed to enqueue sleeping process");
+    }
+
+    if (proc_ready_validate_locked() != 0)
+        panic("proc_wakeup: scheduler invariant invalid after wakeup");
+    spin_unlock(&table_lock);
 }
 
 size_t proc_snapshot(struct procinfo_v1 *dst, size_t cap)

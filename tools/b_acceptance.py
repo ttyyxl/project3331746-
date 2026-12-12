@@ -155,7 +155,7 @@ def main():
     summary = {
         "schema": 1,
         "started_utc": datetime.now(timezone.utc).isoformat(),
-        "scope": "B v0.1 regression plus P2-01 FIFO/RR runqueue, P2-02A EMBRYO-to-RUNNABLE publication, P2-02B scheduler state transitions/first-run context, and P2-02C scheduler-loop/proc_yield integration with A3 arch_context_switch; no timer preemption, process exit/reaping, sleep/wakeup, or mutex integration",
+        "scope": "B regression plus P2-01 FIFO/RR runqueue, P2-02A EMBRYO-to-RUNNABLE publication, P2-02B scheduler state transitions/first-run context, P2-02C scheduler-loop/proc_yield integration with A3 arch_context_switch, P2-03A channel sleep/wakeup plus sleeping mutex, P2-03B proc_tick-based sleep/wakeup, and P2-04A/B process exit plus deferred stack/address-space teardown (Case 10 uses the B-side A-aspace API test double); no periodic hardware-timer integration, user-mode lifecycle, proc_wait/proc_fork, or C-owned FD/cwd teardown",
         "host_status": "PASS" if host_ok else "FAIL",
         "target_status": ("PASS" if target_ok else "FAIL") if args.target else "NOT_RUN",
         "overall_status": "PASS" if host_ok and args.target and target_ok else "INCOMPLETE",
