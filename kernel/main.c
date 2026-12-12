@@ -1,3 +1,5 @@
+#include <kernel/buf.h>
+#include <kernel/block.h>
 #include <kernel/mm.h>
 #include <stdint.h>
 #include <kernel/arch.h>
@@ -116,6 +118,8 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     uart_puts("Boot hart: 0\n");
     uart_puts("Kernel entered S-mode via OpenSBI\n");
     uart_puts("UART polling output: OK\n");
+    block_init();
+    binit(); 
 
     irq_selftest();
 #ifdef TEST_KERNEL_TRAP

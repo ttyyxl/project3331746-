@@ -19,7 +19,7 @@ CFLAGS += -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c
 SOURCES += arch/riscv/trap_entry.S arch/riscv/trap.c arch/riscv/tlb.c
 SOURCES += arch/riscv/trampoline.S
-SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c
+SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c
 HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h) $(wildcard drivers/*.h) $(wildcard include/uapi/*.h)
 
 ifeq ($(MODE),page)
