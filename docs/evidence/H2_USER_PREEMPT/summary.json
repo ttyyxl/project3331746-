@@ -1,0 +1,7 @@
+{
+  "base_commit": "c2c0457a8fcd32b92e61c44d960c1f0c53a4f7a0",
+  "modes": 10,
+  "result": "PASS",
+  "run": "h2-04b-20261213T150345371116Z",
+  "scope": "RV64 single-hart QEMU h2-user: two U tasks, getpid, timer preemption and resume. No Fork/Wait or FD/cwd acceptance."
+}

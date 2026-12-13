@@ -3,6 +3,11 @@
 
 #include <stdint.h>
 
+struct proc;
+struct trapframe;
+_Noreturn void arch_enter_user(struct trapframe *, uint64_t, uint64_t, uint64_t);
+_Noreturn void arch_user_return(struct proc *);
+_Noreturn void arch_user_trap_handler(uint64_t, uint64_t, uint64_t, uint64_t);
 struct context;
 void arch_context_switch(struct context *old, const struct context *next);
 
