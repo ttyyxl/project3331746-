@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace
+VALID_MODES := normal page double-free invalid-free panic pt aspace context context-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -15,6 +15,7 @@ CFLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie
 CFLAGS += -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
 
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c
+SOURCES += arch/riscv/context_switch.S arch/riscv/trampoline.S
 SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c
 HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h drivers/*.h include/uapi/*.h include/shared/*.h)
 
@@ -42,10 +43,23 @@ CFLAGS += -DTEST_ASPACE
 SOURCES += mm/pt.c mm/aspace.c mm/uaccess.c mm/aspace_test.c
 endif
 
+ifneq ($(filter context context-paging,$(MODE)),)
+SOURCES := $(filter-out kernel/main.c kernel/buf.c drivers/virtio_blk.c,$(SOURCES))
+SOURCES += arch/riscv/trap.c arch/riscv/trap_entry.S
+SOURCES += tests/context_switch_test.c tests/context_switch_regs.S
+endif
+ifeq ($(MODE),context-paging)
+CFLAGS += -DTEST_CONTEXT_PAGING
+SOURCES += arch/riscv/tlb.c mm/pt.c mm/kvm.c
+endif
+
 .PHONY: all run clean
 all: $(KERNEL)
 
-$(KERNEL): $(SOURCES) $(HEADERS) arch/riscv/kernel.ld Makefile
+include/kernel/asm_offsets.h: tools/gen_asm_offsets.py include/kernel/proc.h include/kernel/sync.h include/uapi/abi.h
+	python3 -B tools/gen_asm_offsets.py
+
+$(KERNEL): include/kernel/asm_offsets.h $(SOURCES) $(HEADERS) arch/riscv/kernel.ld Makefile
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map $(SOURCES) -o $@
 

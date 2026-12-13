@@ -1,0 +1,9 @@
+{
+  "result": "PASS",
+  "base_commit": "d6483b29081fafab98157c393a9b2aa31bc5166a",
+  "architecture_reference": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+  "modes": 4,
+  "context_roundtrips_per_mode": 33,
+  "context_roundtrips_total": 66,
+  "scope": "RV64 architecture integration; context switch and Sv39 paging; no production scheduler or U-mode preemption acceptance"
+}
