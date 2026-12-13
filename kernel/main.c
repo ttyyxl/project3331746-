@@ -1,3 +1,4 @@
+#include <kernel/fs.h>
 #include <kernel/mm.h>
 #include <kernel/block.h>
 #include <kernel/buf.h>
@@ -11,7 +12,7 @@ void page_selftest(void);
 #endif
 
 #ifdef TEST_PT
-Svoid pt_selftest(void);
+void pt_selftest(void);
 #endif
 
 #ifdef TEST_ASPACE
@@ -90,6 +91,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     page_init(dtb_addr);
     if (block_init() == 0) {
         binit();
+        fs_init();
         uart_puts("HB1: block and buffer cache ready\n");
     } else {
         uart_puts("HB1: block device unavailable\n");
