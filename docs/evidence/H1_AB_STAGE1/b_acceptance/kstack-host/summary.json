@@ -1,0 +1,11 @@
+{
+  "mode": "host",
+  "cases": [
+    "PASS",
+    "PASS",
+    "PASS",
+    "PASS"
+  ],
+  "A_B_target_integration": "NOT_RUN",
+  "result": "PASS"
+}

@@ -36,6 +36,22 @@ class BootRunnerTests(unittest.TestCase):
         result = self.capture("print('READY PANIC',flush=True)")
         self.assertEqual(result["status"], "PANIC")
 
+    def test_split_panic_line(self):
+        result = self.capture(
+            "import time; print('PANIC: spin_lock: recursi', end='', flush=True); "
+            "time.sleep(.1); print('ve lock', flush=True); time.sleep(10)")
+        self.assertEqual(result["status"], "PANIC")
+        self.assertIn(b"PANIC: spin_lock: recursive lock" + bytes([10]),
+                      (self.root / "serial.log").read_bytes())
+
+    def test_panic_without_newline_is_bounded(self):
+        result = self.capture(
+            "import time; print('PANIC: incomplete', end='', flush=True); time.sleep(10)")
+        self.assertEqual(result["status"], "PANIC")
+        self.assertLess(result["duration_ms"], 1800)
+        self.assertIn(b"PANIC: incomplete",
+                      (self.root / "serial.log").read_bytes())
+
     def test_timeout(self):
         result = runner.capture([sys.executable, "-c", "import time; time.sleep(10)"],
                                 self.root, self.root / "serial.log", .1)

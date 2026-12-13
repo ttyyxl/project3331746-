@@ -78,11 +78,15 @@ def capture(argv, cwd, logfile, timeout, success_pattern=None, panic_pattern=Non
         reader.start()
         tail = b""
         status = None
+        panic_deadline = None
         try:
             while True:
-                remaining = timeout - (time.monotonic() - started)
+                now = time.monotonic()
+                remaining = timeout - (now - started)
+                if panic_deadline is not None:
+                    remaining = min(remaining, panic_deadline - now)
                 if remaining <= 0:
-                    status = "TIMEOUT"
+                    status = "PANIC" if panic_deadline is not None else "TIMEOUT"
                     break
                 try:
                     data = chunks.get(timeout=min(remaining, 0.05))
@@ -95,14 +99,20 @@ def capture(argv, cwd, logfile, timeout, success_pattern=None, panic_pattern=Non
                         status = "EXIT"
                     except subprocess.TimeoutExpired:
                         status = "TIMEOUT"
+                    if panic_deadline is not None:
+                        status = "PANIC"
                     break
                 log.write(data)
                 log.flush()
                 tail = (tail + data)[-65536:]
-                if panic and panic.search(tail):
-                    status = "PANIC"
-                    break
-                if success and success.search(tail):
+                panic_match = panic.search(tail) if panic else None
+                if panic_match:
+                    if panic_deadline is None:
+                        panic_deadline = time.monotonic() + 0.5
+                    if bytes([10]) in tail[panic_match.end():]:
+                        status = "PANIC"
+                        break
+                if panic_deadline is None and success and success.search(tail):
                     status = "MATCH"
                     break
         finally:

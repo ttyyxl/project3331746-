@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "started_utc": "2026-12-10T08:45:40.149816+00:00",
+  "scope": "B v0.1 only; no U-mode execution or v0.2 lifecycle/scheduler implementation",
+  "host_status": "PASS",
+  "target_status": "PASS",
+  "overall_status": "PASS",
+  "results": [
+    {
+      "name": "host-python-tests",
+      "status": "PASS",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/python3",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "log": "build/h1-b-full-03/host-python-tests.log"
+    },
+    {
+      "name": "kstack-host-tests",
+      "status": "PASS",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/python3",
+        "-B",
+        "tests/run_proc_kstack_tests.py",
+        "--mode",
+        "host",
+        "--out",
+        "build/h1-b-full-03/kstack-host"
+      ],
+      "log": "build/h1-b-full-03/kstack-host-tests.log"
+    },
+    {
+      "name": "check-a-boot-snapshot",
+      "status": "PASS",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/python3",
+        "-B",
+        "tests/check_a_dependency.py",
+        "--a-root",
+        "/home/lyx/projects/project3331746-/build/h1-a-boot-snapshot-01"
+      ],
+      "log": "build/h1-b-full-03/check-a-boot-snapshot.log"
+    },
+    {
+      "name": "check-a-memory-snapshot",
+      "status": "PASS",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/python3",
+        "-B",
+        "tests/check_a_dependency.py",
+        "--a-root",
+        "/home/lyx/projects/project3331746-/build/h1-a-memory-snapshot-01",
+        "--memory"
+      ],
+      "log": "build/h1-b-full-03/check-a-memory-snapshot.log"
+    },
+    {
+      "name": "kstack-rv64-qemu",
+      "status": "PASS",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/python3",
+        "-B",
+        "tests/run_proc_kstack_tests.py",
+        "--mode",
+        "rv64",
+        "--out",
+        "build/h1-b-full-03/kstack-rv64"
+      ],
+      "log": "build/h1-b-full-03/kstack-rv64-qemu.log"
+    },
+    {
+      "name": "kernel-rv64-qemu-cases",
+      "status": "PASS",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/python3",
+        "-B",
+        "tests/run_b_target_cases.py",
+        "--out",
+        "build/h1-b-full-03/target-results",
+        "--build-out",
+        "build/h1-b-full-03/target-build",
+        "--a-root",
+        "/home/lyx/projects/project3331746-/build/h1-a-boot-snapshot-01",
+        "--m-root",
+        "/home/lyx/projects/project3331746-/build/h1-a-memory-snapshot-01"
+      ],
+      "log": "build/h1-b-full-03/kernel-rv64-qemu-cases.log"
+    },
+    {
+      "name": "user-elf-check-inspect-embed",
+      "status": "PASS",
+      "returncode": 0,
+      "command": [
+        "make",
+        "-C",
+        "user",
+        "check",
+        "inspect",
+        "embed",
+        "OUT=../build/h1-b-full-03/user-build"
+      ],
+      "log": "build/h1-b-full-03/user-elf-check-inspect-embed.log"
+    }
+  ],
+  "evidence_directory": "build/h1-b-full-03"
+}

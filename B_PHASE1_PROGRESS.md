@@ -1,10 +1,10 @@
 # LitheOS 成员 B：第一阶段（D1–D2 / v0.1）验收与交付摘要
 
-日期：2026-12-10  
-成员：B  
-仓库：`https://github.com/ttyyxl/project3331746-.git`  
-分支：`dev-B`  
-验收基线：`13dfb515e5f48c2415b88984ad35a8d7f668f0c4`  
+日期：2026-12-10
+成员：B
+仓库：`https://github.com/ttyyxl/project3331746-.git`
+分支：`dev-B`
+验收基线：`13dfb515e5f48c2415b88984ad35a8d7f668f0c4`
 验收证据：`build/b-phase1-acceptance-20261210-02/`
 
 ## 1. 阶段范围

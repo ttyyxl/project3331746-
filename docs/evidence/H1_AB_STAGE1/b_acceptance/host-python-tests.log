@@ -1,0 +1,30 @@
+test_public_headers_compile_and_layouts_remain_frozen (test_abi_compile.AbiCompileTests) ... ok
+test_existing_output_is_preserved (test_boot_runner.BootRunnerTests) ... ok
+test_exit_zero_without_marker_is_not_match (test_boot_runner.BootRunnerTests) ... ok
+test_missing_executable (test_boot_runner.BootRunnerTests) ... ok
+test_missing_makefile_is_environment_error (test_boot_runner.BootRunnerTests) ... ok
+test_panic_takes_precedence (test_boot_runner.BootRunnerTests) ... ok
+test_panic_without_newline_is_bounded (test_boot_runner.BootRunnerTests) ... ok
+test_split_marker (test_boot_runner.BootRunnerTests) ... ok
+test_split_panic_line (test_boot_runner.BootRunnerTests) ... ok
+test_success_marker_and_raw_log (test_boot_runner.BootRunnerTests) ... ok
+test_target_batch_stops_after_first_failure (test_boot_runner.BootRunnerTests) ... ok
+test_timeout (test_boot_runner.BootRunnerTests) ... ok
+test_pair_binding_ownership_and_rollback (test_proc_aspace_host.ProcAspaceHostTests) ... ok
+test_invalid_operations_are_diagnosed (test_sync_host.SyncHostTests) ... ok
+test_real_sync_implementation_nested_irq_semantics (test_sync_host.SyncHostTests) ... ok
+test_dispatch_values_register_preservation_and_exit (test_syscall_host.SyscallHostTests) ... ok
+test_dynamic_segment (test_user_elf_check.UserElfCheckerTests) ... ok
+test_nonexecutable_entry (test_user_elf_check.UserElfCheckerTests) ... ok
+test_synthetic_schema (test_user_elf_check.UserElfCheckerTests) ... ok
+test_truncated_file (test_user_elf_check.UserElfCheckerTests) ... ok
+test_undefined_symbol (test_user_elf_check.UserElfCheckerTests) ... ok
+test_writable_executable_segment (test_user_elf_check.UserElfCheckerTests) ... ok
+test_wrong_float_abi (test_user_elf_check.UserElfCheckerTests) ... ok
+test_wrong_machine (test_user_elf_check.UserElfCheckerTests) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 1.398s
+
+OK
+{"case": 0, "expected_panic": null, "actual_status": "ENV_ERROR", "inspection": {"status": "NOT_RUN"}, "passed": false}

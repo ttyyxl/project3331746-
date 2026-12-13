@@ -1,0 +1,71 @@
+make: Entering directory '/home/lyx/projects/project3331746-/user'
+mkdir -p "../build/h1-b-full-03/user-build"
+riscv64-unknown-elf-gcc -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-pic -fno-pie -c crt0.S -o ../build/h1-b-full-03/user-build/crt0.o
+riscv64-unknown-elf-gcc -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c init.c -o ../build/h1-b-full-03/user-build/init.o
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/h1-b-full-03/user-build/crt0.o ../build/h1-b-full-03/user-build/init.o -o ../build/h1-b-full-03/user-build/init.elf
+python3 ../tools/check_user_elf.py ../build/h1-b-full-03/user-build/init.elf
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+riscv64-unknown-elf-readelf -h -l -s ../build/h1-b-full-03/user-build/init.elf
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              EXEC (Executable file)
+  Machine:                           RISC-V
+  Version:                           0x1
+  Entry point address:               0x1000
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          5752 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         2
+  Size of section headers:           64 (bytes)
+  Number of section headers:         14
+  Section header string table index: 13
+
+Program Headers:
+  Type           Offset             VirtAddr           PhysAddr
+                 FileSiz            MemSiz              Flags  Align
+  LOAD           0x0000000000001000 0x0000000000001000 0x0000000000001000
+                 0x0000000000000050 0x0000000000000050  R E    0x1000
+  LOAD           0x0000000000000000 0x0000000000002000 0x0000000000002000
+                 0x0000000000000000 0x0000000000000008  RW     0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .bss 
+
+Symbol table '.symtab' contains 17 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND 
+     1: 0000000000001000     0 SECTION LOCAL  DEFAULT    1 
+     2: 0000000000002000     0 SECTION LOCAL  DEFAULT    2 
+     3: 0000000000000000     0 SECTION LOCAL  DEFAULT    3 
+     4: 0000000000000000     0 SECTION LOCAL  DEFAULT    4 
+     5: 0000000000000000     0 SECTION LOCAL  DEFAULT    5 
+     6: 0000000000000000     0 SECTION LOCAL  DEFAULT    6 
+     7: 0000000000000000     0 SECTION LOCAL  DEFAULT    7 
+     8: 0000000000000000     0 SECTION LOCAL  DEFAULT    8 
+     9: 0000000000000000     0 SECTION LOCAL  DEFAULT    9 
+    10: 0000000000000000     0 SECTION LOCAL  DEFAULT   10 
+    11: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS init.c
+    12: 0000000000002000     8 OBJECT  LOCAL  DEFAULT    2 marker
+    13: 0000000000002800     0 NOTYPE  GLOBAL DEFAULT    1 __global_pointer$
+    14: 0000000000001000    24 FUNC    GLOBAL DEFAULT    1 _start
+    15: 0000000000001018    56 FUNC    GLOBAL DEFAULT    1 main
+    16: 0000000000002010     0 NOTYPE  GLOBAL DEFAULT    2 _end
+cd "../build/h1-b-full-03/user-build" && riscv64-unknown-elf-ld -r -b binary init.elf -o init_blob.o
+riscv64-unknown-elf-objcopy --rename-section .data=.rodata.user_init,alloc,load,readonly,data,contents ../build/h1-b-full-03/user-build/init_blob.o
+make: Leaving directory '/home/lyx/projects/project3331746-/user'

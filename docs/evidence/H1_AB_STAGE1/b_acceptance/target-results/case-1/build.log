@@ -1,0 +1,16 @@
+make: Entering directory '/home/lyx/projects/project3331746-/tests'
+python3 check_a_dependency.py --a-root "../build/h1-a-boot-snapshot-01"
+A_SOURCE_MATCH include/kernel/arch.h
+A_SOURCE_MATCH include/kernel/panic.h
+A_SOURCE_MATCH include/kernel/uart.h
+A_SOURCE_MATCH arch/riscv/irq.c
+A_SOURCE_MATCH arch/riscv/entry.S
+A_SOURCE_MATCH arch/riscv/kernel.ld
+A_SOURCE_MATCH kernel/panic.c
+A_SOURCE_MATCH kernel/uart.c
+python3 check_a_dependency.py --a-root "../build/h1-a-memory-snapshot-01" --memory
+A_SOURCE_MATCH include/kernel/mm.h
+A_SOURCE_MATCH mm/page.c
+mkdir -p "../build/h1-b-full-03/target-build"
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -Wall -Wextra -Werror -O2 -g -I../include -I../build/h1-a-memory-snapshot-01/include -I../build/h1-a-boot-snapshot-01/include -DB_TEST_CASE=1 -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,../build/h1-a-boot-snapshot-01/arch/riscv/kernel.ld -Wl,-Map,../build/h1-b-full-03/target-build/kernel-case1.map ../build/h1-a-boot-snapshot-01/arch/riscv/entry.S ../build/h1-a-boot-snapshot-01/arch/riscv/irq.c ../build/h1-a-boot-snapshot-01/kernel/uart.c ../build/h1-a-boot-snapshot-01/kernel/panic.c ../kernel/sync.c ../kernel/proc.c ../kernel/syscall.c kernel_selftest.c ../build/h1-a-memory-snapshot-01/mm/page.c -o ../build/h1-b-full-03/target-build/kernel-case1.elf
+make: Leaving directory '/home/lyx/projects/project3331746-/tests'
