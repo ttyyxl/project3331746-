@@ -1,8 +1,6 @@
 /* Host-only direct tests of the real kernel/syscall.c dispatcher. */
 #include <kernel/panic.h>
 #include <kernel/proc.h>
-#include <kernel/syscall.h>
-#include <uapi/errno.h>
 
 #include <setjmp.h>
 #include <stdbool.h>
@@ -10,6 +8,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _MSC_VER
+/* The Windows CRT assigns different numbers. Use the kernel ABI here. */
+#undef ENAMETOOLONG
+#undef ENOSYS
+#undef ENOTEMPTY
+#undef EOVERFLOW
+#undef ENOTSUP
+#undef ETIMEDOUT
+#endif
+#include <uapi/errno.h>
+#ifdef _MSC_VER
+#undef SYS_OPEN
+#endif
+#include <kernel/syscall.h>
 
 static jmp_buf panic_env;
 static int panic_armed;
@@ -17,6 +29,25 @@ static char panic_message[160];
 static struct proc fake_proc;
 static struct proc *current_proc;
 static int32_t observed_exit_status;
+static int32_t fork_result;
+static int32_t wait_result;
+static uint64_t wait_user_status;
+static struct procinfo_v1 records[NPROC];
+static int pages;
+void *page_alloc(void) { ++pages; return records; }
+void page_free(void *p) { if (p != records) abort(); --pages; }
+size_t proc_snapshot(struct procinfo_v1 *out, size_t cap)
+{
+    if (out != records || cap > NPROC) abort();
+    return cap;
+}
+int copyout(struct aspace *as, uint64_t dst, const void *src, size_t len)
+{
+    if (as != fake_proc.aspace || src != records || len != sizeof(records)) abort();
+    return dst == 4096 ? 0 : -EFAULT;
+}
+static uint64_t sleep_arg;
+int proc_sleep_ticks(uint64_t ticks) { sleep_arg = ticks; return -EOVERFLOW; }
 
 _Noreturn void panic(const char *message)
 {
@@ -36,6 +67,12 @@ pid_t proc_pid(struct proc *p)
     return 42;
 }
 uint64_t proc_uptime_ticks(void) { return UINT64_C(0x123456789abcdef0); }
+int proc_fork(void) { return fork_result; }
+int proc_wait(uint64_t user_status)
+{
+    wait_user_status = user_status;
+    return wait_result;
+}
 _Noreturn void proc_exit(int32_t status)
 {
     observed_exit_status = status;
@@ -84,14 +121,42 @@ int main(void)
     dispatch_and_check(UINT64_MAX, (uint64_t)(int64_t)-ENOSYS);
 
     for (uint64_t nr = SYS_FORK; nr <= SYS_FSSTAT; nr++) {
-        if (nr == SYS_EXIT || nr == SYS_GETPID || nr == SYS_UPTIME)
+        if (nr == SYS_EXIT || nr == SYS_FORK || nr == SYS_WAIT ||
+            nr == SYS_PS || nr == SYS_SLEEP || nr == SYS_GETPID || nr == SYS_UPTIME)
             continue;
         dispatch_and_check(nr, (uint64_t)(int64_t)-ENOSYS);
     }
 
     dispatch_and_check(SYS_GETPID, (uint64_t)(int64_t)-EAGAIN);
+    fork_result = 73;
+    struct trapframe sleep_tf;
+    fill_trapframe(&sleep_tf, SYS_SLEEP);
+    sleep_tf.a0 = UINT64_MAX;
+    uint64_t saved_epc = sleep_tf.epc;
+    syscall_dispatch(&sleep_tf);
+    require(sleep_arg == UINT64_MAX && (int64_t)sleep_tf.a0 == -EOVERFLOW &&
+            sleep_tf.epc == saved_epc, "sleep forwards ticks and preserves EPC");
+    dispatch_and_check(SYS_FORK, 73);
+    wait_result = 74;
+    wait_user_status = 0;
+    struct trapframe wait_tf;
+    fill_trapframe(&wait_tf, SYS_WAIT);
+    wait_tf.a0 = UINT64_C(0x12345000);
+    syscall_dispatch(&wait_tf);
+    require((int64_t)wait_tf.a0 == 74 && wait_user_status == UINT64_C(0x12345000),
+            "SYS_WAIT forwards user status pointer and return value");
     current_proc = &fake_proc;
     dispatch_and_check(SYS_GETPID, 42);
+    fake_proc.aspace = (struct aspace *)(uintptr_t)1;
+    struct trapframe ps;
+    fill_trapframe(&ps, SYS_PS);
+    ps.a0 = 4096;
+    ps.a1 = UINT64_MAX;
+    syscall_dispatch(&ps);
+    require(ps.a0 == NPROC && !pages, "bounded PS and scratch release");
+    ps.a0 = 0;
+    syscall_dispatch(&ps);
+    require((int64_t)ps.a0 == -EFAULT && !pages, "PS fault releases scratch");
     current_proc = NULL;
     dispatch_and_check(SYS_UPTIME, UINT64_C(0x123456789abcdef0));
 

@@ -2,19 +2,22 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/mm.h>
+#include <kernel/uaccess.h>
 #include <kernel/runqueue.h>
 #include <uapi/errno.h>
 
 #include "proc_internal.h"
 #include "sync_internal.h"
 
-/*
- * A-owned public API required for opaque address spaces:
- *   struct trapframe *as_trapframe(struct aspace *as);
- * The declaration is kept local until A publishes it in include/kernel/mm.h.
- * The returned pointer is borrowed and remains valid until as_destroy(as).
- */
-extern struct trapframe *as_trapframe(struct aspace *as);
+/* A2/A3 export both symbols. Merged arch.h only declares IRQ helpers.
+ * These are link requirements, never fallback implementations. */
+extern void arch_context_switch(struct context *old, const struct context *next);
+extern _Noreturn void arch_user_return(struct proc *p);
+
+#if !defined(__riscv)
+/* Host-only idle hook supplied by the scheduler protocol test support. */
+extern void proc_host_idle_wait(void);
+#endif
 
 static struct proc proc_table[NPROC];
 static struct proc *current_proc;
@@ -22,11 +25,17 @@ static struct context scheduler_context;
 static bool scheduler_started;
 static struct proc *exiting_proc;
 static struct spinlock table_lock;
+static struct spinlock wait_lock;
 static struct runqueue ready_queue;
 static void *sleep_channels[NPROC];
 static uint64_t sleep_deadlines[NPROC];
 static bool sleep_timed[NPROC];
+static uint64_t slice_ticks[NPROC];
+static bool resched_pending[NPROC];
+static bool wait_reaping[NPROC];
+static bool orphan_reap[NPROC];
 static char timed_sleep_channel;
+static char wait_channel;
 static uint64_t next_pid;
 static uint64_t boot_ticks;
 static bool initialized;
@@ -65,6 +74,10 @@ static void clear_slot(struct proc *p)
     sleep_channels[i] = NULL;
     sleep_deadlines[i] = 0;
     sleep_timed[i] = false;
+    slice_ticks[i] = 0;
+    resched_pending[i] = false;
+    wait_reaping[i] = false;
+    orphan_reap[i] = false;
 }
 
 static void require_initialized(void)
@@ -75,7 +88,7 @@ static void require_initialized(void)
 
 /*
  * Every new process starts through this B-owned trampoline.  Its callback is
- * supplied by the creator; a user process passes A3's arch_user_return.
+ * supplied by the creator; Fork validates its binding before user return.
  * The callback must not return; a kernel-thread entry must explicitly call
  * proc_exit() when it has completed, rather than falling off this frame.
  */
@@ -111,6 +124,7 @@ void proc_init(void)
     if (initialized)
         panic("proc_init: already initialized");
     spin_init(&table_lock, "proc table");
+    spin_init(&wait_lock, "proc wait");
     if (runqueue_init(&ready_queue) != 0)
         panic("proc_init: ready queue initialization failed");
     for (size_t i = 0; i < NPROC; i++) {
@@ -118,6 +132,10 @@ void proc_init(void)
         sleep_channels[i] = NULL;
         sleep_deadlines[i] = 0;
         sleep_timed[i] = false;
+        slice_ticks[i] = 0;
+        resched_pending[i] = false;
+        wait_reaping[i] = false;
+        orphan_reap[i] = false;
         stacks[i].base = NULL;
         stacks[i].busy = false;
         stacks[i].first_entry = NULL;
@@ -156,6 +174,10 @@ int proc_reserve_slot(struct proc **out)
         stacks[i].first_entry = NULL;
         stacks[i].first_run_pending = false;
         stacks[i].ever_dispatched = false;
+        slice_ticks[i] = 0;
+        resched_pending[i] = false;
+        wait_reaping[i] = false;
+        orphan_reap[i] = false;
         spin_unlock(&table_lock);
 
         /* page_init must already have run. Do not nest allocator locks
@@ -168,6 +190,10 @@ int proc_reserve_slot(struct proc **out)
             stacks[i].first_entry = NULL;
             stacks[i].first_run_pending = false;
             stacks[i].ever_dispatched = false;
+            slice_ticks[i] = 0;
+            resched_pending[i] = false;
+            wait_reaping[i] = false;
+            orphan_reap[i] = false;
             spin_unlock(&table_lock);
             return -ENOMEM; /* next_pid is intentionally not rolled back. */
         }
@@ -216,6 +242,10 @@ void proc_release_slot(struct proc *p)
     stacks[i].first_entry = NULL;
     stacks[i].first_run_pending = false;
     stacks[i].ever_dispatched = false;
+    slice_ticks[i] = 0;
+    resched_pending[i] = false;
+    wait_reaping[i] = false;
+    orphan_reap[i] = false;
     spin_unlock(&table_lock);
 }
 
@@ -505,6 +535,67 @@ int proc_ready_validate(void)
     return result;
 }
 
+/*
+ * Wait for an interrupt while the scheduler owns the hart and no process is
+ * current.  The ready-queue check and WFI are performed with SIE disabled.
+ * Consequently, an interrupt arriving after the empty check remains pending
+ * until WFI observes it; after WFI we briefly enable SIE so the pending trap
+ * can run, then close the window again before the scheduler rechecks state.
+ *
+ * A's timer setup must leave the relevant local source (STIE) enabled.  This
+ * function deliberately does not initialize, rearm, or otherwise own A's
+ * timer.  The host build substitutes a deterministic interrupt hook and does
+ * not claim to emulate WFI or asynchronous hardware delivery.
+ */
+static void proc_arch_idle_wait(void)
+{
+#if defined(__riscv)
+    uint64_t irq_flags = arch_irq_save();
+    if ((irq_flags & ARCH_SSTATUS_SIE) != 0)
+        panic("proc idle: entered with SIE enabled");
+
+    __asm__ volatile("wfi" ::: "memory");
+
+    /*
+     * WFI may return with a locally enabled interrupt pending while global
+     * SIE is still clear.  Open SIE only after WFI so that pending interrupt
+     * is delivered, then immediately restore the scheduler's SIE-off rule.
+     * If a trap is taken, A's trap return also leaves SIE disabled.
+     */
+    /* arch_irq_restore accepts saved flags only. */
+    __asm__ volatile("csrsi sstatus, 2\n\tcsrci sstatus, 2" ::: "memory");
+#else
+    proc_host_idle_wait();
+#endif
+}
+
+void proc_scheduler_idle_wait(void)
+{
+    require_initialized();
+    if (!scheduler_started)
+        panic("proc idle: scheduler not started");
+
+    spin_assert_schedulable();
+
+    spin_lock(&table_lock);
+    if (current_proc != NULL || proc_ready_validate_locked() != 0)
+        panic("proc idle: invalid scheduler state before wait");
+
+    size_t ready = 0;
+    int result = runqueue_count(&ready_queue, &ready);
+    if (result != 0)
+        panic("proc idle: ready-queue count failed");
+    spin_unlock(&table_lock);
+
+    /* A wakeup may already have made work runnable; never sleep over it. */
+    if (ready != 0)
+        return;
+
+    spin_assert_schedulable();
+    proc_arch_idle_wait();
+    spin_assert_schedulable();
+}
+
 int proc_schedule_relinquish(struct proc **old_out)
 {
     require_initialized();
@@ -530,7 +621,10 @@ int proc_schedule_relinquish(struct proc **old_out)
         return -ECORRUPT;
     }
 
+    size_t old_index = slot_index(old);
     old->state = RUNNABLE;
+    slice_ticks[old_index] = 0;
+    resched_pending[old_index] = false;
     result = runqueue_push(&ready_queue, old);
     if (result != 0) {
         old->state = RUNNING;
@@ -579,7 +673,10 @@ int proc_schedule_dispatch(struct proc **next_out)
 
     next->state = RUNNING;
     current_proc = next;
-    stacks[slot_index(next)].ever_dispatched = true;
+    size_t next_index = slot_index(next);
+    stacks[next_index].ever_dispatched = true;
+    slice_ticks[next_index] = 0;
+    resched_pending[next_index] = false;
     next->context_switches++;
     result = proc_ready_validate_locked();
     if (result != 0)
@@ -719,25 +816,304 @@ pid_t proc_pid(struct proc *p)
     return p ? p->pid : (pid_t)-1;
 }
 
-int proc_fork(void)
+struct proc *proc_lookup_pid(pid_t pid)
 {
-    /* Requires the still-unavailable complete user-context construction path. */
-    return -ENOSYS;
+    if (!initialized || pid <= 0)
+        return NULL;
+    spin_lock(&table_lock);
+    struct proc *found = NULL;
+    for (size_t i = 0; i < NPROC; i++) {
+        if (proc_table[i].state != UNUSED && proc_table[i].pid == pid) {
+            found = &proc_table[i];
+            break;
+        }
+    }
+    spin_unlock(&table_lock);
+    return found;
 }
 
+static bool proc_has_c_resources(const struct proc *p)
+{
+    if (p->cwd != NULL)
+        return true;
+    for (size_t fd = 0; fd < NOFILE; fd++)
+        if (p->fds[fd] != NULL)
+            return true;
+    return false;
+}
+
+static void proc_copy_name(char dst[16], const char src[16])
+{
+    size_t i = 0;
+    for (; i + 1 < 16 && src[i] != '\0'; i++)
+        dst[i] = src[i];
+    dst[i] = '\0';
+}
+
+static struct proc *checked_user_context(struct trapframe *tf)
+{
+    spin_assert_schedulable();
+    struct proc *p = proc_current();
+    if (!scheduler_started || !p || p->state != RUNNING || !tf ||
+        p->trapframe != tf || !p->aspace || as_trapframe(p->aspace) != tf ||
+        !proc_kstack_top(p))
+        panic("invalid user return context");
+    return p;
+}
+
+static _Noreturn void fork_first_user_return(struct proc *child)
+{
+    if (checked_user_context(child->trapframe) != child ||
+        child->trapframe->a0 != 0)
+        panic("invalid fork return context");
+    arch_user_return(child);
+}
+
+/*
+ * Fork is deliberately limited to processes without C-owned cwd/FD objects.
+ * The C file layer has not yet published a reference-duplication contract.
+ * A owns as_clone(); B owns PCB, stack, parent and scheduler publication.
+ */
+int proc_fork(void)
+{
+    require_initialized();
+
+    uint64_t irq_flags = arch_irq_save();
+    spin_assert_schedulable();
+
+    spin_lock(&table_lock);
+    struct proc *parent = current_proc;
+    if (parent == NULL || parent->state != RUNNING ||
+        parent->aspace == NULL || parent->trapframe == NULL) {
+        spin_unlock(&table_lock);
+        arch_irq_restore(irq_flags);
+        return -EINVAL;
+    }
+    if (proc_has_c_resources(parent)) {
+        spin_unlock(&table_lock);
+        arch_irq_restore(irq_flags);
+        return -ENOTSUP;
+    }
+    struct aspace *parent_as = parent->aspace;
+    struct trapframe *parent_tf = parent->trapframe;
+    spin_unlock(&table_lock);
+
+    if (as_trapframe(parent_as) != parent_tf) {
+        arch_irq_restore(irq_flags);
+        panic("proc_fork: parent address-space binding mismatch");
+    }
+
+    struct proc *child = NULL;
+    int result = proc_reserve_slot(&child);
+    if (result != 0) {
+        arch_irq_restore(irq_flags);
+        return result;
+    }
+
+    struct aspace *child_as = NULL;
+    result = as_clone(parent_as, &child_as);
+    if (result != 0 || child_as == NULL) {
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        return result != 0 ? result : -ENOMEM;
+    }
+
+    result = proc_bind_aspace(child, child_as);
+    if (result != 0) {
+        as_destroy(child_as);
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        return result;
+    }
+
+    struct trapframe *child_tf = proc_trapframe(child);
+    if (child_tf == NULL || child_tf == parent_tf) {
+        (void)proc_unbind_aspace(child);
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        panic("proc_fork: cloned trapframe is not independent");
+    }
+
+    /* as_clone copies user state but deliberately leaves kernel_* untrusted. */
+    child_tf->a0 = 0;
+
+    spin_lock(&table_lock);
+    if (parent != current_proc || parent->state != RUNNING ||
+        child->state != EMBRYO || child->parent != NULL) {
+        spin_unlock(&table_lock);
+        (void)proc_unbind_aspace(child);
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        panic("proc_fork: process ownership changed during construction");
+    }
+    child->parent = parent;
+    proc_copy_name(child->name, parent->name);
+    spin_unlock(&table_lock);
+
+    result = proc_prepare_first_run(child, fork_first_user_return);
+    if (result != 0) {
+        (void)proc_unbind_aspace(child);
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        return result;
+    }
+
+    pid_t child_pid = proc_pid(child);
+    if (child_pid <= 0) {
+        (void)proc_unbind_aspace(child);
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        panic("proc_fork: invalid child PID");
+    }
+
+    /* Publish only after the clone, return value, parent and context are ready. */
+    result = proc_publish_runnable(child);
+    if (result != 0) {
+        (void)proc_unbind_aspace(child);
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        return result;
+    }
+
+    arch_irq_restore(irq_flags);
+    return child_pid;
+}
+
+/* Final PCB release is distinct from EMBRYO construction rollback.
+ * table_lock protects all callers. Never release a live stack here. */
+static void proc_finish_zombie_locked(struct proc *p, size_t i)
+{
+    if (i >= NPROC || p != &proc_table[i] || p->state != ZOMBIE ||
+        p == current_proc || p == exiting_proc || wait_reaping[i] ||
+        stacks[i].busy || stacks[i].base || p->kstack || p->aspace ||
+        p->trapframe || proc_has_c_resources(p))
+        panic("unsafe zombie release");
+    stacks[i].first_entry = NULL;
+    stacks[i].first_run_pending = false;
+    stacks[i].ever_dispatched = false;
+    clear_slot(p);
+}
+
+/*
+ * Wait uses a condition lock separate from table_lock.  Exit takes the same
+ * lock before publishing ZOMBIE and waking waiters, so scan-to-sleep cannot
+ * lose a wakeup.  User memory is copied with A copyout() outside table_lock;
+ * a failed copy leaves the child ZOMBIE and waitable.
+ */
 int proc_wait(uint64_t user_status)
 {
-    (void)user_status;
-    /* User-memory copyout and parent/child creation are not yet integrated. */
-    return -ENOSYS;
+    require_initialized();
+    if (!scheduler_started)
+        return -EINVAL;
+
+    uint64_t irq_flags = arch_irq_save();
+    spin_assert_schedulable();
+    spin_lock(&wait_lock);
+
+    for (;;) {
+        spin_lock(&table_lock);
+        struct proc *parent = current_proc;
+        size_t parent_index = slot_index(parent);
+        if (parent == NULL || parent_index == NPROC ||
+            parent->state != RUNNING || parent->aspace == NULL) {
+            spin_unlock(&table_lock);
+            spin_unlock(&wait_lock);
+            arch_irq_restore(irq_flags);
+            return -EINVAL;
+        }
+
+        bool has_child = false;
+        bool blocked_by_c_resources = false;
+        struct proc *zombie = NULL;
+        size_t zombie_index = NPROC;
+        for (size_t i = 0; i < NPROC; i++) {
+            struct proc *child = &proc_table[i];
+            if (child->state == UNUSED || child->parent != parent)
+                continue;
+            has_child = true;
+            if (child->state != ZOMBIE || wait_reaping[i] ||
+                stacks[i].busy || stacks[i].base != NULL ||
+                child->kstack != NULL || child->aspace != NULL ||
+                child->trapframe != NULL)
+                continue;
+            if (proc_has_c_resources(child)) {
+                blocked_by_c_resources = true;
+                continue;
+            }
+            zombie = child;
+            zombie_index = i;
+            break;
+        }
+
+        if (!has_child) {
+            spin_unlock(&table_lock);
+            spin_unlock(&wait_lock);
+            arch_irq_restore(irq_flags);
+            return -ECHILD;
+        }
+
+        if (zombie == NULL && blocked_by_c_resources) {
+            spin_unlock(&table_lock);
+            spin_unlock(&wait_lock);
+            arch_irq_restore(irq_flags);
+            return -ENOTSUP;
+        }
+
+        if (zombie != NULL) {
+            pid_t pid = zombie->pid;
+            int32_t status = zombie->exit_status;
+            struct aspace *parent_as = parent->aspace;
+            wait_reaping[zombie_index] = true;
+            spin_unlock(&table_lock);
+            spin_unlock(&wait_lock);
+
+            int copy_result = 0;
+            if (user_status != 0)
+                copy_result = copyout(parent_as, user_status,
+                                      &status, sizeof(status));
+
+            spin_lock(&wait_lock);
+            spin_lock(&table_lock);
+            if (zombie->state != ZOMBIE || zombie->parent != parent ||
+                !wait_reaping[zombie_index] || stacks[zombie_index].busy ||
+                stacks[zombie_index].base != NULL || zombie->kstack != NULL ||
+                zombie->aspace != NULL || zombie->trapframe != NULL)
+                panic("proc_wait: zombie reservation changed");
+
+            wait_reaping[zombie_index] = false;
+            if (copy_result != 0) {
+                spin_unlock(&table_lock);
+                spin_unlock(&wait_lock);
+                arch_irq_restore(irq_flags);
+                return copy_result;
+            }
+
+            if (proc_has_c_resources(zombie)) {
+                spin_unlock(&table_lock);
+                spin_unlock(&wait_lock);
+                arch_irq_restore(irq_flags);
+                return -ENOTSUP;
+            }
+
+            proc_finish_zombie_locked(zombie, zombie_index);
+            spin_unlock(&table_lock);
+            spin_unlock(&wait_lock);
+            arch_irq_restore(irq_flags);
+            return pid;
+        }
+
+        spin_unlock(&table_lock);
+        /* Returns with wait_lock held; the next loop iteration rescans. */
+        proc_sleep(&wait_channel, &wait_lock);
+    }
 }
 
 /*
  * Called only by the scheduler continuation, after arch_context_switch has
  * moved execution off the exiting process's kernel stack. The ZOMBIE PCB is
  * retained for a future proc_wait; only B/A-owned execution resources are
- * reclaimed here. FD/cwd references remain attached until C's close/put API
- * is available and proc_wait can perform complete resource teardown.
+ * reclaimed here. FD/cwd references remain attached until C supplies its
+ * close/put API; proc_wait refuses final PCB reclamation while they remain.
  */
 void proc_scheduler_reap_exited(void)
 {
@@ -783,7 +1159,18 @@ void proc_scheduler_reap_exited(void)
     stacks[i].first_entry = NULL;
     stacks[i].first_run_pending = false;
     stacks[i].ever_dispatched = false;
+    slice_ticks[i] = 0;
+    resched_pending[i] = false;
     exiting_proc = NULL;
+
+    /*
+     * A child whose parent exited has nobody left to Wait for it.  Reclaim
+     * its PCB now only when B/A execution resources and all C-owned refs are
+     * already gone.  Otherwise retain the orphan ZOMBIE for C integration.
+     */
+    if (orphan_reap[i] && !wait_reaping[i] && !proc_has_c_resources(p)) {
+        proc_finish_zombie_locked(p, i);
+    }
     spin_unlock(&table_lock);
 }
 
@@ -797,6 +1184,12 @@ _Noreturn void proc_exit(int32_t status)
     if (!scheduler_started)
         panic("proc_exit: scheduler not started");
 
+    /*
+     * Match proc_wait's condition-lock order: wait_lock -> table_lock.
+     * This makes publishing ZOMBIE and waking a sleeping parent atomic with
+     * respect to the parent's scan-to-sleep transition.
+     */
+    spin_lock(&wait_lock);
     spin_lock(&table_lock);
     struct proc *old = current_proc;
     size_t i = slot_index(old);
@@ -808,6 +1201,21 @@ _Noreturn void proc_exit(int32_t status)
     if (proc_ready_validate_locked() != 0)
         panic("proc_exit: scheduler invariant invalid before exit");
 
+    /* Orphan descendants; their final PCB cleanup is deferred to safe reaping. */
+    for (size_t child_index = 0; child_index < NPROC; child_index++) {
+        struct proc *child = &proc_table[child_index];
+        if (child->state == UNUSED || child->parent != old)
+            continue;
+        child->parent = NULL;
+        orphan_reap[child_index] = true;
+        if (child->state == ZOMBIE && !stacks[child_index].busy &&
+            stacks[child_index].base == NULL && child->kstack == NULL &&
+            child->aspace == NULL && child->trapframe == NULL &&
+            !wait_reaping[child_index] && !proc_has_c_resources(child)) {
+            proc_finish_zombie_locked(child, child_index);
+        }
+    }
+
     /* Reserve the PCB until the scheduler continuation reclaims its stack. */
     stacks[i].busy = true;
     old->state = ZOMBIE;
@@ -815,12 +1223,18 @@ _Noreturn void proc_exit(int32_t status)
     sleep_channels[i] = NULL;
     sleep_deadlines[i] = 0;
     sleep_timed[i] = false;
+    slice_ticks[i] = 0;
+    resched_pending[i] = false;
     current_proc = NULL;
     exiting_proc = old;
 
     if (proc_ready_validate_locked() != 0)
         panic("proc_exit: scheduler invariant invalid after exit");
     spin_unlock(&table_lock);
+
+    /* Wake parents only after ZOMBIE is visible, while wait_lock is held. */
+    proc_wakeup(&wait_channel);
+    spin_unlock(&wait_lock);
 
     /* Never free or return on old's stack. The scheduler reaps after switch. */
     arch_context_switch(&old->context, &scheduler_context);
@@ -839,13 +1253,12 @@ _Noreturn void proc_fault(int32_t reason)
  * Start the single-hart scheduler from the boot context. The scheduler owns
  * this saved context for the lifetime of the kernel; processes return here
  * through yield, sleep, or non-returning exit handoff. SIE remains disabled
- * while the scheduler runs.
+ * while the scheduler runs, except for the bounded post-WFI window used to
+ * deliver a locally enabled pending interrupt.
  *
- * The caller must have initialized the process table and published at least
- * one fully constructed process. Cooperative yield, sleep/wakeup, and
- * deferred exit-resource reclamation are handled by this scheduler loop.
- * Idle scheduling and timer-driven preemption remain unavailable; an empty
- * ready queue is diagnosed.
+ * The caller must have initialized the process table. An empty ready queue is
+ * a normal idle condition: the scheduler waits for an interrupt and retries
+ * dispatch rather than panicking or busy-polling.
  */
 _Noreturn void proc_scheduler_start(void)
 {
@@ -866,8 +1279,10 @@ _Noreturn void proc_scheduler_start(void)
         spin_assert_schedulable();
 
         int result = proc_schedule_dispatch(&next);
-        if (result == -EAGAIN)
-            panic("proc_scheduler_start: no runnable process");
+        if (result == -EAGAIN) {
+            proc_scheduler_idle_wait();
+            continue;
+        }
         if (result != 0 || next == NULL)
             panic("proc_scheduler_start: dispatch failed");
 
@@ -918,15 +1333,27 @@ void proc_yield(void)
 void proc_tick(bool from_user)
 {
     require_initialized();
-    if (from_user)
-        panic("proc_tick: user execution unavailable in v0.1");
 
     spin_lock(&table_lock);
     if (boot_ticks == UINT64_MAX)
         panic("proc_tick: tick overflow");
     boot_ticks++;
 
-    /* Timer delivery only changes process state; it never context-switches. */
+    if (from_user) {
+        struct proc *running = current_proc;
+        size_t running_index = slot_index(running);
+        if (running == NULL || running_index == NPROC ||
+            running->state != RUNNING || running->user_ticks == UINT64_MAX)
+            panic("proc_tick: user tick without a valid RUNNING process");
+
+        running->user_ticks++;
+        if (slice_ticks[running_index] < PROC_TIME_SLICE_TICKS)
+            slice_ticks[running_index]++;
+        if (slice_ticks[running_index] >= PROC_TIME_SLICE_TICKS)
+            resched_pending[running_index] = true;
+    }
+
+    /* Timer delivery updates state only; preemption occurs after trap save. */
     for (size_t i = 0; i < NPROC; i++) {
         struct proc *p = &proc_table[i];
         if (p->state != SLEEPING || !sleep_timed[i] ||
@@ -944,6 +1371,39 @@ void proc_tick(bool from_user)
     if (proc_ready_validate_locked() != 0)
         panic("proc_tick: scheduler invariant invalid after timed wakeup");
     spin_unlock(&table_lock);
+}
+
+/*
+ * A calls this only after saving the complete user trapframe for a user-mode
+ * timer interrupt.  The actual context switch is deferred until that point,
+ * so proc_tick() itself remains safe for the timer acknowledgement callback.
+ */
+void proc_preempt_if_needed(void)
+{
+    require_initialized();
+    spin_assert_schedulable();
+    spin_lock(&table_lock);
+    struct proc *p = current_proc;
+    size_t i = slot_index(p);
+    bool pending = i != NPROC && p->state == RUNNING &&
+                   resched_pending[i];
+    spin_unlock(&table_lock);
+    if (pending)
+        proc_yield();
+}
+
+void proc_user_timer_return(struct trapframe *tf, uint64_t entry_status)
+{
+    /* SPP=0 and SIE=0 at U trap entry. SPIE is owned by A. */
+    const uint64_t spp = UINT64_C(1) << 8;
+    if (entry_status & (spp | ARCH_SSTATUS_SIE))
+        panic("invalid user timer privilege");
+    struct proc *interrupted = checked_user_context(tf);
+    proc_tick(true);
+    proc_preempt_if_needed();
+    /* A suspended continuation must resume on the original stack. */
+    if (checked_user_context(tf) != interrupted)
+        panic("wrong process after user timer");
 }
 
 uint64_t proc_uptime_ticks(void)
@@ -991,6 +1451,8 @@ int proc_sleep_ticks(uint64_t ticks)
     sleep_deadlines[i] = boot_ticks + ticks;
     sleep_timed[i] = true;
     old->state = SLEEPING;
+    slice_ticks[i] = 0;
+    resched_pending[i] = false;
     current_proc = NULL;
     if (proc_ready_validate_locked() != 0)
         panic("proc_sleep_ticks: scheduler invariant invalid after sleep");
@@ -1039,6 +1501,8 @@ void proc_sleep(void *chan, struct spinlock *held)
     sleep_deadlines[i] = 0;
     sleep_timed[i] = false;
     old->state = SLEEPING;
+    slice_ticks[i] = 0;
+    resched_pending[i] = false;
     current_proc = NULL;
     if (proc_ready_validate_locked() != 0)
         panic("proc_sleep: scheduler invariant invalid after sleep");

@@ -50,7 +50,7 @@ def inspect_elf(exe, out, case):
         (out / "defined-symbols.log").write_bytes(symbols.stdout)
         if symbols.returncode != 0 or not re.search(
                 rb"\b[TR]\s+arch_context_switch\b", symbols.stdout):
-            return {"status": "FAIL", "detail": "A3 arch_context_switch is not linked"}
+            return {"status": "FAIL", "detail": "A2 arch_context_switch is not linked"}
     if case == 0:
         disassembly = captured["objdump"]
 
@@ -89,23 +89,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True,
                         help="fresh directory for logs/results")
-    parser.add_argument("--build-out", type=Path, default=Path("build/b-selftest-v01"),
+    parser.add_argument("--build-out", type=Path,
+                        default=Path("build/b-selftest-a2-17058f0"),
                         help="fresh build directory, relative to repository root")
-    parser.add_argument("--a-root", type=Path, default=Path("build/a-cbc45c5"))
-    parser.add_argument("--m-root", type=Path, default=Path("build/a-30d2ce9"))
-    parser.add_argument("--a3-root", type=Path, default=Path("build/a3-674010f"))
+    parser.add_argument("--a2-root", type=Path,
+                        default=Path("build/a2-17058f0"),
+                        help="immutable A2 17058f0 source snapshot")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     out = args.out if args.out.is_absolute() else root / args.out
     build_out = args.build_out if args.build_out.is_absolute() else root / args.build_out
-    a_root = args.a_root if args.a_root.is_absolute() else root / args.a_root
-    m_root = args.m_root if args.m_root.is_absolute() else root / args.m_root
-    a3_root = args.a3_root if args.a3_root.is_absolute() else root / args.a3_root
+    a2_root = args.a2_root if args.a2_root.is_absolute() else root / args.a2_root
     out = out.resolve()
     build_out = build_out.resolve()
-    a_root = a_root.resolve()
-    m_root = m_root.resolve()
-    a3_root = a3_root.resolve()
+    a2_root = a2_root.resolve()
     for path, label in ((out, "results"), (build_out, "build")):
         try:
             path.relative_to(root.resolve())
@@ -113,8 +110,8 @@ def main():
             parser.error(label + " path must remain inside the repository")
         if path.exists() or path.is_symlink():
             parser.error(label + " path must be new; existing evidence is preserved")
-    if not a_root.is_dir() or not m_root.is_dir() or not a3_root.is_dir():
-        parser.error("A_ROOT/M_ROOT/A3_ROOT snapshots are missing; prepare the reviewed A snapshots first")
+    if not a2_root.is_dir():
+        parser.error("A2 snapshot is missing: " + str(a2_root))
     out.mkdir(parents=True, exist_ok=False)
     base = json.loads((root / "tests/boot_b_v01.json").read_text(encoding="utf-8"))
     expected = {0: None, 1: "spin_lock: recursive lock",
@@ -123,27 +120,33 @@ def main():
                 4: "spin: SIE enabled inside critical section",
                 5: "spin_unlock: SIE enabled while locked",
                 6: None, 7: None, 8: None, 9: None, 10: None}
+
     def make_path(path):
         return Path(os.path.relpath(path, root / "tests")).as_posix()
-    a_make = make_path(a_root)
-    m_make = make_path(m_root)
+
+    a2_make = make_path(a2_root)
     build_make = make_path(build_out)
     summary = []
     for case, message in expected.items():
         config = copy.deepcopy(base)
         config["build"][-1] = "CASE=" + str(case)
-        a3_make = make_path(a3_root)
-        config["build"].extend(["A_ROOT=" + a_make, "M_ROOT=" + m_make,
-                                "A3_ROOT=" + a3_make, "OUT=" + build_make])
+        config["build"].extend(["A2_ROOT=" + a2_make, "OUT=" + build_make])
         config["qemu"][-1] = (build_out / f"kernel-case{case}.elf").relative_to(root).as_posix()
         case_out = out / f"case-{case}"
         result = run_case(root, config, case_out)
         if message is None:
             passed = result["status"] == "BOOT_OK"
-            if case == 10:
+            milestones = {
+                6: "B_SCHEDULER_CONTEXT_SWITCH: PASS",
+                7: "B_SLEEP_WAKEUP: PASS",
+                8: "B_SLEEPING_MUTEX: PASS",
+                9: "B_TIMED_SLEEP_WAKEUP: PASS",
+                10: "B_PROCESS_EXIT_REAP: PASS",
+            }
+            if case in milestones:
                 log = case_out / "serial.log"
                 output = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-                passed = passed and "B_PROCESS_EXIT_REAP: PASS" in output
+                passed = passed and milestones[case] in output and "PANIC:" not in output
         else:
             log = case_out / "serial.log"
             output = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
@@ -161,8 +164,6 @@ def main():
                         "inspection": inspection, "passed": passed})
         print(json.dumps(summary[-1]))
         if not passed:
-            # Do not continue target execution after the first failed case.
-            # Keep the unexecuted cases explicit rather than implying PASS.
             for pending, pending_message in expected.items():
                 if pending > case:
                     summary.append({"case": pending, "expected_panic": pending_message,

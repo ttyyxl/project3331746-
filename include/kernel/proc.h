@@ -10,6 +10,7 @@
 
 #define NPROC 32
 #define NOFILE 16
+#define PROC_TIME_SLICE_TICKS 5U
 
 /*
  * Process states.  V1 allows only:
@@ -180,16 +181,28 @@ int proc_wait(uint64_t user_status); /* user address; 0 means no status output *
 _Noreturn void proc_exit(int32_t status);
 _Noreturn void proc_fault(int32_t reason);
 /*
- * Enter B's single-hart scheduler after proc_init() and publication of at
- * least one RUNNABLE process.  This is a non-returning boot handoff; it keeps
- * SIE disabled and starts the oldest process through its prepared context.
- * Cooperative yield, channel sleep/wakeup, proc_tick-driven timed sleep,
- * and deferred exit-resource reclamation are implemented. Idle scheduling
- * and periodic hardware-timer preemption remain unavailable.
+ * Enter B's single-hart scheduler after proc_init(). This is a non-returning
+ * boot handoff; it starts the oldest RUNNABLE process and waits for interrupts
+ * when the ready queue is empty. Idle uses the scheduler context (no idle PCB)
+ * and requires A to enable the relevant local interrupt source before the
+ * scheduler can be woken. B provides deferred user-tick preemption; A must
+ * invoke proc_user_timer_return once per acknowledged user timer trap.
  */
 _Noreturn void proc_scheduler_start(void);
 void proc_yield(void);
+/*
+ * Called once per acknowledged timer event. from_user is true only when the
+ * interrupted context was U-mode and its complete trapframe has been saved.
+ * Timer accounting never switches contexts directly.
+ */
 void proc_tick(bool from_user);
+/* A calls this once after saving the complete U frame and rearming the
+ * timer, at the lock-free return boundary. Pass trap-entry sstatus.
+ * Replaces (never supplements) a direct proc_tick(true) for that event.
+ * A owns SPIE, stvec, satp and sret. Returns on the same process stack. */
+void proc_user_timer_return(struct trapframe *tf, uint64_t entry_status);
+/* Lower-level consumer for split accounting/return paths. */
+void proc_preempt_if_needed(void);
 /* Sleep for the requested number of proc_tick() events. Periodic hardware
  * timer delivery is integrated separately. */
 int proc_sleep_ticks(uint64_t ticks);

@@ -39,7 +39,7 @@ class BootRunnerTests(unittest.TestCase):
     def test_split_panic_line(self):
         result = self.capture(
             "import time; print('PANIC: spin_lock: recursi', end='', flush=True); "
-            "time.sleep(.1); print('ve lock', flush=True); time.sleep(10)")
+            "time.sleep(.1); import sys; sys.stdout.buffer.write(b've lock\\n'); sys.stdout.flush(); time.sleep(10)")
         self.assertEqual(result["status"], "PANIC")
         self.assertIn(b"PANIC: spin_lock: recursive lock" + bytes([10]),
                       (self.root / "serial.log").read_bytes())
@@ -90,16 +90,11 @@ class BootRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="litheos-target-args-", dir=build_root) as temp:
             temp_root = Path(temp)
             out = temp_root / "batch"
-            a_root = temp_root / "a"
-            m_root = temp_root / "m"
-            a3_root = temp_root / "a3"
-            a_root.mkdir()
-            m_root.mkdir()
-            a3_root.mkdir()
+            a2_root = temp_root / "a2"
+            a2_root.mkdir()
             build_out = temp_root / "build"
             argv = ["run_b_target_cases.py", "--out", str(out),
-                    "--build-out", str(build_out), "--a-root", str(a_root),
-                    "--m-root", str(m_root), "--a3-root", str(a3_root)]
+                    "--build-out", str(build_out), "--a2-root", str(a2_root)]
             with mock.patch.object(sys, "argv", argv):
                 with mock.patch.object(target, "run_case",
                                        return_value={"status": "ENV_ERROR"}) as run:

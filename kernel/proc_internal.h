@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <uapi/abi.h>
 
 /* B-private construction helpers, not an A/C public interface.
  * Successful reservation owns one A-allocated stack page but is still EMBRYO.
@@ -10,6 +11,7 @@
  * Release accepts a resource-free EMBRYO except for its owned kernel stack;
  * never call release while executing on that stack. */
 struct proc;
+struct proc *proc_lookup_pid(pid_t pid); /* B-private diagnostic/test accessor. */
 typedef void (*proc_first_entry_fn)(struct proc *p);
 int proc_reserve_slot(struct proc **out);
 void proc_release_slot(struct proc *p);
@@ -37,6 +39,8 @@ int proc_prepare_first_run(struct proc *p, proc_first_entry_fn entry);
  */
 int proc_schedule_relinquish(struct proc **old_out);
 int proc_schedule_dispatch(struct proc **next_out);
+/* Scheduler-context-only empty-queue wait; requires SIE off and no locks. */
+void proc_scheduler_idle_wait(void);
 /* Scheduler-context-only deferred teardown; exposed for B Host protocol tests. */
 void proc_scheduler_reap_exited(void);
 

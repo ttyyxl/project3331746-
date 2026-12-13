@@ -849,12 +849,22 @@ static void check_syscalls(void)
                           "large unknown syscall number");
 
     for (uint64_t nr = SYS_FORK; nr <= SYS_FSSTAT; nr++) {
-        if (nr == SYS_EXIT || nr == SYS_GETPID || nr == SYS_UPTIME)
+        if (nr == SYS_EXIT || nr == SYS_FORK || nr == SYS_WAIT ||
+            nr == SYS_PS || nr == SYS_SLEEP || nr == SYS_GETPID || nr == SYS_UPTIME)
             continue;
         check_dispatch_result(&tf, nr, (uint64_t)(int64_t)-ENOSYS,
                               "unimplemented syscall result/register preservation");
     }
 
+    check_dispatch_result(&tf, SYS_PS, (uint64_t)(int64_t)-EINVAL, "ps without current");
+    fill_trapframe(&tf, SYS_SLEEP);
+    tf.a0 = 0;
+    syscall_dispatch(&tf);
+    require(tf.a0 == 0, "zero sleep dispatch");
+    check_dispatch_result(&tf, SYS_FORK, (uint64_t)(int64_t)-EINVAL,
+                          "fork rejects missing current process");
+    check_dispatch_result(&tf, SYS_WAIT, (uint64_t)(int64_t)-EINVAL,
+                          "wait rejects pre-scheduler call");
     check_dispatch_result(&tf, SYS_GETPID, (uint64_t)(int64_t)-EAGAIN,
                           "getpid without current process");
     proc_tick(false);
