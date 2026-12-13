@@ -4,10 +4,6 @@
 #include <kernel/uart.h>
 
 extern void arch_kernel_fault_entry(void);
-#if defined(TEST_KERNEL_IRQ_RETURN) || defined(TEST_BLOCK_IRQ)
-extern void arch_kernel_irq_entry(void);
-#endif
-
 static void print_hex(uint64_t value)
 {
     static const char digits[] = "0123456789abcdef";
@@ -23,21 +19,27 @@ static void print_register(const char *name, uint64_t value)
     uart_puts("\n");
 }
 
+#ifdef H2_KERNEL_IRQ
+/* Restore only stvec on a trusted kernel stack, preserving STIE. */
+void arch_kernel_vector_restore(void)
+{
+    uint64_t status;
+    __asm__ volatile("csrr %0, sstatus" : "=r"(status) : : "memory");
+    if (status & ARCH_SSTATUS_SIE)
+        panic("vector restore with SIE enabled");
+    __asm__ volatile("csrw stvec, %0" : : "r"((uintptr_t)arch_kernel_irq_entry) : "memory");
+}
+#endif
+
 void arch_trap_init(void)
 {
-    /*
-     * Direct-mode vector. Interrupt sources remain disabled.
-     * This milestone supports fatal kernel diagnostics only.
-     */
     (void)arch_irq_save();
     __asm__ volatile("csrw sie, zero" : : : "memory");
-
-#if defined(TEST_KERNEL_IRQ_RETURN) || defined(TEST_BLOCK_IRQ)
-    uintptr_t vector = (uintptr_t)arch_kernel_irq_entry;
+#ifdef H2_KERNEL_IRQ
+    arch_kernel_vector_restore();
 #else
-    uintptr_t vector = (uintptr_t)arch_kernel_fault_entry;
+    __asm__ volatile("csrw stvec, %0" : : "r"((uintptr_t)arch_kernel_fault_entry) : "memory");
 #endif
-    __asm__ volatile("csrw stvec, %0" : : "r"(vector) : "memory");
 }
 
 _Noreturn void arch_kernel_fault(uint64_t cause, uint64_t epc,

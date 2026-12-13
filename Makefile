@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace context context-paging
+VALID_MODES := normal page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -51,6 +51,33 @@ endif
 ifeq ($(MODE),context-paging)
 CFLAGS += -DTEST_CONTEXT_PAGING
 SOURCES += arch/riscv/tlb.c mm/pt.c mm/kvm.c
+endif
+
+ifneq ($(filter h2-irq h2-irq-paging h2-irq-fault,$(MODE)),)
+SOURCES := $(filter-out kernel/main.c kernel/buf.c drivers/virtio_blk.c,$(SOURCES))
+CFLAGS += -DH2_KERNEL_IRQ -DH2_IRQ_PROBE -ffunction-sections -fdata-sections -Wl,--gc-sections
+SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
+SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c tests/h2_irq.c tests/kernel_irq_regs.S
+HEADERS += $(wildcard kernel/*.h)
+endif
+ifeq ($(MODE),h2-irq-paging)
+CFLAGS += -DH2_IRQ_PAGING
+SOURCES += arch/riscv/tlb.c mm/pt.c mm/kvm.c
+endif
+ifeq ($(MODE),h2-irq-fault)
+CFLAGS += -DH2_IRQ_FAULT
+endif
+
+ifneq ($(filter h2-idle h2-idle-paging,$(MODE)),)
+SOURCES := $(filter-out kernel/main.c kernel/buf.c drivers/virtio_blk.c,$(SOURCES))
+CFLAGS += -DH2_KERNEL_IRQ -DH2_IDLE_PROBE -ffunction-sections -fdata-sections -Wl,--gc-sections
+SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
+SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/aspace.c mm/uaccess.c tests/h2_idle.c
+HEADERS += $(wildcard kernel/*.h)
+endif
+ifeq ($(MODE),h2-idle-paging)
+CFLAGS += -DH2_IDLE_PAGING
+SOURCES += arch/riscv/tlb.c mm/kvm.c
 endif
 
 .PHONY: all run clean

@@ -2,3 +2,4 @@
 
 docs/evidence/H1_AB_STAGE1/**/*.log -text -whitespace
 docs/evidence/H2_CONTEXT_PAGING/**/*.log -text -whitespace
+docs/evidence/H2_TIMER_IDLE/**/*.log -text -whitespace
