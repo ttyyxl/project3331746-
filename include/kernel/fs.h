@@ -52,4 +52,7 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
 
 // 目录操作
 int dir_link(struct inode *dp, char *name, uint32_t ino);
+// 读写接口
+int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
+int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
 #endif

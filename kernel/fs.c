@@ -299,3 +299,102 @@ struct inode* create(char *path, uint16_t type) {
     inode_get(ip); // 确保新文件返回时引用正确
     return ip;
 }
+// 辅助函数：根据 inode 和逻辑块号，找到真实的物理块号
+// 逻辑块号：文件内的第几个 512 字节块 (从 0 开始)
+static uint32_t bmap(struct inode *ip, uint32_t bn) {
+    if (bn < 8) {
+        // 直接块 (0 ~ 7)
+        return ip->disk_inode.direct[bn];
+    }
+    // 本阶段我们只支持最多 8 个直接块 (4KB)，暂不支持间接块
+    return 0; 
+}
+
+// 读取文件
+int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n) {
+    if (offset >= ip->disk_inode.size) return 0; // 读越界
+    if (offset + n > ip->disk_inode.size) {
+        n = ip->disk_inode.size - offset; // 截断到文件末尾
+    }
+    
+    uint32_t total = 0;
+    uint8_t *buf = (uint8_t *)dst;
+    
+    while (total < n) {
+        uint32_t bn = offset / 512; // 逻辑块号
+        uint32_t off_in_block = offset % 512; // 块内偏移
+        uint32_t to_read = 512 - off_in_block; // 这一块还能读多少
+        if (to_read > n - total) to_read = n - total;
+        
+        uint32_t bno = bmap(ip, bn);
+        if (bno == 0) {
+            // 如果文件中间有空洞（没分配块），默认填 0
+            for (uint32_t i = 0; i < to_read; i++) buf[total + i] = 0;
+        } else {
+            struct buf *b = bread(bno);
+            uint8_t *src = &b->data[off_in_block];
+            for (uint32_t i = 0; i < to_read; i++) buf[total + i] = src[i];
+        }
+        
+        total += to_read;
+        offset += to_read;
+    }
+    return total;
+}
+
+// 写入文件
+int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
+    if (offset + n > 8 * 512) return -1; // 超过直接块限制 (4KB)
+    
+    uint32_t total = 0;
+    uint8_t *buf = (uint8_t *)src;
+    int size_changed = 0;
+    
+    while (total < n) {
+        uint32_t bn = offset / 512;
+        uint32_t off_in_block = offset % 512;
+        uint32_t to_write = 512 - off_in_block;
+        if (to_write > n - total) to_write = n - total;
+        
+        uint32_t bno = bmap(ip, bn);
+        if (bno == 0) {
+            // 如果要写新块，先分配
+            bno = block_alloc();
+            ip->disk_inode.direct[bn] = bno;
+            size_changed = 1;
+            // 清空新块
+            struct buf *b = bread(bno);
+            for (int i = 0; i < 512; i++) b->data[i] = 0;
+            b->dirty = 1;
+            bwrite(b);
+        }
+        
+        struct buf *b = bread(bno);
+        uint8_t *dst = &b->data[off_in_block];
+        for (uint32_t i = 0; i < to_write; i++) dst[i] = buf[total + i];
+        b->dirty = 1;
+        bwrite(b);
+        
+        total += to_write;
+        offset += to_write;
+        
+        if (offset > ip->disk_inode.size) {
+            ip->disk_inode.size = offset;
+            size_changed = 1;
+        }
+    }
+    
+    // 更新磁盘上的 Inode 大小
+    if (size_changed) {
+        uint32_t ino_offset = ip->ino * 64;
+        uint32_t block_no = FS_INODE_START + (ino_offset / 512);
+        struct buf *b = bread(block_no);
+        uint8_t *dst = &b->data[ino_offset % 512];
+        uint8_t *src_inode = (uint8_t *)&(ip->disk_inode);
+        for (int j = 0; j < 64; j++) dst[j] = src_inode[j];
+        b->dirty = 1;
+        bwrite(b);
+    }
+    
+    return total;
+}
