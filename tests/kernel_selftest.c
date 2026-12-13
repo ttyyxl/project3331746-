@@ -1,0 +1,276 @@
+/* Target-only unit tests, not a user ecall/U-mode integration test. */
+#include <kernel/arch.h>
+#include <kernel/panic.h>
+#include <kernel/mm.h>
+#include <kernel/proc.h>
+#include <kernel/syscall.h>
+#include <kernel/uart.h>
+#include <uapi/errno.h>
+
+#include "../kernel/proc_internal.h"
+
+#ifndef B_TEST_CASE
+#define B_TEST_CASE 0
+#endif
+
+#if B_TEST_CASE == 3
+/* Test-local clearing: aggregate zero-initialization can make GCC emit a
+ * memset libcall even with -ffreestanding/-fno-builtin.  Volatile byte
+ * stores keep this test independent of a libc/runtime memory helper.
+ * Only CASE 3 exercises the SYS_EXIT diagnostic path. */
+static void test_zero(void *dst, size_t size)
+{
+    volatile unsigned char *bytes = (volatile unsigned char *)dst;
+    for (size_t i = 0; i < size; i++)
+        bytes[i] = 0;
+}
+#endif
+
+/*
+ * B-side binding contract test double.  It models only A's public borrowed
+ * getter/destructor boundary; it does not implement or inspect A's private
+ * address-space internals and is not linked into the production kernel.
+ */
+struct test_aspace {
+    struct trapframe tf;
+};
+static struct test_aspace binding_test_aspace;
+static unsigned binding_test_destroy_count;
+
+static void require(bool condition, const char *message);
+
+struct trapframe *as_trapframe(struct aspace *as)
+{
+    if (as != (struct aspace *)&binding_test_aspace)
+        return NULL;
+    return &binding_test_aspace.tf;
+}
+
+void as_destroy(struct aspace *as)
+{
+    if (as != (struct aspace *)&binding_test_aspace ||
+        binding_test_destroy_count != 0)
+        panic("binding test: invalid/double aspace destroy");
+    binding_test_destroy_count++;
+}
+
+static void check_aspace_binding(struct proc *p, struct proc *other)
+{
+    struct aspace *as = (struct aspace *)&binding_test_aspace;
+    struct aspace *unknown = (struct aspace *)(uintptr_t)1;
+
+    require(proc_bind_aspace(NULL, as) == -EINVAL, "bind null proc");
+    require(proc_bind_aspace(p, NULL) == -EINVAL, "bind null aspace");
+    require(proc_bind_aspace(p, unknown) == -EINVAL, "reject missing A trapframe");
+    require(proc_aspace(p) == NULL && proc_trapframe(p) == NULL,
+            "failed bind preserves empty PCB");
+
+    require(proc_bind_aspace(p, as) == 0, "bind valid aspace");
+    require(proc_aspace(p) == as &&
+            proc_trapframe(p) == &binding_test_aspace.tf,
+            "bind publishes matching aspace/trapframe");
+    require(proc_bind_aspace(p, as) == -EBUSY, "reject duplicate bind");
+    require(proc_bind_aspace(other, as) == -EBUSY,
+            "reject second process owning same aspace");
+    require(proc_aspace(other) == NULL && proc_trapframe(other) == NULL,
+            "duplicate owner rejection preserves other PCB");
+
+    require(proc_unbind_aspace(p) == 0, "unbind destroys owned aspace");
+    require(proc_aspace(p) == NULL && proc_trapframe(p) == NULL &&
+            binding_test_destroy_count == 1,
+            "unbind clears pair and destroys once");
+    require(proc_unbind_aspace(p) == 0 && binding_test_destroy_count == 1,
+            "unbind is idempotent");
+}
+
+static void require(bool condition, const char *message)
+{
+    if (!condition)
+        panic(message);
+}
+
+static uint64_t sie_state(void)
+{
+    uint64_t state = arch_irq_save();
+    arch_irq_restore(state);
+    return state;
+}
+
+static void check_locks(void)
+{
+    struct spinlock a, b, c;
+    spin_init(&a, "a");
+    spin_init(&b, "b");
+    spin_init(&c, "c");
+    require(!spin_holding(&a), "initial holding");
+    uint64_t original = arch_irq_save();
+
+    for (unsigned enabled = 0; enabled < 2; enabled++) {
+        uint64_t entry = enabled ? ARCH_SSTATUS_SIE : 0;
+        arch_irq_restore(entry);
+        spin_lock(&a);
+        require(spin_holding(&a) && !spin_holding(&b) && sie_state() == 0,
+                "single lock and holding ownership");
+        spin_unlock(&a);
+        require(sie_state() == entry && !spin_holding(&a), "single restore");
+
+        spin_lock(&a);
+        require(spin_holding(&a) && sie_state() == 0, "outer lock");
+        spin_lock(&b);
+        spin_lock(&c);
+        require(spin_holding(&a) && spin_holding(&b) && spin_holding(&c),
+                "three nested locks report held");
+        spin_unlock(&c);
+        require(sie_state() == 0 && spin_holding(&a) && spin_holding(&b) &&
+                !spin_holding(&c), "inner restore and holding state");
+        spin_unlock(&b);
+        require(sie_state() == 0 && spin_holding(&a) && !spin_holding(&b),
+                "middle restore and holding state");
+        spin_unlock(&a);
+        require(sie_state() == entry && !spin_holding(&a), "final restore");
+        require(sie_state() == entry, "holding changed SIE");
+    }
+    arch_irq_restore(original);
+    uart_puts("B spin nested/SIE/holding tests: OK\n");
+}
+
+static void fill_trapframe(struct trapframe *tf, uint64_t number)
+{
+    uint64_t *words = (uint64_t *)tf;
+    for (size_t i = 0; i < sizeof(*tf) / sizeof(*words); i++)
+        words[i] = UINT64_C(0xb000000000000000) + i * UINT64_C(0x10001);
+    tf->a7 = number;
+}
+
+static void check_dispatch_result(struct trapframe *tf, uint64_t number,
+                                  uint64_t expected_a0, const char *message)
+{
+    uint64_t before[sizeof(*tf) / sizeof(uint64_t)];
+    fill_trapframe(tf, number);
+    uint64_t *words = (uint64_t *)tf;
+    for (size_t i = 0; i < sizeof(*tf) / sizeof(uint64_t); i++)
+        before[i] = words[i];
+
+    syscall_dispatch(tf);
+    require(tf->a0 == expected_a0, message);
+    for (size_t i = 0; i < sizeof(*tf) / sizeof(uint64_t); i++) {
+        if (i == offsetof(struct trapframe, a0) / sizeof(uint64_t))
+            continue;
+        require(words[i] == before[i], "syscall changed non-a0 register");
+    }
+}
+
+static void check_processes(void)
+{
+    struct proc *slots[NPROC];
+    struct procinfo_v1 info[NPROC];
+    proc_init();
+    require(proc_current() == NULL, "initial current");
+    require(proc_pid(NULL) == -1 && proc_aspace(NULL) == NULL &&
+            proc_trapframe(NULL) == NULL, "null accessors");
+    require(proc_snapshot(NULL, 0) == 0 && proc_snapshot(info, NPROC) == 0,
+            "initial snapshot");
+    for (size_t i = 0; i < NPROC; i++) {
+        require(proc_reserve_slot(&slots[i]) == 0, "reserve slot");
+        require(slots[i]->state == EMBRYO && proc_pid(slots[i]) > 0,
+                "reservation state");
+        require(proc_aspace(slots[i]) == NULL && proc_trapframe(slots[i]) == NULL,
+                "reservation resources");
+        require(slots[i]->kstack != NULL && proc_kstack_top(slots[i]) ==
+                (uint64_t)(uintptr_t)slots[i]->kstack + PAGE_SIZE &&
+                proc_kstack_top(slots[i]) % 16 == 0, "reservation stack");
+        for (size_t j = 0; j < i; j++)
+            require(proc_pid(slots[i]) != proc_pid(slots[j]), "duplicate pid");
+    }
+    check_aspace_binding(slots[0], slots[1]);
+    struct proc *extra = slots[0];
+    require(proc_reserve_slot(&extra) == -EAGAIN && extra == NULL, "full table");
+    require(proc_snapshot(info, 2) == 2, "snapshot truncation");
+    require(proc_snapshot(info, NPROC) == NPROC, "snapshot count");
+    for (size_t i = 0; i < NPROC; i++)
+        require(info[i].version == 1 && info[i].pid == proc_pid(slots[i]) &&
+                info[i].state == EMBRYO && info[i].ppid == 0 &&
+                info[i].user_ticks == 0 && info[i].context_switches == 0 &&
+                info[i].user_bytes == 0 && info[i].name[0] == '\0', "snapshot fields");
+    pid_t last = proc_pid(slots[NPROC - 1]);
+    for (size_t i = 0; i < NPROC; i++)
+        proc_release_slot(slots[i]);
+    require(proc_snapshot(info, NPROC) == 0, "released snapshot");
+    require(proc_reserve_slot(&extra) == 0 && proc_pid(extra) > last,
+            "pid reuse within boot");
+    proc_release_slot(extra);
+    uart_puts("B proc reservation/PID/snapshot tests: OK\n");
+}
+
+static void check_syscalls(void)
+{
+    struct trapframe tf;
+    check_dispatch_result(&tf, 0, (uint64_t)(int64_t)-ENOSYS,
+                          "zero syscall number");
+    check_dispatch_result(&tf, 23, (uint64_t)(int64_t)-ENOSYS,
+                          "out-of-range syscall number");
+    check_dispatch_result(&tf, UINT64_MAX, (uint64_t)(int64_t)-ENOSYS,
+                          "large unknown syscall number");
+
+    for (uint64_t nr = SYS_FORK; nr <= SYS_FSSTAT; nr++) {
+        if (nr == SYS_EXIT || nr == SYS_GETPID || nr == SYS_UPTIME)
+            continue;
+        check_dispatch_result(&tf, nr, (uint64_t)(int64_t)-ENOSYS,
+                              "unimplemented syscall result/register preservation");
+    }
+
+    check_dispatch_result(&tf, SYS_GETPID, (uint64_t)(int64_t)-EAGAIN,
+                          "getpid without current process");
+    proc_tick(false);
+    proc_tick(false);
+    proc_tick(false);
+    check_dispatch_result(&tf, SYS_UPTIME, 3, "uptime dispatch");
+    uart_puts("B syscall return/register-preservation tests: OK\n");
+}
+
+void kernel_main(uint64_t hart_id, uint64_t dtb)
+{
+    require(hart_id == 0, "B tests require hart 0");
+    uint64_t sources;
+    __asm__ volatile("csrr %0, sie" : "=r"(sources) : : "memory");
+    require(sources == 0, "B tests require sie=0 before trap exists");
+    page_init(dtb);
+    check_locks();
+    check_processes();
+    check_syscalls();
+
+#if B_TEST_CASE == 1
+    struct spinlock a;
+    spin_init(&a, "recursive");
+    spin_lock(&a);
+    spin_lock(&a); /* Expected PANIC: spin_lock: recursive lock */
+#elif B_TEST_CASE == 2
+    struct spinlock a;
+    spin_init(&a, "unheld");
+    spin_unlock(&a); /* Expected PANIC: underflow/unheld lock */
+#elif B_TEST_CASE == 3
+    struct trapframe tf;
+    test_zero(&tf, sizeof(tf));
+    tf.a7 = SYS_EXIT;
+    syscall_dispatch(&tf); /* Expected unavailable-lifecycle diagnostic. */
+#elif B_TEST_CASE == 4
+    struct spinlock a, b;
+    spin_init(&a, "irq-enable-lock");
+    spin_init(&b, "irq-enable-nested");
+    spin_lock(&a);
+    arch_irq_restore(ARCH_SSTATUS_SIE);
+    spin_lock(&b); /* Expected PANIC: SIE was enabled inside a critical section. */
+#elif B_TEST_CASE == 5
+    struct spinlock a;
+    spin_init(&a, "irq-enable-unlock");
+    spin_lock(&a);
+    arch_irq_restore(ARCH_SSTATUS_SIE);
+    spin_unlock(&a); /* Expected PANIC: unlock entered with SIE enabled. */
+#elif B_TEST_CASE != 0
+#error Unsupported B_TEST_CASE
+#endif
+    uart_puts("B_V01_SELFTEST: PASS\n");
+    /* Explicit test halt; not a scheduler or evidence of a running process. */
+    for (;;)
+        __asm__ volatile("wfi");
+}

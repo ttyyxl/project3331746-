@@ -1,0 +1,11 @@
+{
+  "mode": "rv64",
+  "cases": [
+    "PASS",
+    "PASS",
+    "PASS",
+    "PASS"
+  ],
+  "A_B_target_integration": "PASS (isolated snapshot, not branch integration)",
+  "result": "PASS"
+}

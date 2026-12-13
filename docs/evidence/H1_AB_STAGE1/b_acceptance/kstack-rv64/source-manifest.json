@@ -1,0 +1,25 @@
+{
+  "A_commit": "30d2ce9552820f15dc0f17b236c06c8c95f05336",
+  "branch_integration": false,
+  "A_sha256": {
+    "include/kernel/mm.h": "bc7a013760841c2eeb282a0b1ad5445729a7714d66e1598c5a768fe69b573236",
+    "include/kernel/arch.h": "ba589223a044eb334350ab2650aecd431b1a632af17b1cd9a1172f5cc2528040",
+    "include/kernel/panic.h": "c27a62531706c5b25112565350de1d56afec4fb36722abbe738b727b1ed6c230",
+    "include/kernel/uart.h": "156cb60e42a3e91eaa039f27decbf2eaf0e68a47243a7e8dc4143b2e256555ce",
+    "mm/page.c": "462339ba73490454e739e500ff1bef05ccceba029c758bf4caca718628d7c9b3",
+    "arch/riscv/entry.S": "497a6026abd8c9cf371d6952ecb1d6658cc307789e2fe3207c0b114431b69b3f",
+    "arch/riscv/irq.c": "172b82876690f5a9d4d77ce0daaeda3330bad99acdc7f03aaa5719f2ceba11b6",
+    "arch/riscv/kernel.ld": "0ea62f8877ebf50ba69b098422b40c5dba38090db882b8caba6eb38edd0a62d2",
+    "kernel/panic.c": "85c2ce5454f218dc5709ce8711447d31113a38e596b6122e1e09e9d5bedf6eb0",
+    "kernel/uart.c": "84925be5975e75b9a8409a574f2470f33a4bb0e399ad88af8954e67d494cec78"
+  },
+  "B_sha256": {
+    "kernel/proc.c": "84fa28d06375a82ead16913257e11abb4e5a707bc10dff91cdf0e34ae4e7247e",
+    "kernel/proc_internal.h": "753a253815b8c4744e0db724234594ee42b780b91a83c66a0234742d0eab5d6d",
+    "kernel/sync.c": "2b8a013e969863f2b435b3e3252c01e0df9ada3d081ecff9eaf4fabb0e3c7210",
+    "include/kernel/proc.h": "bbb0dddbd4e992fa78ddf7d15005c9439ccfdc7cee45fb7b4720b302db37de7c",
+    "tests/proc_kstack_selftest.c": "2c8d602df899b08991f9cd18547feb9d72c35eb137c239086056f9aafa7198f1",
+    "tests/proc_kstack_host_support.c": "aec9c543b2e620abd56837747196a28940ce1b43332a1ff521f5a5a3f4d7e49e",
+    "tests/run_proc_kstack_tests.py": "d58abe89afcf7d163418adedd4b21d138e0b9d58a8a46f6b0862ccb4cc209cea"
+  }
+}
