@@ -92,6 +92,24 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     if (block_init() == 0) {
         binit();
         fs_init();
+    // 测试创建文件
+    struct inode *f = create("/test.txt", 1); // 1 表示普通文件
+    if (f) {
+        uart_puts("PASS: Created /test.txt\n");
+        inode_put(f);
+    } else {
+        uart_puts("FAIL: Create /test.txt\n");
+    }
+    
+    // 测试再次查找
+    char name_buf[32];
+    struct inode *f2 = namei("/test.txt", 0, name_buf);
+    if (f2) {
+        uart_puts("PASS: Found /test.txt\n");
+        inode_put(f2);
+    } else {
+        uart_puts("FAIL: Find /test.txt\n");
+    }
         uart_puts("HB1: block and buffer cache ready\n");
     } else {
         uart_puts("HB1: block device unavailable\n");

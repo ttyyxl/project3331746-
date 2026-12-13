@@ -40,5 +40,16 @@ struct file* file_alloc(void);
 
 // 获取根目录 Inode，供 B 初始化 cwd 使用
 struct inode* fs_root(void);
+// 路径解析：返回目标 inode 的指针。如果找不到返回 0。iparent 用于返回父目录的 inode
+struct inode* namei(char *path, struct inode **iparent, char *name);
 
+// 创建文件：如果成功，返回带有引用的新 inode 指针
+struct inode* create(char *path, uint16_t type);
+
+// 文件读写
+int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
+int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
+
+// 目录操作
+int dir_link(struct inode *dp, char *name, uint32_t ino);
 #endif
