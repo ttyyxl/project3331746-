@@ -14,10 +14,12 @@ superblock_fields = [
     0x4c495448, 1, 512, 32768, 256, 20, 32, 52, 8, 60, 2, 3, 4, 16, 1, 0
 ]
 sb_data = bytearray(struct.pack('<16I', *superblock_fields))
-# 补齐 512 字节 (508 字节数据 + 4 字节 CRC32)
-sb_data.extend(b'\x00' * (508 - len(sb_data)))
-crc = zlib.crc32(sb_data)
-sb_data.extend(struct.pack('<I', crc))
+# 补齐到 512 字节（包含最后 4 个字节的 CRC 占位符）
+sb_data.extend(b'\x00' * (512 - len(sb_data)))
+# 计算完整的 512 字节的 CRC32
+crc = zlib.crc32(sb_data) & 0xffffffff
+# 把算出来的 crc 覆盖到最后 4 个字节
+struct.pack_into('<I', sb_data, 508, crc)
 
 with open(img_path, "r+b") as f:
     f.seek(512)

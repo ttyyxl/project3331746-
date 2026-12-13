@@ -11,7 +11,7 @@ void page_selftest(void);
 #endif
 
 #ifdef TEST_PT
-void pt_selftest(void);
+Svoid pt_selftest(void);
 #endif
 
 #ifdef TEST_ASPACE
