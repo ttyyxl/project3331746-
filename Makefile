@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := h2-user normal page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
+VALID_MODES := h2-fork h2-fork-fault h2-user normal page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -89,6 +89,21 @@ SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c kernel/syscall.c
 SOURCES += mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
 SOURCES += tests/h2_user.c tests/h2_user_probe.S
 HEADERS += $(wildcard kernel/*.h)
+endif
+
+ifneq ($(filter h2-fork h2-fork-fault,$(MODE)),)
+SOURCES := $(filter-out kernel/main.c kernel/buf.c drivers/virtio_blk.c,$(SOURCES))
+CFLAGS += -DH2_KERNEL_IRQ -DH2_IDLE_PROBE -ffunction-sections -fdata-sections -Wl,--gc-sections
+SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
+SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
+SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c kernel/syscall.c
+SOURCES += mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
+SOURCES += tests/h2_fork.c tests/h2_fork_probe.S
+HEADERS += $(wildcard kernel/*.h)
+endif
+
+ifeq ($(MODE),h2-fork-fault)
+CFLAGS += -DH2_CHILD_FAULT
 endif
 
 .PHONY: all run clean
