@@ -1,4 +1,6 @@
 #include <kernel/mm.h>
+#include <kernel/block.h>
+#include <kernel/buf.h>
 #include <stdint.h>
 #include <kernel/arch.h>
 #include <kernel/panic.h>
@@ -86,6 +88,12 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
     irq_selftest();
     page_init(dtb_addr);
+    if (block_init() == 0) {
+        binit();
+        uart_puts("HB1: block and buffer cache ready\n");
+    } else {
+        uart_puts("HB1: block device unavailable\n");
+    }
     uart_puts("Page allocator initialized\n");
 
 #ifdef TEST_ASPACE

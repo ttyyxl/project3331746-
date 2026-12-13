@@ -15,8 +15,8 @@ CFLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie
 CFLAGS += -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
 
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c
-SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c
-HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h)
+SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c
+HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h drivers/*.h include/uapi/*.h include/shared/*.h)
 
 ifeq ($(MODE),page)
 CFLAGS += -DTEST_PAGE
