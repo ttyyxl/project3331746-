@@ -40,14 +40,14 @@ with open(img_path, "r+b") as f:
 root_inode = struct.pack('<HHI8III4I',
     2,      # type=2 (目录)
     1,      # nlink
-    0,      # size (初始为空)
+    512,    # size：根目录占满第一个块（16 个 dirent 槽），扩容索引才能落在 direct[1]
     60,     # direct[0] = 60
     0, 0, 0, 0, 0, 0, 0,  # direct[1-7]
     0,      # indirect
     0,      # generation
     0, 0, 0, 0  # reserved
 )
-# 此时 Inode 1 的结构体大小为 64 字节，偏移在 Block 20 的第二个 64 字节处
+# Inode 1 在 Block 20 的第二个 64 字节处（偏移 20*512+64）
 with open(img_path, "r+b") as f:
     f.seek(20 * 512 + 64)
     f.write(root_inode)
@@ -58,16 +58,9 @@ root_dir_data = bytearray(512)
 # 结构：ino(4B) + name[28]
 struct.pack_into('<I28s', root_dir_data, 0, 1, b'.')
 struct.pack_into('<I28s', root_dir_data, 32, 1, b'..')
-# 更新 size 为 64 字节
 with open(img_path, "r+b") as f:
     f.seek(60 * 512)
     f.write(root_dir_data)
-
-# 更新 Root 目录大小
-with open(img_path, "r+b") as f:
-    f.seek(20 * 512 + 64 + 4) # 跳过 type 和 nlink，定位到 size 字段
-    f.write(struct.pack('<I', 64))
-
 print("Formatted base.img with Root directory and Bitmap.")
 with open(img_path, "rb") as f:
     sha256 = hashlib.sha256(f.read()).hexdigest()
