@@ -111,8 +111,23 @@ CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc
 SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
 SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
 HEADERS += $(wildcard kernel/*.h)
+SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
+SOURCES += kernel/syscall.c kernel/init.c kernel/init_image.S mm/elf.c
+INIT_ELF := $(BUILD)/init.elf
+INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
+INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
+CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
+$(INIT_ELF): user/crt0.S user/init.c user/user.ld include/uapi/syscall.h
+	mkdir -p $(BUILD)
+	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c -o $@
+$(KERNEL): $(INIT_ELF)
+ifeq ($(INIT_VERIFY),1)
+CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc
+SOURCES += tests/init_loader.c
+endif
 endif
 
+.DEFAULT_GOAL := all
 .PHONY: all run clean
 all: $(KERNEL)
 

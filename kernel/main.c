@@ -8,6 +8,7 @@
 
 #ifdef H2_BOOT
 #include <kernel/proc.h>
+#include <kernel/init.h>
 void kernel_paging_selftest(void);
 #endif
 
@@ -142,6 +143,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     uart_puts("Early platform interfaces: OK\n");
 
 #ifdef H2_BOOT
+    init_boot_start();
     arch_kernel_vector_restore();
     arch_timer_init(100000);
 #ifdef H2_BOOT_VERIFY

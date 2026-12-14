@@ -12,3 +12,6 @@ docs/evidence/H2_AC_MKFS_FSCK/**/*.log -whitespace
 docs/evidence/H2_BOOT_IDLE/** -text
 docs/evidence/H2_BOOT_IDLE/**/*.log -whitespace
 docs/evidence/H2_BOOT_IDLE/candidate.diff -whitespace
+docs/evidence/H2_INIT_ELF/** -text
+docs/evidence/H2_INIT_ELF/**/*.log -whitespace
+docs/evidence/H2_INIT_ELF/candidate.diff -whitespace

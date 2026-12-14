@@ -1,0 +1,430 @@
+diff --git a/Makefile b/Makefile
+index 35b959e..fe78ab7 100644
+--- a/Makefile
++++ b/Makefile
+@@ -111,8 +111,23 @@ CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc
+ SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
+ SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
+ HEADERS += $(wildcard kernel/*.h)
++SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
++SOURCES += kernel/syscall.c kernel/init.c kernel/init_image.S mm/elf.c
++INIT_ELF := $(BUILD)/init.elf
++INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
++INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
++CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
++$(INIT_ELF): user/crt0.S user/init.c user/user.ld include/uapi/syscall.h
++	mkdir -p $(BUILD)
++	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c -o $@
++$(KERNEL): $(INIT_ELF)
++ifeq ($(INIT_VERIFY),1)
++CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc
++SOURCES += tests/init_loader.c
++endif
+ endif
+ 
++.DEFAULT_GOAL := all
+ .PHONY: all run clean
+ all: $(KERNEL)
+ 
+diff --git a/arch/riscv/kernel_irq.c b/arch/riscv/kernel_irq.c
+index 54d1842..ddfd36e 100644
+--- a/arch/riscv/kernel_irq.c
++++ b/arch/riscv/kernel_irq.c
+@@ -27,6 +27,10 @@ void arch_kernel_irq_dispatch(uint64_t cause, uint64_t epc,
+ #endif
+         arch_timer_rearm();
+         proc_tick(false);
++#ifdef H2_INIT_PROBE
++        extern void init_probe_idle(void);
++        init_probe_idle();
++#endif
+ #ifdef H2_BOOT_VERIFY
+         static unsigned observed;
+         if (observed < 8 && ++observed == 8)
+diff --git a/arch/riscv/proc_user_trap.c b/arch/riscv/proc_user_trap.c
+index d0a4f3b..8b4a3ee 100644
+--- a/arch/riscv/proc_user_trap.c
++++ b/arch/riscv/proc_user_trap.c
+@@ -3,6 +3,9 @@
+ #include <kernel/proc.h>
+ #include <kernel/syscall.h>
+ #include <kernel/panic.h>
++#ifdef H2_BOOT
++#include <kernel/init.h>
++#endif
+ 
+ _Noreturn void arch_kernel_fault(uint64_t, uint64_t, uint64_t, uint64_t);
+ #ifdef H2_USER_PROBE
+@@ -25,6 +28,9 @@ _Noreturn void arch_user_trap_handler(uint64_t cause, uint64_t epc,
+         if (epc > UINT64_MAX - 4)
+             panic("ecall overflow");
+         tf->epc = epc + 4;
++#ifdef H2_BOOT
++        init_boot_ecall(p, tf);
++#endif
+         syscall_dispatch(tf);
+     } else if (cause == ((1UL << 63) | 5UL)) {
+         arch_timer_rearm();
+diff --git a/include/kernel/elf.h b/include/kernel/elf.h
+new file mode 100644
+index 0000000..8be2420
+--- /dev/null
++++ b/include/kernel/elf.h
+@@ -0,0 +1,9 @@
++#ifndef LITHEOS_KERNEL_ELF_H
++#define LITHEOS_KERNEL_ELF_H
++#include <kernel/mm.h>
++/* Static ELF64 RV64IMA ET_EXEC, at most 64 program headers.
++ * Page-sharing load segments, dynamic ELF and W+X are rejected.
++ * Success transfers a new aspace through out; failure leaves *out NULL.
++ * The caller owns the immutable kernel image buffer throughout this call. */
++int as_load_elf(const void *image, size_t length, struct aspace **out);
++#endif
+diff --git a/include/kernel/init.h b/include/kernel/init.h
+new file mode 100644
+index 0000000..ddee6eb
+--- /dev/null
++++ b/include/kernel/init.h
+@@ -0,0 +1,10 @@
++#ifndef LITHEOS_KERNEL_INIT_H
++#define LITHEOS_KERNEL_INIT_H
++#include <stddef.h>
++#include <kernel/proc.h>
++/* Boot-only construction, before timer delivery or scheduler start.
++ * Success publishes one process; failure releases all owned resources. */
++int init_spawn_image(const void *image, size_t length, struct proc **out);
++void init_boot_start(void);
++void init_boot_ecall(struct proc *p, const struct trapframe *tf);
++#endif
+diff --git a/kernel/init.c b/kernel/init.c
+new file mode 100644
+index 0000000..3a1c2b3
+--- /dev/null
++++ b/kernel/init.c
+@@ -0,0 +1,68 @@
++#include <kernel/init.h>
++#include <kernel/elf.h>
++#include <kernel/arch.h>
++#include <kernel/panic.h>
++#include <kernel/uart.h>
++#include <kernel/syscall.h>
++#include <uapi/errno.h>
++#include "proc_internal.h"
++extern const unsigned char init_elf_start[], init_elf_end[];
++static struct proc *boot_init;
++static void decimal(int32_t value)
++{
++    char digits[11];
++    uint32_t number = value < 0 ? (uint32_t)(-(int64_t)value) : (uint32_t)value;
++    unsigned n = 0;
++    if (value < 0) uart_putc('-');
++    do { digits[n++] = (char)('0' + number % 10); number /= 10; } while (number);
++    while (n) uart_putc(digits[--n]);
++}
++int init_spawn_image(const void *image, size_t length, struct proc **out)
++{
++    if (!out) return -EINVAL;
++    *out = NULL;
++    struct proc *p = NULL;
++    struct aspace *as = NULL;
++    int error = proc_reserve_slot(&p);
++    if (error) return error;
++    error = as_load_elf(image, length, &as);
++    if (error) goto release;
++    error = proc_bind_aspace(p, as);
++    if (error) { as_destroy(as); goto release; }
++    error = proc_prepare_first_run(p, arch_user_return);
++    if (!error) error = proc_publish_runnable(p);
++    if (error) {
++        if (proc_unbind_aspace(p)) panic("init rollback unbind");
++        goto release;
++    }
++    *out = p;
++    return 0;
++release:
++    proc_release_slot(p);
++    return error;
++}
++void init_boot_start(void)
++{
++#ifdef H2_INIT_PROBE
++    extern void init_loader_selftest(void);
++    init_loader_selftest();
++#endif
++#ifdef H2_INIT_PROBE
++    extern uint64_t init_probe_baseline;
++    init_probe_baseline = page_free_count();
++#endif
++    if (init_spawn_image(init_elf_start, init_elf_end - init_elf_start, &boot_init))
++        panic("cannot load embedded init ELF");
++    uart_puts("Init: embedded ELF published\n");
++#ifdef H2_INIT_PROBE
++    extern void init_probe_track(struct proc *);
++    init_probe_track(boot_init);
++#endif
++}
++void init_boot_ecall(struct proc *p, const struct trapframe *tf)
++{
++    if (p != boot_init || tf->a7 != SYS_EXIT) return;
++    uart_puts("Init: user exit status ");
++    decimal((int32_t)tf->a0);
++    uart_putc('\n');
++}
+diff --git a/kernel/init_image.S b/kernel/init_image.S
+new file mode 100644
+index 0000000..373ee3a
+--- /dev/null
++++ b/kernel/init_image.S
+@@ -0,0 +1,10 @@
++#ifndef INIT_ELF_PATH
++#error INIT_ELF_PATH must name the built user ELF
++#endif
++    .section .rodata.init_elf, "a", @progbits
++    .balign 8
++    .globl init_elf_start, init_elf_end
++init_elf_start:
++    .incbin INIT_ELF_PATH
++init_elf_end:
++    .section .note.GNU-stack, "", @progbits
+diff --git a/kernel/main.c b/kernel/main.c
+index a964dfb..b2730f0 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -8,6 +8,7 @@
+ 
+ #ifdef H2_BOOT
+ #include <kernel/proc.h>
++#include <kernel/init.h>
+ void kernel_paging_selftest(void);
+ #endif
+ 
+@@ -142,6 +143,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
+     uart_puts("Early platform interfaces: OK\n");
+ 
+ #ifdef H2_BOOT
++    init_boot_start();
+     arch_kernel_vector_restore();
+     arch_timer_init(100000);
+ #ifdef H2_BOOT_VERIFY
+diff --git a/mm/elf.c b/mm/elf.c
+new file mode 100644
+index 0000000..17b0556
+--- /dev/null
++++ b/mm/elf.c
+@@ -0,0 +1,98 @@
++#include <kernel/elf.h>
++#include <kernel/proc.h>
++#include <uapi/errno.h>
++#include "aspace_internal.h"
++#define STACK_BASE (AS_USER_END - 4UL * PAGE_SIZE)
++#define IMAGE_LIMIT (AS_USER_END - 5UL * PAGE_SIZE)
++static uint16_t u16(const uint8_t *p)
++{ return (uint16_t)p[0] | (uint16_t)p[1] << 8; }
++static uint32_t u32(const uint8_t *p)
++{ return (uint32_t)u16(p) | (uint32_t)u16(p + 2) << 16; }
++static uint64_t u64(const uint8_t *p)
++{ return (uint64_t)u32(p) | (uint64_t)u32(p + 4) << 32; }
++static int region(uint64_t offset, uint64_t count, size_t length)
++{ return offset <= length && count <= length - offset; }
++static uint64_t down(uint64_t v) { return v & ~(PAGE_SIZE - 1UL); }
++static uint64_t up(uint64_t v) { return (v + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1UL); }
++int as_load_elf(const void *image, size_t length, struct aspace **out)
++{
++    if (!out) return -EINVAL;
++    *out = NULL;
++    if (!image || length < 64) return -ENOEXEC;
++    const uint8_t *b = image;
++    if (b[0] != 0x7f || b[1] != 'E' || b[2] != 'L' || b[3] != 'F' ||
++        b[4] != 2 || b[5] != 1 || b[6] != 1 || u16(b + 16) != 2 ||
++        u16(b + 18) != 243 || u32(b + 20) != 1 || u32(b + 48) != 0 ||
++        u16(b + 52) != 64 || u16(b + 54) != 56) return -ENOEXEC;
++    uint64_t entry = u64(b + 24), phoff = u64(b + 32);
++    unsigned count = u16(b + 56);
++    if (!count || count > 64 || !region(phoff, count * 56UL, length))
++        return -ENOEXEC;
++    uint64_t last = 0;
++    int executable_entry = 0;
++    for (unsigned i = 0; i < count; ++i) {
++        const uint8_t *p = b + phoff + i * 56UL;
++        uint32_t kind = u32(p), flags = u32(p + 4);
++        if (kind == 2 || kind == 3) return -ENOEXEC;
++        if (kind != 1) continue;
++        uint64_t offset = u64(p + 8), va = u64(p + 16);
++        uint64_t size = u64(p + 32), mem = u64(p + 40), align = u64(p + 48);
++        if (size > mem || !region(offset, size, length) || va < AS_USER_MIN ||
++            va > IMAGE_LIMIT || mem > IMAGE_LIMIT - va ||
++            !flags || (flags & ~7U) || (flags & 3U) == 3U ||
++            ((flags & 2U) && !(flags & 4U)) ||
++            (align > 1 && ((align & (align - 1)) || va % align != offset % align)))
++            return -ENOEXEC;
++        if (!mem) continue;
++        for (unsigned j = 0; j < i; ++j) {
++            const uint8_t *q = b + phoff + j * 56UL;
++            if (u32(q) != 1 || !u64(q + 40)) continue;
++            uint64_t old = u64(q + 16), end = old + u64(q + 40);
++            if (down(va) < up(end) && down(old) < up(va + mem)) return -ENOEXEC;
++        }
++        if ((flags & 1U) && entry >= va && entry - va < mem) executable_entry = 1;
++        if (va + mem > last) last = va + mem;
++    }
++    if (!executable_entry) return -ENOEXEC;
++    struct aspace *as = NULL;
++    int error = as_create(&as);
++    if (error) return error;
++    for (unsigned i = 0; i < count; ++i) {
++        const uint8_t *p = b + phoff + i * 56UL;
++        if (u32(p) != 1 || !u64(p + 40)) continue;
++        uint32_t f = u32(p + 4), perm = 0;
++        if (f & 4) perm |= U_READ;
++        if (f & 2) perm |= U_WRITE;
++        if (f & 1) perm |= U_EXEC;
++        uint64_t va = u64(p + 16), mem = u64(p + 40), size = u64(p + 32);
++        error = as_map_zero(as, down(va), up(va + mem) - down(va), perm);
++        if (error) goto fail;
++        /* Fill via trusted supervisor aliases, never writable user text. */
++        for (uint64_t copied = 0; copied < size;) {
++            uint64_t pa, flags, address = va + copied;
++            error = pt_lookup(as->root, down(address), &pa, &flags);
++            if (error) goto fail;
++            uint64_t part = PAGE_SIZE - (address & (PAGE_SIZE - 1));
++            if (part > size - copied) part = size - copied;
++            uint8_t *dst = (uint8_t *)(uintptr_t)(pa + (address & (PAGE_SIZE - 1)));
++            const uint8_t *src = b + u64(p + 8) + copied;
++            for (uint64_t j = 0; j < part; ++j) dst[j] = src[j];
++            copied += part;
++        }
++    }
++    error = as_heap_init(as, last);
++    if (error) goto fail;
++    error = as_map_zero(as, STACK_BASE, 4 * PAGE_SIZE, U_READ | U_WRITE);
++    if (error) goto fail;
++    struct trapframe *tf = as_trapframe(as);
++    tf->epc = entry;
++    tf->sp = AS_USER_END - 16;
++    tf->a0 = 0;
++    tf->a1 = tf->sp + 8;
++    __asm__ volatile("fence.i" ::: "memory");
++    *out = as;
++    return 0;
++fail:
++    as_destroy(as);
++    return error;
++}
+diff --git a/tests/init_loader.c b/tests/init_loader.c
+new file mode 100644
+index 0000000..8d4ea73
+--- /dev/null
++++ b/tests/init_loader.c
+@@ -0,0 +1,112 @@
++#include <kernel/elf.h>
++#include <kernel/init.h>
++#include <kernel/uaccess.h>
++#include <kernel/panic.h>
++#include <kernel/uart.h>
++#include <uapi/errno.h>
++#include "../kernel/proc_internal.h"
++#include "../mm/aspace_internal.h"
++extern const unsigned char init_elf_start[], init_elf_end[];
++static int fail_after = -1;
++void *__real_page_alloc(void);
++void *__wrap_page_alloc(void)
++{
++    if (fail_after == 0) { fail_after = -1; return NULL; }
++    if (fail_after > 0) --fail_after;
++    return __real_page_alloc();
++}
++static void require(int condition) { if (!condition) panic("init loader selftest"); }
++static void put64(uint8_t *p, uint64_t v)
++{ for (unsigned i = 0; i < 8; ++i) p[i] = (uint8_t)(v >> (8 * i)); }
++static uint64_t get64(const uint8_t *p)
++{ uint64_t v = 0; for (unsigned i = 0; i < 8; ++i) v |= (uint64_t)p[i] << (8 * i); return v; }
++static void empty(void)
++{
++    size_t ready;
++    struct procinfo_v1 info[NPROC];
++    require(!proc_ready_count(&ready) && !ready && !proc_current());
++    require(proc_snapshot(info, NPROC) == 0);
++}
++void init_loader_selftest(void)
++{
++    size_t length = init_elf_end - init_elf_start;
++    uint64_t baseline = page_free_count();
++    size_t rounded = (length + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
++    /* Static scratch avoids consuming allocator pages while checking leaks. */
++    static uint8_t copy[65536];
++    require(length <= sizeof copy && rounded <= sizeof copy);
++    for (unsigned test = 0; test < 9; ++test) {
++        for (size_t i = 0; i < length; ++i) copy[i] = init_elf_start[i];
++        size_t size = length;
++        uint64_t ph = get64(copy + 32);
++        require(ph <= length - 56);
++        switch (test) {
++        case 0: size = 63; break;
++        case 1: copy[0] = 0; break;
++        case 2: copy[18] = 0; break;
++        case 3: put64(copy + 32, UINT64_MAX - 8); break;
++        case 4: copy[ph + 4] = 7; break;
++        case 5: put64(copy + ph + 32, UINT64_MAX); break;
++        case 6: put64(copy + 24, AS_USER_END - 16); break;
++        case 7: put64(copy + ph + 16, AS_USER_END - PAGE_SIZE); break;
++        case 8: copy[ph] = 3; break;
++        }
++        struct aspace *as = (struct aspace *)(uintptr_t)1;
++        require(as_load_elf(copy, size, &as) == -ENOEXEC && !as);
++        require(page_free_count() == baseline);
++    }
++    uart_puts("Init test: malformed ELF rejection OK\n");
++    unsigned failures = 0;
++    for (int allocation = 0; allocation < 128; ++allocation) {
++        struct proc *p = (struct proc *)(uintptr_t)1;
++        fail_after = allocation;
++        int result = init_spawn_image(init_elf_start, length, &p);
++        fail_after = -1;
++        if (!result) {
++            require(p && proc_trapframe(p)->epc == 0x1000);
++            struct aspace *as = proc_aspace(p);
++            uint64_t pa, flags;
++            require(!pt_lookup(as->root, 0x1000, &pa, &flags));
++            require((flags & (PT_U | PT_R | PT_W | PT_X)) == (PT_U | PT_R | PT_X));
++            require(!pt_lookup(as->root, AS_USER_END - PAGE_SIZE, &pa, &flags));
++            require((flags & (PT_U | PT_R | PT_W | PT_X)) == (PT_U | PT_R | PT_W));
++            require(pt_lookup(as->root, AS_USER_END - 5 * PAGE_SIZE, &pa, &flags) == -ENOENT);
++            uint64_t words[2] = {1, 1};
++            require(!copyin(as, words, proc_trapframe(p)->sp, sizeof words));
++            require(!words[0] && !words[1] && !(proc_trapframe(p)->sp & 15));
++            require(!proc_unpublish_runnable(p));
++            require(!proc_unbind_aspace(p));
++            proc_release_slot(p);
++            require(page_free_count() == baseline);
++            empty();
++            break;
++        }
++        require(result == -ENOMEM && !p && page_free_count() == baseline);
++        empty();
++        ++failures;
++    }
++    require(failures > 8 && failures < 128);
++    uart_puts("Init test: allocation rollback and W^X stack guard OK\n");
++}
++static struct proc *tracked;
++static uint64_t expected_pages, ticks;
++static int reported;
++void init_probe_track(struct proc *p)
++{
++    tracked = p;
++    /* Successful load owns exactly the pages missing from the baseline.
++     * Capture baseline before construction in init_boot_start instead. */
++    extern uint64_t init_probe_baseline;
++    expected_pages = init_probe_baseline;
++}
++uint64_t init_probe_baseline;
++void init_probe_idle(void)
++{
++    if (reported || !tracked || proc_current() || tracked->state != ZOMBIE) return;
++    if (tracked->aspace || tracked->kstack || tracked->trapframe) return;
++    require(tracked->exit_status == 7 && page_free_count() == expected_pages);
++    if (++ticks < 8) return;
++    reported = 1;
++    uart_puts("Init test: real U-mode BSS exit 7 and page recovery OK\n");
++    uart_puts("Init test: eight post-exit idle ticks OK\n");
++}

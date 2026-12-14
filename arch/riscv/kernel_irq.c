@@ -27,6 +27,10 @@ void arch_kernel_irq_dispatch(uint64_t cause, uint64_t epc,
 #endif
         arch_timer_rearm();
         proc_tick(false);
+#ifdef H2_INIT_PROBE
+        extern void init_probe_idle(void);
+        init_probe_idle();
+#endif
 #ifdef H2_BOOT_VERIFY
         static unsigned observed;
         if (observed < 8 && ++observed == 8)
