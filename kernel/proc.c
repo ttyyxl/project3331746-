@@ -739,6 +739,65 @@ int proc_bind_aspace(struct proc *p, struct aspace *as)
     return 0;
 }
 
+int proc_exec_commit(struct aspace *next, struct aspace **old_out)
+{
+    require_initialized();
+    if (old_out == NULL)
+        return -EINVAL;
+    *old_out = NULL;
+    if (next == NULL)
+        return -EINVAL;
+
+    /* Validate A's borrowed getter outside table_lock, matching the existing
+     * publish/bind protocol.  The current process owns old_as throughout this
+     * S-mode syscall continuation on the single-hart kernel. */
+    struct trapframe *next_tf = as_trapframe(next);
+    if (next_tf == NULL ||
+        ((uintptr_t)next_tf % _Alignof(struct trapframe)) != 0)
+        return -EINVAL;
+
+    struct proc *p = proc_current();
+    if (p == NULL)
+        return -EAGAIN;
+    struct aspace *old = p->aspace;
+    struct trapframe *old_tf = p->trapframe;
+    if (old == NULL || old_tf == NULL || old == next ||
+        as_trapframe(old) != old_tf || next_tf == old_tf)
+        return -EINVAL;
+
+    spin_lock(&table_lock);
+    size_t i = slot_index(p);
+    if (i == NPROC || current_proc != p || p->state != RUNNING) {
+        spin_unlock(&table_lock);
+        return -EAGAIN;
+    }
+    if (stacks[i].busy || stacks[i].base == NULL ||
+        p->kstack != stacks[i].base) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+    if (p->aspace != old || p->trapframe != old_tf) {
+        spin_unlock(&table_lock);
+        return -EBUSY;
+    }
+
+    /* An address space may have exactly one process owner. */
+    for (size_t j = 0; j < NPROC; ++j) {
+        if (proc_table[j].aspace == next) {
+            spin_unlock(&table_lock);
+            return -EBUSY;
+        }
+    }
+
+    /* Publish the new pair as one process-table transaction.  PID, parent,
+     * kernel stack, FD/cwd ownership, counters and scheduler state are intact. */
+    p->aspace = next;
+    p->trapframe = next_tf;
+    *old_out = old;
+    spin_unlock(&table_lock);
+    return 0;
+}
+
 int proc_unbind_aspace(struct proc *p)
 {
     require_initialized();

@@ -170,6 +170,17 @@ struct trapframe *proc_trapframe(struct proc *p);
  */
 int proc_bind_aspace(struct proc *p, struct aspace *as);
 int proc_unbind_aspace(struct proc *p);
+/*
+ * Atomically replace the current RUNNING process's address-space/trapframe
+ * pair.  On success, ownership of next transfers to the process and the old
+ * address space is returned through old_out for destruction by the caller
+ * after the table lock is released.  On failure, next remains caller-owned
+ * and the process binding is unchanged.  This does not destroy either space;
+ * the caller must wait until the old user page table is inactive before
+ * destroying old_out (the normal U-trap path has already switched to kernel
+ * satp before entering the syscall dispatcher).
+ */
+int proc_exec_commit(struct aspace *next, struct aspace **old_out);
 /* One-past-end of the owned 4096-byte kernel stack, 16-byte aligned.
  * Returns 0 for NULL, foreign/UNUSED slots or unavailable/invalid stacks.
  * Borrowed address: caller must keep the process and its stack alive.
