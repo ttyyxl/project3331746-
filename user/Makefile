@@ -8,38 +8,54 @@ PYTHON ?= python3
 OUT ?= ../build/user
 
 TARGET_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
-CPPFLAGS := -I../include
+CPPFLAGS := -Iinclude -I../include
 CFLAGS := $(TARGET_FLAGS) -std=c11 -O2 -g -ffreestanding -fno-builtin \
           -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables \
           -Wall -Wextra -Werror
 LDFLAGS := $(TARGET_FLAGS) -nostdlib -static -no-pie \
            -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld
 
-.PHONY: all check inspect embed
-all: $(OUT)/init.elf
+.PHONY: all check inspect embed clean
+all: $(OUT)/init.elf $(OUT)/syscall_probe.elf
 
 $(OUT):
 	mkdir -p "$@"
 
-$(OUT)/crt0.o: crt0.S ../include/uapi/syscall.h | $(OUT)
+$(OUT)/crt0.o: crt0.S | $(OUT)
 	$(CC) $(CPPFLAGS) $(TARGET_FLAGS) -ffreestanding -fno-pic -fno-pie -c $< -o $@
+
+$(OUT)/ulib.o: syscall.c include/ulib.h ../include/uapi/syscall.h ../include/uapi/abi.h | $(OUT)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(OUT)/init.o: init.c | $(OUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(OUT)/init.elf: $(OUT)/crt0.o $(OUT)/init.o user.ld
-	$(CC) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/init.o -o $@
+$(OUT)/syscall_probe.o: syscall_probe.c include/ulib.h ../include/uapi/abi.h | $(OUT)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-check: $(OUT)/init.elf
+$(OUT)/init.elf: $(OUT)/crt0.o $(OUT)/init.o $(OUT)/ulib.o user.ld
+	$(CC) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/init.o $(OUT)/ulib.o -o $@
+
+$(OUT)/syscall_probe.elf: $(OUT)/crt0.o $(OUT)/syscall_probe.o $(OUT)/ulib.o user.ld
+	$(CC) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/syscall_probe.o $(OUT)/ulib.o -o $@
+
+check: $(OUT)/init.elf $(OUT)/syscall_probe.elf
 	$(PYTHON) ../tools/check_user_elf.py $(OUT)/init.elf
+	$(PYTHON) ../tools/check_user_elf.py $(OUT)/syscall_probe.elf
 
-inspect: $(OUT)/init.elf
+inspect: $(OUT)/init.elf $(OUT)/syscall_probe.elf
 	$(READELF) -h -l -s $(OUT)/init.elf
+	$(READELF) -h -l -s $(OUT)/syscall_probe.elf
 
 # Preparation only: A must explicitly integrate this object into its build.
-# Symbols: _binary_init_elf_start / _binary_init_elf_end / _binary_init_elf_size.
+# Keep the existing init blob symbols stable for A's loader integration.
 embed: $(OUT)/init_blob.o
 
 $(OUT)/init_blob.o: $(OUT)/init.elf
 	cd "$(OUT)" && $(LD) -r -b binary init.elf -o init_blob.o
 	$(OBJCOPY) --rename-section .data=.rodata.user_init,alloc,load,readonly,data,contents $@
+
+clean:
+	rm -f "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
+	      "$(OUT)/syscall_probe.o" "$(OUT)/init.elf" \
+	      "$(OUT)/syscall_probe.elf" "$(OUT)/init_blob.o"
