@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := h2-fork h2-fork-fault h2-user normal page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
+VALID_MODES := h2-fork h2-fork-fault h2-user normal exec-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -106,20 +106,31 @@ ifeq ($(MODE),h2-fork-fault)
 CFLAGS += -DH2_CHILD_FAULT
 endif
 
-ifeq ($(MODE),normal)
+ifneq ($(filter normal exec-probe,$(MODE)),)
 CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections
 SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
 SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
 HEADERS += $(wildcard kernel/*.h)
 SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
-SOURCES += kernel/syscall.c kernel/init.c kernel/init_image.S mm/elf.c
+SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
 INIT_ELF := $(BUILD)/init.elf
+INIT_USER_SOURCE := user/init.c
 INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
 INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
 CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
-$(INIT_ELF): user/crt0.S user/init.c user/user.ld include/uapi/syscall.h
+ifeq ($(MODE),exec-probe)
+EXEC_TARGET_ELF := $(BUILD)/exec_target.elf
+CFLAGS += -DH2_EXEC_PROBE -DEXEC_TARGET_ELF_PATH='"$(EXEC_TARGET_ELF)"'
+INIT_USER_SOURCE := tests/exec_probe_init.c
+SOURCES += tests/exec_probe_kernel.c tests/exec_probe_target_image.S
+$(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/user.ld include/uapi/syscall.h
 	mkdir -p $(BUILD)
-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c -o $@
+	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c -o $@
+$(KERNEL): $(EXEC_TARGET_ELF)
+endif
+$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/user.ld include/uapi/syscall.h
+	mkdir -p $(BUILD)
+	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) -o $@
 $(KERNEL): $(INIT_ELF)
 ifeq ($(INIT_VERIFY),1)
 CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc

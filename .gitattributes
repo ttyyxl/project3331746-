@@ -15,3 +15,8 @@ docs/evidence/H2_BOOT_IDLE/candidate.diff -whitespace
 docs/evidence/H2_INIT_ELF/** -text
 docs/evidence/H2_INIT_ELF/**/*.log -whitespace
 docs/evidence/H2_INIT_ELF/candidate.diff -whitespace
+docs/evidence/H2_EXEC_INDEPENDENT/** -text
+docs/evidence/H2_EXEC_INDEPENDENT/**/*.log -whitespace
+docs/evidence/H2_EXEC_INTEGRATION/** -text
+docs/evidence/H2_EXEC_INTEGRATION/**/*.log -whitespace
+docs/evidence/H2_EXEC_INTEGRATION/B_EXEC.patch -whitespace

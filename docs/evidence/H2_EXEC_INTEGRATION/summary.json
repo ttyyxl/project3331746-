@@ -1,0 +1,48 @@
+{
+  "base_commit": "099c8604baf6e01babff9aed95c3f9670ab61e48",
+  "b_review_commit": "258e26995cc3a98d3ec2f97d45dd3efa3e2b8ccb",
+  "result": "PASS",
+  "regression_modes": [
+    "context",
+    "context-paging",
+    "h2-irq",
+    "h2-irq-paging",
+    "h2-irq-fault",
+    "h2-idle",
+    "h2-idle-paging",
+    "h2-user",
+    "h2-fork",
+    "h2-fork-fault",
+    "aspace"
+  ],
+  "applied_modes": [
+    "normal",
+    "exec-probe"
+  ],
+  "source_sha256": {
+    "Makefile": "e6cc3d09dbc5cd1781879aa37d5228a270138e36be4042a50d89e943734725ea",
+    "docs/handoff/B_P2_04_EXEC_CORE.md": "017eb4c99222bde8b3a6f3c567e709fd8c583bb3e3f2a892ca82bb01d3bda5b0",
+    "docs/handoff/B_P2_04_EXEC_PROBE.md": "fe5e315c7768f679e9ca9df93b18fa8dd5f9091af46f89a427e5bf80513a283b",
+    "include/kernel/exec.h": "609ed1c6c7484775e5ad1578b67675e0c4114bece7e3aa3817f923e3b8a50024",
+    "include/kernel/proc.h": "ccdea0d4a033e6f757e499ffb4a3c209500a5472dff8e6c324ce4b42080406fb",
+    "kernel/exec.c": "6a196c8164008ee1a9dd1e0e9c21899efb3fc0628e9ab06b49cf344bd5923069",
+    "kernel/proc.c": "53e1e7471d4652f42de47df85df7c9aea0e6bf16adf39e9b25c5f7729932c06c",
+    "kernel/syscall.c": "e57f31fc2d01787061fc9ed7593ae1e39fa405645e706f270edf8b048b28bae6",
+    "tests/exec_image_host_selftest.c": "4e0d90bd3e2a6ccf9334188cc87a1092989930487b6fbf935bd77aab9fdde380",
+    "tests/exec_probe_init.c": "ac3ea617cd6e504cc3875e52d4e070424aec80426daea44894ff5a663d68772c",
+    "tests/exec_probe_kernel.c": "6770a828b447e5cbfb18cb59e6e06dcccab1bf9fd66f3d68dce2805ed0a4281c",
+    "tests/exec_probe_target.c": "fbe20c84657fac29104a7747095ccae176d6bae6a23a805ba532e277924559fb",
+    "tests/exec_probe_target_image.S": "cfff5b491efa37712bdbd44ace5dbce7650f14dfb79e0fcc087c6a7fb40f3c15",
+    "tests/host_include/kernel/uaccess.h": "47773eef3618fca43c92ad47f28cc77ddb31d48f91b22c53752cce2dd082c16b",
+    "tests/phase2_linux_context.c": "63080f935ba740098838607dbde06945d02efe9d579d244a044a2877b473f613",
+    "tests/proc_exec_commit_host_selftest.c": "96f64336eebfde3c5c98412b50f79d0c20815365795838c2beee914dbfb298a5",
+    "tests/test_exec_image_host.py": "4c3300f93e791dadabf4ae47ce8ca4fc8e614b0045eb404ab48dc6ddf1b35b14",
+    "tests/test_exec_probe_config.py": "e6b555798b12c53f2d398273fb9fbbd9b1ffa2548916f19fa85af40df8c77402",
+    "tests/test_proc_exec_commit_host.py": "77139de1e2461150cf2edc7b258bc16ae10783ece47bdc1cc040e2c126e192ba"
+  },
+  "scope": "Embedded-image Exec core, rollback, argv, repeated replacement and timer/sleep path.",
+  "limits": [
+    "Production SYS_EXEC remains ENOSYS.",
+    "No disk-backed Exec or non-empty FD/cwd acceptance."
+  ]
+}
