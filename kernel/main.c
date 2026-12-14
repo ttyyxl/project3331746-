@@ -6,6 +6,7 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
+#include <uapi/errno.h>
 
 #ifdef TEST_PAGE
 void page_selftest(void);
@@ -193,6 +194,78 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     long_path[39] = 0;
     if (namei(long_path, 0, nb2) == 0) uart_puts("PASS: 超长名已拒绝\n");
     else uart_puts("FAIL: 超长名未被拒绝\n");
+    // 5) mkdir：创建目录并验证类型 + "." / ".."（第 2 次启动时应为 EEXIST）
+    int mr = fs_mkdir("/d1");
+    if (mr == 0) uart_puts("PASS: mkdir /d1\n");
+    else if (mr == -EEXIST) uart_puts("PASS: mkdir /d1 已存在(第2次启动)\n");
+    else uart_puts("FAIL: mkdir /d1\n");
+
+    struct inode *d1 = namei("/d1", 0, name_buf);
+    if (d1) {
+        if (d1->disk_inode.type == 2) uart_puts("PASS: /d1 type=dir\n");
+        else uart_puts("FAIL: /d1 type\n");
+        uint8_t dbuf[64];
+        int dn = fs_read(d1, 0, dbuf, 64);
+        struct disk_dirent_v1 *dde = (struct disk_dirent_v1 *)dbuf;
+        if (dn == 64 && dde[0].ino == d1->ino && dde[0].name[0]=='.' && dde[0].name[1]==0
+                      && dde[1].ino == 1 && dde[1].name[0]=='.' && dde[1].name[1]=='.'
+                      && dde[1].name[2]==0)
+            uart_puts("PASS: /d1 has . and ..\n");
+        else
+            uart_puts("FAIL: /d1 dot entries\n");
+        inode_put(d1);
+    } else {
+        uart_puts("FAIL: find /d1\n");
+    }
+
+    // 6) mkdir 边界："." / 多级路径必须被拒绝
+    if (fs_mkdir(".") != 0) uart_puts("PASS: mkdir . 已拒绝\n");
+    else uart_puts("FAIL: mkdir . 未拒绝\n");
+    if (fs_mkdir("/a/b") != 0) uart_puts("PASS: mkdir 多级已拒绝\n");
+    else uart_puts("FAIL: mkdir 多级未拒绝\n");
+
+    // 7) 非空目录 unlink 必须失败：先 mkdir /d2 再借内部接口塞一项
+    //    （本阶段还没有"在子目录里建文件"的能力，只能用 dir_link 制造条件）
+    if (fs_mkdir("/d2") == 0) {
+        struct inode *d2 = namei("/d2", 0, name_buf);
+        if (d2) {
+            dir_link(d2, "inner", 1);
+            inode_put(d2);
+        }
+    }
+    if (fs_unlink("/d2") == -ENOTEMPTY) uart_puts("PASS: unlink 非空目录已拒绝\n");
+    else uart_puts("FAIL: unlink 非空目录\n");
+
+    // 8) 空目录删除：每次启动都重建 /d3 再删
+    if (fs_mkdir("/d3") == 0) {
+        if (fs_unlink("/d3") == 0) uart_puts("PASS: unlink 空目录\n");
+        else uart_puts("FAIL: unlink 空目录\n");
+        if (namei("/d3", 0, name_buf) == 0) uart_puts("PASS: /d3 已删除\n");
+        else uart_puts("FAIL: /d3 仍存在\n");
+    } else {
+        uart_puts("FAIL: mkdir /d3\n");
+    }
+
+    // 9) 文件删除：先建文件并写入（占块），再验证 dirent 与块都清理
+    struct inode *df = create("/del.txt", 1);
+    if (df) {
+        fs_write(df, 0, "deleteme!", 9);
+        inode_put(df);
+        if (fs_unlink("/del.txt") == 0) uart_puts("PASS: unlink /del.txt\n");
+        else uart_puts("FAIL: unlink /del.txt\n");
+        if (namei("/del.txt", 0, name_buf) == 0) uart_puts("PASS: /del.txt 已删除\n");
+        else uart_puts("FAIL: /del.txt 仍存在\n");
+    } else {
+        uart_puts("FAIL: create /del.txt\n");
+    }
+
+    // 10) unlink 边界：不存在 / 空路径 / "." 必须被拒绝
+    if (fs_unlink("/noexist") == -ENOENT) uart_puts("PASS: unlink 不存在已拒绝\n");
+    else uart_puts("FAIL: unlink 不存在\n");
+    if (fs_unlink("/") == -EINVAL) uart_puts("PASS: unlink / 已拒绝\n");
+    else uart_puts("FAIL: unlink /\n");
+    if (fs_unlink(".") == -EINVAL) uart_puts("PASS: unlink . 已拒绝\n");
+    else uart_puts("FAIL: unlink .\n");
         uart_puts("HB1: block and buffer cache ready\n");
     } else {
         uart_puts("HB1: block device unavailable\n");
