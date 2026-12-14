@@ -67,7 +67,8 @@ void block_free(uint32_t bno);
 
 // 目录操作
 int dir_link(struct inode *dp, char *name, uint32_t ino);
-
+int fs_mkdir(char *path);    // 创建目录（含 "." / ".."），失败返回 -E*
+int fs_unlink(char *path);   // 删除文件或空目录，失败返回 -E*
 // 文件读写接口
 int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
 int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);

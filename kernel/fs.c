@@ -297,6 +297,155 @@ struct inode* create(char *path, uint16_t type) {
 
     return ip;    // 引用所有权：调用者 put 一次即完全释放，不再需要额外 inode_get
 }
+// ---------------- 目录的创建与删除 ----------------
+// 创建目录：分配目录 inode -> 分配首块并预置 "." / ".." -> 链入父目录。
+// 任意一步失败都回滚已分配的资源（inode / 数据块），不留半成品。
+int fs_mkdir(char *path) {
+    char name[28];
+    struct inode *dp;
+    struct inode *ip;
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+    uint32_t ino, bno;
+    int r;
+
+    if (path_extract(path, name) != 0) return -EINVAL;
+    // "." / ".." 是目录内部条目，不允许作为新建名
+    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0)))
+        return -EINVAL;
+
+    dp = fs_root();                          // 借用，不增加引用
+    if (dir_lookup(dp, name, 0) != 0) return -EEXIST;
+
+    ino = inode_alloc();
+    if (ino == 0) return -ENOSPC;            // inode 耗尽
+
+    ip = inode_by_ino(ino);                  // 到手 ref == 1
+    if (!ip) return -ENOSPC;                 // 缓存槽满，与 create 行为一致
+
+    ip->disk_inode.type = 2;
+    ip->disk_inode.nlink = 1;
+    ip->disk_inode.size = 0;
+    for (int i = 0; i < 8; i++) ip->disk_inode.direct[i] = 0;
+    ip->disk_inode.indirect = 0;
+
+    // 首块：slot0="." slot1=".."，其余清零。size 记 512（占满整块），
+    // 与 mkfs 根目录、dir_link 扩容保持同一约定，扩容索引才不会错位。
+    bno = block_alloc();
+    if (bno == 0) {
+        ip->disk_inode.type = 0;             // 回滚：归还 inode
+        ip->disk_inode.nlink = 0;
+        iupdate(ip);
+        inode_put(ip);
+        return -ENOSPC;
+    }
+    b = bread(bno);
+    for (int i = 0; i < 512; i++) b->data[i] = 0;
+    de = (struct disk_dirent_v1 *)b->data;
+    de[0].ino = ino;
+    strncpy(de[0].name, ".", 28);
+    de[1].ino = dp->ino;                     // ".." 指向父目录（本阶段恒为根 ino=1）
+    strncpy(de[1].name, "..", 28);
+    b->dirty = 1;
+    bwrite(b);
+
+    ip->disk_inode.direct[0] = bno;
+    ip->disk_inode.size = 512;
+    iupdate(ip);
+
+    r = dir_link(dp, name, ino);
+    if (r != 0) {
+        block_free(bno);                     // 回滚：归还首块
+        ip->disk_inode.type = 0;
+        ip->disk_inode.nlink = 0;
+        ip->disk_inode.size = 0;
+        ip->disk_inode.direct[0] = 0;
+        iupdate(ip);
+        inode_put(ip);
+        return r;
+    }
+
+    inode_put(ip);                           // 成功：调用方不持有引用
+    return 0;
+}
+
+// 删除文件或空目录。
+// 顺序刻意：先清 dirent（名字立即消失）-> 回收数据块 -> 重置 inode。
+// 中途崩溃只"泄漏"块，绝不留指向已释放 inode 的悬空目录项。
+int fs_unlink(char *path) {
+    char name[28];
+    struct inode *dp = 0;
+    struct inode *ip;
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+    uint32_t off, i;
+    int r = 0;
+
+    if (path_extract(path, name) != 0) return -EINVAL;
+    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0)))
+        return -EINVAL;                      // 不允许删 "." / ".."
+
+    ip = namei(path, &dp, name);
+    if (!ip) return -ENOENT;                 // 失败时 dp 必为 0，无引用要回收
+
+    // 有打开的 file 引用时拒绝：避免 inode 被重分配后 file 指向错对象
+    for (i = 0; i < MAX_INODES; i++) {
+        if (file_table[i].ref > 0 && file_table[i].ip == ip) {
+            r = -EBUSY;
+            goto out;
+        }
+    }
+    if (ip->ino == 1) {                      // 根目录不可删
+        r = -EPERM;
+        goto out;
+    }
+    // 目录为空的判定：首块 slot 2..15 全部 ino == 0
+    // （dir_link 总是先填满首块再扩容，扫首块即完备，与 size 无关）
+    if (ip->disk_inode.type == 2) {
+        b = bread(ip->disk_inode.direct[0]);
+        de = (struct disk_dirent_v1 *)b->data;
+        for (i = 2; i < 512 / sizeof(struct disk_dirent_v1); i++) {
+            if (de[i].ino != 0) {
+                r = -ENOTEMPTY;
+                goto out;
+            }
+        }
+    }
+
+    // 1) 清除父目录中的 dirent
+    if (dir_lookup(dp, name, &off) == 0) {
+        r = -ENOENT;                         // 理论不可达：namei 刚刚找到
+        goto out;
+    }
+    b = bread(dp->disk_inode.direct[off / 512]);
+    de = (struct disk_dirent_v1 *)(b->data + (off % 512));
+    de->ino = 0;
+    de->name[0] = 0;
+    b->dirty = 1;
+    bwrite(b);
+
+    // 2) 回收数据块（目录至多 direct[0] 一块；文件最多 8 块）
+    if (ip->disk_inode.type == 2) {
+        if (ip->disk_inode.direct[0] != 0) block_free(ip->disk_inode.direct[0]);
+    } else {
+        for (i = 0; i < 8; i++)
+            if (ip->disk_inode.direct[i] != 0) block_free(ip->disk_inode.direct[i]);
+    }
+
+    // 3) 重置 inode 为空闲，代际号 +1 标记一次回收
+    ip->disk_inode.type = 0;
+    ip->disk_inode.nlink = 0;
+    ip->disk_inode.size = 0;
+    for (i = 0; i < 8; i++) ip->disk_inode.direct[i] = 0;
+    ip->disk_inode.indirect = 0;
+    ip->disk_inode.generation++;
+    iupdate(ip);
+
+out:
+    inode_put(ip);
+    if (dp) inode_put(dp);
+    return r;
+}
 // 辅助函数：根据 inode 和逻辑块号，找到真实的物理块号
 // 逻辑块号：文件内的第几个 512 字节块 (从 0 开始)
 static uint32_t bmap(struct inode *ip, uint32_t bn) {
