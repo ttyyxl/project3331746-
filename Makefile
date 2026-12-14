@@ -15,7 +15,7 @@ CFLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie
 CFLAGS += -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
 
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c
-SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c
+SOURCES += kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c kernel/fs.c
 HEADERS := $(wildcard include/kernel/*.h) $(wildcard mm/*.h drivers/*.h include/uapi/*.h include/shared/*.h)
 
 ifeq ($(MODE),page)
@@ -50,7 +50,7 @@ $(KERNEL): $(SOURCES) $(HEADERS) arch/riscv/kernel.ld Makefile
 	$(CC) $(CFLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map $(SOURCES) -o $@
 
 run: $(KERNEL)
-	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel $(KERNEL)
+	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel $(KERNEL) -global virtio-mmio.force-legacy=false -drive file=base.img,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0
 
 clean:
 	rm -f $(KERNEL) $(BUILD)/kernel.map

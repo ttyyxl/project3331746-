@@ -46,10 +46,6 @@ struct inode* namei(char *path, struct inode **iparent, char *name);
 // 创建文件：如果成功，返回带有引用的新 inode 指针
 struct inode* create(char *path, uint16_t type);
 
-// 文件读写
-int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
-int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
-
 // 目录操作
 int dir_link(struct inode *dp, char *name, uint32_t ino);
 // 读写接口
