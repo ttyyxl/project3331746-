@@ -1,0 +1,48 @@
+LitheOS B Independent H2 Acceptance Record
+
+Test: H2 User Mode Preemption
+Date: 2026-12-14
+Fixed H2 Commit:
+73f459bbde7fd18a81a208a81cefb04ffbca4efc
+
+B Baseline:
+d6483b29081fafab98157c393a9b2aa31bc5166a
+
+Command:
+make -B MODE=h2-user run
+
+Environment:
+Ubuntu 22.04.5
+RV64 QEMU virt
+OpenSBI v0.9
+128 MiB RAM
+Single hart
+
+Observed Serial Output:
+
+Kernel page table layout: OK
+Sv39 kernel paging enabled: OK
+Kernel DMA address checks: OK
+Paged UART and allocator selftest: OK
+TLB remap selftest: OK
+H2: both U tasks getpid and private stacks OK
+H2: four U slices A B A B and resume A OK
+H2: user preemption PASS
+
+Result: PASS
+
+Verified:
+1. Two U-mode tasks started successfully.
+2. Independent user stacks.
+3. Hardware timer-driven time-slice preemption.
+4. A/B alternating execution.
+5. Previously preempted task resumed successfully.
+
+QEMU remained waiting after the PASS marker.
+It was manually stopped after test completion.
+
+Evidence Type:
+Acceptance record transcribed from the actual terminal output
+provided during independent review.
+
+This file is not an original raw serial capture.

@@ -1,0 +1,177 @@
+diff --git a/Makefile b/Makefile
+index 6524a2e..35b959e 100644
+--- a/Makefile
++++ b/Makefile
+@@ -106,6 +106,13 @@ ifeq ($(MODE),h2-fork-fault)
+ CFLAGS += -DH2_CHILD_FAULT
+ endif
+ 
++ifeq ($(MODE),normal)
++CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections
++SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
++SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
++HEADERS += $(wildcard kernel/*.h)
++endif
++
+ .PHONY: all run clean
+ all: $(KERNEL)
+ 
+diff --git a/arch/riscv/kernel_irq.c b/arch/riscv/kernel_irq.c
+index 35858a1..54d1842 100644
+--- a/arch/riscv/kernel_irq.c
++++ b/arch/riscv/kernel_irq.c
+@@ -2,6 +2,9 @@
+ #include <kernel/arch.h>
+ #include <kernel/proc.h>
+ #include <kernel/panic.h>
++#ifdef H2_BOOT_VERIFY
++#include <kernel/uart.h>
++#endif
+ 
+ _Noreturn void arch_kernel_fault(uint64_t, uint64_t, uint64_t, uint64_t);
+ 
+@@ -24,6 +27,11 @@ void arch_kernel_irq_dispatch(uint64_t cause, uint64_t epc,
+ #endif
+         arch_timer_rearm();
+         proc_tick(false);
++#ifdef H2_BOOT_VERIFY
++        static unsigned observed;
++        if (observed < 8 && ++observed == 8)
++            uart_puts("H2: eight timer ticks OK\n");
++#endif
+ #ifdef H2_IDLE_PROBE
+         extern void h2_idle_observe(void);
+         h2_idle_observe();
+diff --git a/drivers/virtio_blk.c b/drivers/virtio_blk.c
+index fd9a391..7e79694 100644
+--- a/drivers/virtio_blk.c
++++ b/drivers/virtio_blk.c
+@@ -46,7 +46,7 @@ static void reg_write(unsigned offset, uint32_t value)
+ /* Only driver-owned, page-allocated buffers reach this helper. */
+ static uint64_t dma_address(const void *memory, uint64_t length)
+ {
+-#ifdef TEST_BLOCK_PAGING
++#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
+     uint64_t physical;
+     if (kernel_dma_address(memory, length, &physical) != 0)
+         panic("invalid block DMA mapping");
+@@ -112,7 +112,7 @@ static int early_failure(int error)
+ 
+ static int unsupported_address_mode(uint64_t satp)
+ {
+-#ifdef TEST_BLOCK_PAGING
++#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
+     return (satp >> 60) != 8;
+ #else
+     return satp != 0;
+@@ -263,7 +263,12 @@ static int block_transfer(blkno_t bno, void *dst512,
+     __asm__ volatile("csrr %0, satp" : "=r"(satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
++#ifdef H2_BOOT
++    /* Single hart: polling holds SIE off. STIE may stay armed. */
++    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
++#else
+     if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
++#endif
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }
+@@ -466,7 +471,12 @@ int storage_fence(void)
+     __asm__ volatile("csrr %0, satp" : "=r"(satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
++#ifdef H2_BOOT
++    /* Single hart: polling holds SIE off. STIE may stay armed. */
++    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
++#else
+     if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
++#endif
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }
+diff --git a/kernel/main.c b/kernel/main.c
+index 673094b..a964dfb 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -6,6 +6,11 @@
+ #include <kernel/panic.h>
+ #include <kernel/uart.h>
+ 
++#ifdef H2_BOOT
++#include <kernel/proc.h>
++void kernel_paging_selftest(void);
++#endif
++
+ #ifdef TEST_PAGE
+ void page_selftest(void);
+ #endif
+@@ -88,7 +93,13 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
+ 
+     irq_selftest();
+     page_init(dtb_addr);
+-    if (block_init() == 0) {
++#ifdef H2_BOOT
++    arch_trap_init();
++    kernel_paging_selftest();
++    proc_init();
++#endif
++    int disk_status = block_init();
++    if (disk_status == 0) {
+         binit();
+         uart_puts("HB1: block and buffer cache ready\n");
+     } else {
+@@ -130,7 +141,40 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
+ 
+     uart_puts("Early platform interfaces: OK\n");
+ 
++#ifdef H2_BOOT
++    arch_kernel_vector_restore();
++    arch_timer_init(100000);
++#ifdef H2_BOOT_VERIFY
++    if (disk_status == 0) {
++        static uint8_t sector[512];
++        for (unsigned i = 0; i < 2; ++i) {
++            uint64_t flags = i ? ARCH_SSTATUS_SIE : 0;
++            arch_irq_restore(flags);
++            if (block_read(1, sector) != 0 || (read_sstatus() & ARCH_SSTATUS_SIE) != flags)
++                panic("H2 boot: read or SIE");
++            (void)arch_irq_save();
++            uint64_t mask;
++            __asm__ volatile("csrr %0, sie" : "=r"(mask));
++            if (mask != (1UL << 5))
++                panic("H2 boot: STIE");
++            uint32_t crc = 0xffffffffU;
++            for (unsigned j = 0; j < sizeof sector; ++j) {
++                crc ^= sector[j];
++                for (unsigned k = 0; k < 8; ++k)
++                    crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320U : 0);
++            }
++            if ((~crc) != H2_SECTOR_CRC)
++                panic("H2 boot: sector CRC");
++            sector[0] ^= 1;
++        }
++        uart_puts("H2: timer disk read and SIE OK\n");
++    }
++#endif
++    uart_puts("H2: starting scheduler\n");
++    proc_scheduler_start();
++#else
+     for (;;) {
+         __asm__ volatile("wfi");
+     }
++#endif
+ }
+diff --git a/mm/kvm.c b/mm/kvm.c
+index c68f7e3..f77abbc 100644
+--- a/mm/kvm.c
++++ b/mm/kvm.c
+@@ -110,7 +110,7 @@ void kernel_paging_selftest(void)
+      */
+     identity_map(readonly_limit, 0x88000000UL, PT_R | PT_W);
+     identity_map(0x10000000UL, 0x10001000UL, PT_R | PT_W);
+-#ifdef TEST_BLOCK_MMIO
++#if defined(TEST_BLOCK_MMIO) || defined(H2_BOOT)
+     /* Fixed QEMU virt transport slots; supervisor RW, never executable. */
+     identity_map(0x10001000UL, 0x10009000UL, PT_R | PT_W);
+     for (uintptr_t address = 0x10001000UL;

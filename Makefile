@@ -106,6 +106,13 @@ ifeq ($(MODE),h2-fork-fault)
 CFLAGS += -DH2_CHILD_FAULT
 endif
 
+ifeq ($(MODE),normal)
+CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections
+SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
+SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
+HEADERS += $(wildcard kernel/*.h)
+endif
+
 .PHONY: all run clean
 all: $(KERNEL)
 

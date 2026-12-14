@@ -2,6 +2,9 @@
 #include <kernel/arch.h>
 #include <kernel/proc.h>
 #include <kernel/panic.h>
+#ifdef H2_BOOT_VERIFY
+#include <kernel/uart.h>
+#endif
 
 _Noreturn void arch_kernel_fault(uint64_t, uint64_t, uint64_t, uint64_t);
 
@@ -24,6 +27,11 @@ void arch_kernel_irq_dispatch(uint64_t cause, uint64_t epc,
 #endif
         arch_timer_rearm();
         proc_tick(false);
+#ifdef H2_BOOT_VERIFY
+        static unsigned observed;
+        if (observed < 8 && ++observed == 8)
+            uart_puts("H2: eight timer ticks OK\n");
+#endif
 #ifdef H2_IDLE_PROBE
         extern void h2_idle_observe(void);
         h2_idle_observe();
