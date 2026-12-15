@@ -34,7 +34,17 @@ struct buf* bread(uint32_t bno) {
             return b;
         }
     }
-    while(1); // 满了暂不处理
+    // 3. 缓存满：驱逐最后一个槽。bwrite 是同步写穿，
+    //    盘上副本总是最新的，直接覆盖安全。
+    b = &bcache[NBUF - 1];
+    if (b->dirty) bwrite(b);
+    b->bno = bno;
+    if (block_read(bno, b->data) < 0) {
+        while(1);
+    }
+    b->valid = 1;
+    b->dirty = 0;
+    return b;
 }
 
 void bwrite(struct buf* b) {

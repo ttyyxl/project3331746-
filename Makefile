@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := h2-fork h2-fork-fault h2-user normal exec-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
+VALID_MODES := h2-fork h2-fork-fault h2-user normal exec-probe bc-fs-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -106,13 +106,17 @@ ifeq ($(MODE),h2-fork-fault)
 CFLAGS += -DH2_CHILD_FAULT
 endif
 
-ifneq ($(filter normal exec-probe,$(MODE)),)
+ifneq ($(filter normal exec-probe bc-fs-probe,$(MODE)),)
 CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections
 SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
 SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
 HEADERS += $(wildcard kernel/*.h)
 SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
 SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
+ifeq ($(MODE),bc-fs-probe)
+CFLAGS += -DB_C_FS_PROBE
+SOURCES += kernel/fs.c
+endif
 INIT_ELF := $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c
 INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
@@ -150,7 +154,12 @@ $(KERNEL): include/kernel/asm_offsets.h $(SOURCES) $(HEADERS) arch/riscv/kernel.
 	$(CC) $(CFLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map $(SOURCES) -o $@
 
 run: $(KERNEL)
+ifeq ($(MODE),bc-fs-probe)
+	test -f base.img || python3 tools/mkfs/mkfs.py
+	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel $(KERNEL) -global virtio-mmio.force-legacy=false -drive file=base.img,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0
+else
 	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel $(KERNEL)
+endif
 
 clean:
 	rm -f $(KERNEL) $(BUILD)/kernel.map
