@@ -23,3 +23,6 @@ docs/evidence/H2_EXEC_INTEGRATION/B_EXEC.patch -whitespace
 docs/evidence/P3_01_RUNTIME/** -text
 docs/evidence/P3_01_RUNTIME/**/*.log -whitespace
 docs/evidence/P3_01_RUNTIME/candidate.diff -whitespace
+docs/evidence/P3_02_USER_BOOT/** -text
+docs/evidence/P3_02_USER_BOOT/**/*.log -whitespace
+docs/evidence/P3_02_USER_BOOT/integration.patch -whitespace
