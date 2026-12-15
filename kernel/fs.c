@@ -409,7 +409,7 @@ int fs_unlink(char *path) {
     struct inode *ip;
     struct buf *b;
     struct disk_dirent_v1 *de;
-    uint32_t off, i;
+    uint32_t off, i, j;
     int r = 0;
 
     if (path_extract(path, name) != 0) return -EINVAL;
@@ -430,19 +430,22 @@ int fs_unlink(char *path) {
         r = -EPERM;
         goto out;
     }
-    // 目录为空的判定：首块 slot 2..15 全部 ino == 0
-    // （dir_link 总是先填满首块再扩容，扫首块即完备，与 size 无关）
+    // 目录为空的判定：扫全部直接块（首块跳过 "." / ".."）。
+    // 不能只扫 direct[0]：dir_link 支持目录扩容到 direct[1..7]，
+    // 只扫首块会把"首块已空、扩容块仍有项"的目录误判为空。
     if (ip->disk_inode.type == 2) {
-        b = bread(ip->disk_inode.direct[0]);
-        de = (struct disk_dirent_v1 *)b->data;
-        for (i = 2; i < 512 / sizeof(struct disk_dirent_v1); i++) {
-            if (de[i].ino != 0) {
-                r = -ENOTEMPTY;
-                goto out;
+        for (i = 0; i < 8; i++) {
+            if (ip->disk_inode.direct[i] == 0) continue;
+            b = bread(ip->disk_inode.direct[i]);
+            de = (struct disk_dirent_v1 *)b->data;
+            for (j = (i == 0) ? 2 : 0; j < 512 / sizeof(struct disk_dirent_v1); j++) {
+                if (de[j].ino != 0) {
+                    r = -ENOTEMPTY;
+                    goto out;
+                }
             }
         }
     }
-
     // 1) 清除父目录中的 dirent
     if (dir_lookup(dp, name, &off) == 0) {
         r = -ENOENT;                         // 理论不可达：namei 刚刚找到
@@ -455,14 +458,9 @@ int fs_unlink(char *path) {
     b->dirty = 1;
     bwrite(b);
 
-    // 2) 回收数据块（目录至多 direct[0] 一块；文件最多 8 块）
-    if (ip->disk_inode.type == 2) {
-        if (ip->disk_inode.direct[0] != 0) block_free(ip->disk_inode.direct[0]);
-    } else {
-        for (i = 0; i < 8; i++)
-            if (ip->disk_inode.direct[i] != 0) block_free(ip->disk_inode.direct[i]);
-    }
-
+    // 2) 回收数据块（目录与文件都最多 8 个直接块）
+    for (i = 0; i < 8; i++)
+        if (ip->disk_inode.direct[i] != 0) block_free(ip->disk_inode.direct[i]);
     // 3) 重置 inode 为空闲，代际号 +1 标记一次回收
     ip->disk_inode.type = 0;
     ip->disk_inode.nlink = 0;
