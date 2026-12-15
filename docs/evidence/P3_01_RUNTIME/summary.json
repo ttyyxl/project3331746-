@@ -1,0 +1,27 @@
+{
+  "main_baseline": "d54100ce3adb6725002fb0f985df601712332641",
+  "b_commit": "5a5371f80358bb6276c468a13fb69e0e8b321dd6",
+  "result": "PASS",
+  "cases": [
+    "normal",
+    "syscall-runtime",
+    "exec-probe"
+  ],
+  "kernel_sha256": {
+    "normal": "9465e5b1b5e2d94ee369ccd7dc2bb6a759d9ed30648417f158ce6c6ae5b88b34",
+    "syscall-runtime": "181cb8f61da8c7b8433462b545704d517f1a8e2be502e78f443b2fd178664f3b",
+    "exec-probe": "2481014adca1aa14b3e19aa13e795040022abc671bbe57b4cd2a08ebef4ad84c"
+  },
+  "patch_sha256": "59d2e4f056cf34b3ce07194327cdbaec7c5cb50f0aa88bb098315842d856f29f",
+  "scope": "Isolated runtime compatibility only; no argv runtime probe, filesystem or production exec enablement.",
+  "source_sha256": {
+    "Makefile": "0199b6585898722aa722ddc1cbd187dca5d463695aeac8a028941202fa0b204a",
+    "docs/phase3/P3_01_USER_RUNTIME.md": "cc193f04cd5a62de6baca86abb8350cc74a922b073fa96e7a774771e19e15909",
+    "tests/test_user_syscall_runtime.py": "b0a6c4f5f2b50f7bd98988246500f39c9d0f11ab470b7786b23f8aa020212b9b",
+    "user/Makefile": "e12a10654ca6e75d14c3fcfef86a0e73c62659c6c3fda5904876e6c25aa7e208",
+    "user/crt0.S": "c3a6ad94c3543b42968d08429abd96517f7ea9b25247c5dc2117c30207ddb4a4",
+    "user/include/ulib.h": "1f57c4bba4543da0dcd8a49adba1e466a341b1c61c8177a1fef4798324f28179",
+    "user/syscall.c": "9161205c2a3474cad4ea0c748be8bdb56efb5dc5a2132b9eeeec88a89113c275",
+    "user/syscall_probe.c": "1d422614b145e6595ef7e671ff136f678fa00f28b1f809bd9e4003b2b7db43e1"
+  }
+}

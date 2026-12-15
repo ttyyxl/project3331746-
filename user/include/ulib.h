@@ -1,0 +1,23 @@
+#ifndef LITHEOS_USER_ULIB_H
+#define LITHEOS_USER_ULIB_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <uapi/abi.h>
+
+/*
+ * Minimal B-owned user runtime for the LitheOS V1 syscall ABI.
+ *
+ * Syscall errors are returned as negative values (for example, -EAGAIN).
+ * This header intentionally does not provide errno global state or libc
+ * compatibility beyond the small interfaces listed here.
+ */
+
+pid_t getpid(void);
+int sleep(uint64_t ticks);
+uint64_t uptime(void);
+ssize_t ps(struct procinfo_v1 *dst, size_t capacity);
+_Noreturn void exit(int status);
+
+#endif /* LITHEOS_USER_ULIB_H */
