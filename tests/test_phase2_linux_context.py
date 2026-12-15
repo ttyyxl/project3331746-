@@ -13,7 +13,9 @@ class RealMemoryLifecycle(unittest.TestCase):
             exe = Path(tmp) / "life"
             sources = ["kernel/proc.c", "kernel/runqueue.c", "kernel/syscall.c",
                        "kernel/sync.c", "mm/aspace.c", "mm/pt.c", "mm/uaccess.c",
-                       "tests/phase2_linux_context.c", "tests/proc_phase2_rv64.c"]
+                       "tests/phase2_linux_context.c",
+                       "tests/phase2_linux_trampoline.c",
+                       "tests/proc_phase2_rv64.c"]
             subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                             "-O2", "-Iinclude", *sources, "-Wl,--wrap=arch_user_return",
                             "-Wl,--wrap=copyout", "-o", str(exe)], cwd=ROOT,

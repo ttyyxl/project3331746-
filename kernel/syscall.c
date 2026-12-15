@@ -5,6 +5,9 @@
 #include <uapi/errno.h>
 #include <kernel/mm.h>
 #include <kernel/uaccess.h>
+#ifdef H2_BOOT
+#include <kernel/init.h>
+#endif
 #ifdef H2_EXEC_PROBE
 int exec_probe_sys_exec(struct trapframe *tf);
 void exec_probe_before_exit(int status);
@@ -48,6 +51,11 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = (uint64_t)(int64_t)proc_fork();
         break;
     case SYS_EXIT:
+#ifdef H2_BOOT
+#ifndef H2_EXEC_PROBE
+        init_process_exit_trace((int32_t)tf->a0);
+#endif
+#endif
 #ifdef H2_EXEC_PROBE
         exec_probe_before_exit((int32_t)tf->a0);
 #endif

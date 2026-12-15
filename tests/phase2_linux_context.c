@@ -11,12 +11,6 @@
 #include <kernel/panic.h>
 #include "../kernel/sync_internal.h"
 
-/* The Linux host harness links the real A address-space implementation but
- * not the RISC-V trampoline assembly.  Supply only its page-aligned symbol;
- * this is test storage, never linked into an RV64 kernel. */
-#ifndef __riscv
-_Alignas(PAGE_SIZE) char trampoline_start[PAGE_SIZE];
-#endif
 
 _Static_assert(sizeof(unsigned long) == 8, "requires LP64");
 enum { PAGES = 96 };
