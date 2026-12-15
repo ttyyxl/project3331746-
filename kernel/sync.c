@@ -4,6 +4,9 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/sync.h>
+#include <kernel/proc.h>
+
+#include "sync_internal.h"
 
 /* V1: one hart, no scheduling while holding a spinlock.  This private state
  * is not a multi-hart implementation and does not change the public layout. */
@@ -64,6 +67,19 @@ bool spin_holding(struct spinlock *lk)
     return held;
 }
 
+void spin_assert_schedulable(void)
+{
+    uint64_t flags = arch_irq_save();
+
+    if ((flags & ARCH_SSTATUS_SIE) != 0)
+        panic("scheduler: SIE must be disabled");
+    if (irq_depth != 0)
+        panic("scheduler: spinlock nesting must be zero");
+
+    /* flags has SIE clear, so restoring it preserves the disabled state. */
+    arch_irq_restore(flags);
+}
+
 void spin_lock(struct spinlock *lk)
 {
     if (lk == NULL)
@@ -93,5 +109,34 @@ void spin_unlock(struct spinlock *lk)
     irq_pop();
 }
 
-/* mutex_init/lock/unlock are deliberately not defined here: sleeping locks
- * require v0.2's scheduler and sleep/wakeup, and must not silently succeed. */
+/*
+ * Atomically drop the caller's condition lock and B's process-table guard.
+ * proc_sleep acquires the guard while the condition lock is held, publishes
+ * SLEEPING, then uses this primitive immediately before arch_context_switch.
+ * Exactly two locks must be active and the scheduler's SIE=0 invariant must
+ * already hold.  In particular, this must not restore the pre-lock SIE=1
+ * state: a process is switched out only with interrupts disabled.
+ */
+void spin_unlock_pair_for_sched(struct spinlock *condition,
+                                struct spinlock *guard)
+{
+    if (condition == NULL || guard == NULL || condition == guard)
+        panic("spin_sched_unlock: invalid lock pair");
+
+    uint64_t flags = arch_irq_save();
+    if ((flags & ARCH_SSTATUS_SIE) != 0)
+        panic("spin_sched_unlock: SIE enabled");
+    if (irq_depth != 2)
+        panic("spin_sched_unlock: expected exactly two nested locks");
+    if ((outer_irq_flags & ARCH_SSTATUS_SIE) != 0)
+        panic("spin_sched_unlock: caller entered with SIE enabled");
+    if (__atomic_load_n(&condition->locked, __ATOMIC_RELAXED) != 1 ||
+        __atomic_load_n(&guard->locked, __ATOMIC_RELAXED) != 1)
+        panic("spin_sched_unlock: lock pair not held");
+
+    __atomic_store_n(&condition->locked, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&guard->locked, 0, __ATOMIC_RELEASE);
+    irq_depth = 0;
+    outer_irq_flags = 0;
+    /* Deliberately leave SIE disabled across the context switch. */
+}

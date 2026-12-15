@@ -1,0 +1,26 @@
+{
+  "result": "PASS",
+  "cases": 4,
+  "results": [
+    {
+      "mode": "context",
+      "result": "PASS",
+      "elf_sha256": "2b615d4e70ae1306f3b624522a772658167beb0d937ea686966e80ec6d4ccaa1"
+    },
+    {
+      "mode": "context-paging",
+      "result": "PASS",
+      "elf_sha256": "cbabbe949e8d0c9fab1231e439f844f3633ede61c4249e78255bb78f329e9391"
+    },
+    {
+      "mode": "normal",
+      "result": "PASS",
+      "elf_sha256": "c2ac82154982c69fa45ac83f3db637e4098abe5f82e63bada9000b03a05af758"
+    },
+    {
+      "mode": "aspace",
+      "result": "PASS",
+      "elf_sha256": "a595c764040f9cac171ce112485c50419ad0e3ede4b5119115e1da4afc59cab0"
+    }
+  ]
+}

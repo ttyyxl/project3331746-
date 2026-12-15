@@ -6,6 +6,12 @@
 #include <kernel/panic.h>
 #include <kernel/uart.h>
 
+#ifdef H2_BOOT
+#include <kernel/proc.h>
+#include <kernel/init.h>
+void kernel_paging_selftest(void);
+#endif
+
 #ifdef TEST_PAGE
 void page_selftest(void);
 #endif
@@ -88,7 +94,13 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
     irq_selftest();
     page_init(dtb_addr);
-    if (block_init() == 0) {
+#ifdef H2_BOOT
+    arch_trap_init();
+    kernel_paging_selftest();
+    proc_init();
+#endif
+    int disk_status = block_init();
+    if (disk_status == 0) {
         binit();
         uart_puts("HB1: block and buffer cache ready\n");
     } else {
@@ -130,7 +142,41 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
     uart_puts("Early platform interfaces: OK\n");
 
+#ifdef H2_BOOT
+    init_boot_start();
+    arch_kernel_vector_restore();
+    arch_timer_init(100000);
+#ifdef H2_BOOT_VERIFY
+    if (disk_status == 0) {
+        static uint8_t sector[512];
+        for (unsigned i = 0; i < 2; ++i) {
+            uint64_t flags = i ? ARCH_SSTATUS_SIE : 0;
+            arch_irq_restore(flags);
+            if (block_read(1, sector) != 0 || (read_sstatus() & ARCH_SSTATUS_SIE) != flags)
+                panic("H2 boot: read or SIE");
+            (void)arch_irq_save();
+            uint64_t mask;
+            __asm__ volatile("csrr %0, sie" : "=r"(mask));
+            if (mask != (1UL << 5))
+                panic("H2 boot: STIE");
+            uint32_t crc = 0xffffffffU;
+            for (unsigned j = 0; j < sizeof sector; ++j) {
+                crc ^= sector[j];
+                for (unsigned k = 0; k < 8; ++k)
+                    crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320U : 0);
+            }
+            if ((~crc) != H2_SECTOR_CRC)
+                panic("H2 boot: sector CRC");
+            sector[0] ^= 1;
+        }
+        uart_puts("H2: timer disk read and SIE OK\n");
+    }
+#endif
+    uart_puts("H2: starting scheduler\n");
+    proc_scheduler_start();
+#else
     for (;;) {
         __asm__ volatile("wfi");
     }
+#endif
 }

@@ -1,0 +1,7 @@
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p build/h2-irq-paging
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_IRQ_PROBE -ffunction-sections -fdata-sections -Wl,--gc-sections -DH2_IRQ_PAGING -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/h2-irq-paging/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/uart.c kernel/panic.c mm/page.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c tests/h2_irq.c tests/kernel_irq_regs.S arch/riscv/tlb.c mm/pt.c mm/kvm.c -o build/h2-irq-paging/kernel.elf

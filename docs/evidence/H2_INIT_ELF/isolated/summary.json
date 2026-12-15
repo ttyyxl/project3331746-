@@ -1,0 +1,17 @@
+{
+  "base_commit": "688e0aa6fdc6e48e95e3c65450406b7c989dae7a",
+  "c_commit": "a36614cf2eb241ef6045ea9a4f98d1efe68e485c",
+  "c_build_exit_codes": {
+    "normal": 0,
+    "pt": 0
+  },
+  "init_cases": [
+    "normal-diskless",
+    "normal-disk",
+    "probe-diskless",
+    "probe-disk"
+  ],
+  "result": "PASS",
+  "scope": "Embedded existing static init ELF, exit 7, loader validation and allocation rollback. No exec syscall, filesystem loader or FD/cwd integration.",
+  "patch_sha256": "2da7e649139de11020cd53023cc39cad4cb7f7f37edc7256aed79813650c5d90"
+}

@@ -16,6 +16,8 @@ EXPECTED = {
     "null-holding": "spin_holding: null lock",
     "enable-then-lock": "spin: SIE enabled inside critical section",
     "enable-then-unlock": "spin_unlock: SIE enabled while locked",
+    "scheduler-sie-enabled": "scheduler: SIE must be disabled",
+    "scheduler-lock-held": "scheduler: spinlock nesting must be zero",
 }
 
 

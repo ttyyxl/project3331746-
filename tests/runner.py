@@ -23,9 +23,11 @@ def stop_process(proc):
     """Terminate only this runner's child process tree, and wait for exit."""
     if proc.poll() is None:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           check=False)
+            result = subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode and proc.poll() is None:
+                proc.kill()  # Restricted Windows hosts may deny taskkill.
         else:
             try:
                 os.killpg(proc.pid, signal.SIGTERM)

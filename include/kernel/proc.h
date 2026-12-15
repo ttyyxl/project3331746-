@@ -10,6 +10,7 @@
 
 #define NPROC 32
 #define NOFILE 16
+#define PROC_TIME_SLICE_TICKS 5U
 
 /*
  * Process states.  V1 allows only:
@@ -136,11 +137,24 @@ struct proc {
 
 void proc_init(void);   /* boot-time: mark all slots UNUSED, current=NULL */
 
-/* Basic accessors are implemented; scheduling/lifecycle remain unimplemented.
+/* Basic accessors and EMBRYO -> RUNNABLE publication are implemented.
+ * B-private scheduler state transitions and first-run context preparation
+ * live in proc_internal.h.  Actual architecture context switching and
+ * process lifecycle remain separate integration work.
  * Accessors return borrowed pointers; ownership stays with the process/A.
  * A/C use these accessors instead of depending on struct proc field offsets.
  */
 struct proc *proc_current(void);
+/*
+ * Publish a fully constructed EMBRYO to the FIFO ready queue.
+ * The caller must first bind a valid aspace/trapframe pair and prepare the
+ * frozen context with B's proc_prepare_first_run() helper: context.ra points
+ * to the B-owned first-run trampoline and context.sp is the 16-byte aligned
+ * one-past-end stack top. Success changes only
+ * EMBRYO -> RUNNABLE and enqueues atomically under the process-table lock.
+ * It does not select the process, set proc_current(), or switch contexts.
+ */
+int proc_publish_runnable(struct proc *p);
 struct aspace *proc_aspace(struct proc *p);
 struct trapframe *proc_trapframe(struct proc *p);
 /*
@@ -156,6 +170,17 @@ struct trapframe *proc_trapframe(struct proc *p);
  */
 int proc_bind_aspace(struct proc *p, struct aspace *as);
 int proc_unbind_aspace(struct proc *p);
+/*
+ * Atomically replace the current RUNNING process's address-space/trapframe
+ * pair.  On success, ownership of next transfers to the process and the old
+ * address space is returned through old_out for destruction by the caller
+ * after the table lock is released.  On failure, next remains caller-owned
+ * and the process binding is unchanged.  This does not destroy either space;
+ * the caller must wait until the old user page table is inactive before
+ * destroying old_out (the normal U-trap path has already switched to kernel
+ * satp before entering the syscall dispatcher).
+ */
+int proc_exec_commit(struct aspace *next, struct aspace **old_out);
 /* One-past-end of the owned 4096-byte kernel stack, 16-byte aligned.
  * Returns 0 for NULL, foreign/UNUSED slots or unavailable/invalid stacks.
  * Borrowed address: caller must keep the process and its stack alive.
@@ -166,10 +191,35 @@ int proc_fork(void);
 int proc_wait(uint64_t user_status); /* user address; 0 means no status output */
 _Noreturn void proc_exit(int32_t status);
 _Noreturn void proc_fault(int32_t reason);
+/*
+ * Enter B's single-hart scheduler after proc_init(). This is a non-returning
+ * boot handoff; it starts the oldest RUNNABLE process and waits for interrupts
+ * when the ready queue is empty. Idle uses the scheduler context (no idle PCB)
+ * and requires A to enable the relevant local interrupt source before the
+ * scheduler can be woken. B provides deferred user-tick preemption; A must
+ * invoke proc_user_timer_return once per acknowledged user timer trap.
+ */
+_Noreturn void proc_scheduler_start(void);
 void proc_yield(void);
+/*
+ * Called once per acknowledged timer event. from_user is true only when the
+ * interrupted context was U-mode and its complete trapframe has been saved.
+ * Timer accounting never switches contexts directly.
+ */
 void proc_tick(bool from_user);
+/* A calls this once after saving the complete U frame and rearming the
+ * timer, at the lock-free return boundary. Pass trap-entry sstatus.
+ * Replaces (never supplements) a direct proc_tick(true) for that event.
+ * A owns SPIE, stvec, satp and sret. Returns on the same process stack. */
+void proc_user_timer_return(struct trapframe *tf, uint64_t entry_status);
+/* Lower-level consumer for split accounting/return paths. */
+void proc_preempt_if_needed(void);
+/* Sleep for the requested number of proc_tick() events. Periodic hardware
+ * timer delivery is integrated separately. */
 int proc_sleep_ticks(uint64_t ticks);
+/* Caller holds only held, with SIE already disabled; returns holding held. */
 void proc_sleep(void *chan, struct spinlock *held);
+/* Wake every SLEEPING process registered on chan; caller protects condition. */
 void proc_wakeup(void *chan);
 size_t proc_snapshot(struct procinfo_v1 *dst, size_t cap);
 

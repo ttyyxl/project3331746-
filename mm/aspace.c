@@ -4,6 +4,8 @@
 #include <kernel/panic.h>
 #include "aspace_internal.h"
 
+extern char trampoline_start[];
+
 static int valid_range(uint64_t va, size_t len)
 {
     return va >= AS_USER_MIN && va < AS_USER_END &&
@@ -58,6 +60,17 @@ int as_create(struct aspace **out)
     int result = pt_map(as->root, AS_TRAPFRAME,
                         (uintptr_t)as->trapframe, PT_R | PT_W);
     if (result != 0) {
+        page_free(as->trapframe);
+        pt_destroy(as->root);
+        page_free(as);
+        return result;
+    }
+
+    result = pt_map(as->root, AS_TRAMPOLINE,
+                    (uintptr_t)trampoline_start, PT_R | PT_X);
+    if (result != 0) {
+        if (pt_unmap(as->root, AS_TRAPFRAME) != 0)
+            panic("create cleanup missing trapframe");
         page_free(as->trapframe);
         pt_destroy(as->root);
         page_free(as);
@@ -182,10 +195,10 @@ void as_destroy(struct aspace *as)
     if (as == NULL)
         return;
 
-    /*
-     * Only for inactive address spaces.
-     * Extend for the shared trampoline before adding that mapping.
-     */
+    /* Shared kernel code: remove mapping, never free its page. */
+    if (pt_unmap(as->root, AS_TRAMPOLINE) != 0)
+        panic("as_destroy missing trampoline");
+
     if (pt_unmap(as->root, AS_TRAPFRAME) != 0)
         panic("as_destroy missing trapframe");
 
@@ -219,6 +232,14 @@ static int clone_user_tree(struct aspace *dst, pagetable_t source,
                 level - 1, address);
             if (result != 0)
                 return result;
+            continue;
+        }
+
+        if (level == 0 && address == AS_TRAMPOLINE) {
+            if (pa != (uintptr_t)trampoline_start ||
+                (entry & (PT_R | PT_W | PT_X | PT_U)) !=
+                    (PT_R | PT_X))
+                panic("invalid shared trampoline mapping");
             continue;
         }
 
@@ -376,5 +397,5 @@ int as_resize_heap(struct aspace *as, int64_t delta,
 
 struct trapframe *as_trapframe(struct aspace *as)
 {
-    return as == NULL ? NULL : as->trapframe;
+    return as != NULL ? as->trapframe : NULL;
 }

@@ -46,7 +46,7 @@ static void reg_write(unsigned offset, uint32_t value)
 /* Only driver-owned, page-allocated buffers reach this helper. */
 static uint64_t dma_address(const void *memory, uint64_t length)
 {
-#ifdef TEST_BLOCK_PAGING
+#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
     uint64_t physical;
     if (kernel_dma_address(memory, length, &physical) != 0)
         panic("invalid block DMA mapping");
@@ -112,7 +112,7 @@ static int early_failure(int error)
 
 static int unsupported_address_mode(uint64_t satp)
 {
-#ifdef TEST_BLOCK_PAGING
+#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
     return (satp >> 60) != 8;
 #else
     return satp != 0;
@@ -263,7 +263,12 @@ static int block_transfer(blkno_t bno, void *dst512,
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
 
+#ifdef H2_BOOT
+    /* Single hart: polling holds SIE off. STIE may stay armed. */
+    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
+#else
     if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+#endif
         arch_irq_restore(irq);
         return -ENOTSUP;
     }
@@ -466,7 +471,12 @@ int storage_fence(void)
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
 
+#ifdef H2_BOOT
+    /* Single hart: polling holds SIE off. STIE may stay armed. */
+    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
+#else
     if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+#endif
         arch_irq_restore(irq);
         return -ENOTSUP;
     }

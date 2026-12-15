@@ -10,4 +10,8 @@
 uint64_t arch_irq_save(void);
 void arch_irq_restore(uint64_t flags);
 
+/* Test-only handoff hook; the host test does not emulate CPU register/stack switching. */
+struct context;
+void arch_context_switch(struct context *old, const struct context *next);
+
 #endif

@@ -12,8 +12,15 @@ static void require(int condition, const char *message)
         panic(message);
 }
 
+extern char trampoline_start[];
+
 static void check_trapframe(struct aspace *as)
 {
+    require(as_trapframe(NULL) == NULL,
+            "NULL aspace trapframe accessor failed");
+    require(as_trapframe(as) == as->trapframe,
+            "aspace trapframe accessor mismatch");
+
     uint64_t pa = 0;
     uint64_t permissions = 0;
 
@@ -28,6 +35,12 @@ static void check_trapframe(struct aspace *as)
     const uint8_t *bytes = (const uint8_t *)as->trapframe;
     for (size_t i = 0; i < PAGE_SIZE; ++i)
         require(bytes[i] == 0, "trapframe page not zero");
+
+    require(pt_lookup(as->root, AS_TRAMPOLINE,
+                      &pa, &permissions) == 0 &&
+            pa == (uintptr_t)trampoline_start &&
+            permissions == (PT_R | PT_X),
+            "shared trampoline mapping invalid");
 
     require((as_satp(as) >> 60) == 8,
             "satp mode is not Sv39");

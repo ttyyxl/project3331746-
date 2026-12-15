@@ -5,10 +5,10 @@
 #include <stdint.h>
 
 /*
- * B01 publishes V1 declarations (contract 6.2) and preserves B's existing
- * object layouts.  kernel/sync.c now provides the four spin operations;
- * target validation and integration of A's dependencies are still required.
- * The three mutex operations remain declarations only, deferred to v0.2.
+ * B implements the frozen V1 object layouts without adding owner fields.
+ * kernel/sync.c provides the spin operations; kernel/mutex.c provides the
+ * sleeping mutex operations using proc_sleep/proc_wakeup. Target integration
+ * still requires the reviewed A IRQ/context-switch dependencies.
  *
  * Required implementation semantics (no implementation lives in this header):
  * - spin_lock uses nested interrupt-disable counting; the final unlock
@@ -22,8 +22,9 @@
  *   atomically with respect to wakeup, then reacquires held before returning.
  *   Callers recheck the condition in a while loop; wakeup is not a guarantee
  *   that the condition is true.  Keep the channel alive while waiters exist.
- * - A mutex is a sleeping lock, not a spinlock alias.  IRQ handlers must not
- *   acquire mutexes.  Sleeping mutexes require the later sleep/wakeup work.
+ * - A mutex is a sleeping lock, not a spinlock alias. IRQ handlers must not
+ *   acquire mutexes. Mutex objects must outlive all owners and waiters; only
+ *   the logical owner may unlock. The frozen layout has no owner diagnostics.
  * A/C must not call these interfaces until implementation/consumer validation.
  */
 
@@ -42,6 +43,14 @@ void spin_init(struct spinlock *lk, const char *name);
 void spin_lock(struct spinlock *lk);
 void spin_unlock(struct spinlock *lk);
 bool spin_holding(struct spinlock *lk);
+
+/*
+ * B-private scheduler precondition assertion.  The caller must already have
+ * disabled S-mode interrupts; this checks that SIE is still clear and that
+ * no spinlock nesting is active.  It does not change the caller's IRQ state.
+ * A/C must not use this as a general locking or scheduling interface.
+ */
+void spin_assert_schedulable(void);
 
 void mutex_init(struct mutex *m, const char *name);
 void mutex_lock(struct mutex *m);

@@ -92,6 +92,11 @@ static int run_normal(void)
     require(host_sstatus == 0,
             "outer unlock preserves originally disabled SIE");
 
+    host_sstatus = 0;
+    spin_assert_schedulable();
+    require(host_sstatus == 0,
+            "scheduler assertion accepts SIE-off and zero lock depth");
+
     (void)puts("SYNC_HOST_SELFTEST: PASS");
     return 0;
 }
@@ -123,6 +128,12 @@ static void trigger_panic(const char *mode)
         spin_lock(&a);
         arch_irq_restore(ARCH_SSTATUS_SIE);
         spin_unlock(&a);
+    } else if (strcmp(mode, "scheduler-sie-enabled") == 0) {
+        host_sstatus = ARCH_SSTATUS_SIE;
+        spin_assert_schedulable();
+    } else if (strcmp(mode, "scheduler-lock-held") == 0) {
+        spin_lock(&a);
+        spin_assert_schedulable();
     }
 }
 

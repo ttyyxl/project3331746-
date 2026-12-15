@@ -1,9 +1,34 @@
 #include <kernel/proc.h>
+#include "proc_internal.h"
 #include <kernel/syscall.h>
 #include <kernel/panic.h>
 #include <uapi/errno.h>
+#include <kernel/mm.h>
+#include <kernel/uaccess.h>
+#ifdef H2_EXEC_PROBE
+int exec_probe_sys_exec(struct trapframe *tf);
+void exec_probe_before_exit(int status);
+#endif
 
-#include "proc_internal.h"
+_Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
+               "snapshot must fit in one scratch page");
+
+/* Keep the process list off the single-page kernel stack. */
+static int64_t sys_ps(uint64_t dst, uint64_t cap)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace)
+        return -EINVAL;
+    if (!cap)
+        return 0;
+    struct procinfo_v1 *buf = page_alloc();
+    if (!buf)
+        return -ENOMEM;
+    size_t n = proc_snapshot(buf, cap > NPROC ? NPROC : (size_t)cap);
+    int err = copyout(p->aspace, dst, buf, n * sizeof(*buf));
+    page_free(buf);
+    return err ? err : (int64_t)n;
+}
 
 /*
  * A's trap layer calls this after a user ecall and is responsible for
@@ -20,23 +45,34 @@ void syscall_dispatch(struct trapframe *tf)
 
     switch (tf->a7) {
     case SYS_FORK:
-        /* 1: fork - TODO: v0.2 */
-        tf->a0 = enosys;
+        tf->a0 = (uint64_t)(int64_t)proc_fork();
         break;
     case SYS_EXIT:
-        /* No real lifecycle yet: the guard diagnoses and does not return.
-         * It is not a successful user-process exit implementation. */
+#ifdef H2_EXEC_PROBE
+        exec_probe_before_exit((int32_t)tf->a0);
+#endif
+        /* Exit never returns to the user TrapFrame. */
         proc_exit((int32_t)tf->a0);
     case SYS_WAIT:
-        /* 3: wait - TODO: v0.2 */
-        tf->a0 = enosys;
+        tf->a0 = (uint64_t)(int64_t)proc_wait(tf->a0);
         break;
     case SYS_EXEC:
-        /* 4: exec - v0.2 must preserve the new program's registers/entry */
+#ifdef H2_EXEC_PROBE
+        /* The test-only adapter maps fixed paths to embedded images. A return
+         * value of 1 means proc_exec_image committed and freed the old tf; do
+         * not write any result through that stale pointer. */
+        {
+            int result = exec_probe_sys_exec(tf);
+            if (result == 1)
+                return;
+            tf->a0 = (uint64_t)(int64_t)result;
+        }
+#else
+        /* Production disk-path exec awaits C's filesystem adapter. */
         tf->a0 = enosys;
+#endif
         break;
     case SYS_GETPID: {
-        /* No runnable process exists in this v0.1 skeleton. */
         struct proc *current = proc_current();
         if (current == NULL)
             tf->a0 = (uint64_t)(int64_t)-EAGAIN;
@@ -45,8 +81,7 @@ void syscall_dispatch(struct trapframe *tf)
         break;
     }
     case SYS_SLEEP:
-        /* 6: sleep - TODO: v0.2 */
-        tf->a0 = enosys;
+        tf->a0 = (uint64_t)(int64_t)proc_sleep_ticks(tf->a0);
         break;
     case SYS_SBRK:
         /* 7: sbrk - TODO: v0.2 */
@@ -104,8 +139,7 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = enosys;
         break;
     case SYS_PS:
-        /* 21: ps - TODO: v0.2 */
-        tf->a0 = enosys;
+        tf->a0 = (uint64_t)sys_ps(tf->a0, tf->a1);
         break;
     case SYS_FSSTAT:
         /* 22: fsstat - TODO: v0.2 */

@@ -1,7 +1,8 @@
-"""B stack tests: host stubs or isolated exact-A RV64/QEMU integration.
+"""B kernel-stack tests: host stubs or isolated RV64/QEMU with exact A2 sources.
 
-Never changes Git refs/index or overwrites an output directory. The host mode
-does not test A's allocator or B's spin implementation. All logs remain in out.
+Host mode uses test stubs and does not validate A's allocator. RV64 mode uses
+A2 17058f0's real page allocator, IRQ primitives and linker script. Neither
+mode changes Git refs/index or overwrites an existing evidence directory.
 """
 import argparse
 import hashlib
@@ -12,11 +13,16 @@ import shutil
 import subprocess
 import sys
 
-COMMIT = "30d2ce9552820f15dc0f17b236c06c8c95f05336"
-A_FILES = ["include/kernel/mm.h", "include/kernel/arch.h",
-           "include/kernel/panic.h", "include/kernel/uart.h", "mm/page.c",
-           "arch/riscv/entry.S", "arch/riscv/irq.c", "arch/riscv/kernel.ld",
-           "kernel/panic.c", "kernel/uart.c"]
+A2_COMMIT = "17058f02ee800e1f536132ea8630e6110cdf1245"
+A2_FILES = ["include/kernel/arch.h", "include/kernel/asm_offsets.h",
+            "include/kernel/mm.h", "arch/riscv/entry.S", "arch/riscv/irq.c",
+            "arch/riscv/kernel.ld", "arch/riscv/context_switch.S",
+            "arch/riscv/trampoline.S", "kernel/panic.c", "kernel/uart.c",
+            "mm/page.c"]
+B_FILES = ["kernel/proc.c", "kernel/runqueue.c", "include/kernel/runqueue.h",
+          "kernel/proc_internal.h", "kernel/sync.c", "include/kernel/proc.h",
+          "include/kernel/sync.h", "tests/proc_kstack_selftest.c",
+          "tests/proc_kstack_host_support.c", "tests/run_proc_kstack_tests.py"]
 EXPECTED = [None, "proc_release_slot: invalid reservation",
             "proc_release_slot: invalid reservation",
             "proc_release_slot: resources still owned"]
@@ -33,35 +39,43 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--cc", help="host compiler; cl in a VS developer prompt, or cc")
     parser.add_argument("--timeout", type=float, default=10)
+    parser.add_argument("--a2-root", type=Path, default=Path("build/a2-17058f0"),
+                        help="immutable A2 17058f0 source snapshot (RV64 mode)")
     args = parser.parse_args()
     if args.timeout <= 0 or args.timeout > 60:
         parser.error("timeout must be in (0, 60]")
     root = Path(__file__).resolve().parents[1]
+    a2_root = (args.a2_root if args.a2_root.is_absolute()
+               else root / args.a2_root).resolve()
+    if args.mode in ("rv64", "prepare"):
+        if not a2_root.is_dir():
+            parser.error("--a2-root must point to the reviewed A2 snapshot")
+        check = subprocess.run(
+            [sys.executable, "-B", str(root / "tests/check_a2_dependency.py"),
+             "--a2-root", str(a2_root)], cwd=root,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, check=False)
+        if check.returncode != 0:
+            parser.error("A2 dependency check failed: " + check.stdout.strip())
+
     out = args.out.resolve()
     if out.exists() or any(p.is_symlink() for p in [out, *out.parents]):
         parser.error("output must be fresh and not symlinked")
-    # Validate Git objects before creating output.
-    blobs = {f: subprocess.check_output(["git", "show", COMMIT + ":" + f], cwd=root)
-             for f in A_FILES}
     out.mkdir(parents=True)
-    a = out / "a-source"
-    for f, data in blobs.items():
-        path = a / f
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+
+    a2_hashes = ({f: hashlib.sha256((a2_root / f).read_bytes()).hexdigest()
+                  for f in A2_FILES} if args.mode in ("rv64", "prepare") else {})
     save_json(out / "source-manifest.json", {
-        "A_commit": COMMIT, "branch_integration": False,
-        "A_sha256": {f: hashlib.sha256(b).hexdigest() for f, b in blobs.items()},
+        "A2_commit": A2_COMMIT if args.mode in ("rv64", "prepare") else "NOT_USED",
+        "A2_root": str(a2_root) if args.mode in ("rv64", "prepare") else "NOT_USED",
+        "branch_integration": False,
+        "A2_sha256": a2_hashes,
         "B_sha256": {f: hashlib.sha256((root / f).read_bytes()).hexdigest()
-                     for f in ["kernel/proc.c", "kernel/proc_internal.h",
-                               "kernel/sync.c",
-                               "include/kernel/proc.h", "tests/proc_kstack_selftest.c",
-                               "tests/proc_kstack_host_support.c",
-                               "tests/run_proc_kstack_tests.py"]}})
-    print("A_MEMORY_ROOT=" + str(a), flush=True)
+                     for f in B_FILES}})
     if args.mode == "prepare":
         save_json(out / "summary.json", {"mode": "prepare", "tests": "NOT_RUN"})
         return 0
+
     summary = {"mode": args.mode, "cases": ["NOT_RUN"] * 4,
                "A_B_target_integration": "NOT_RUN"}
     commands = []
@@ -87,43 +101,45 @@ def main():
             cc = "riscv64-unknown-elf-gcc"
             run([cc, "--version"], "gcc-version.log")
             run(["qemu-system-riscv64", "--version"], "qemu-version.log")
+
         for case in range(4):
             active_case = case
             exe = out / (f"case{case}.exe" if args.mode == "host" else f"case{case}.elf")
-            sources = [root / "kernel/proc.c", root / "tests/proc_kstack_selftest.c"]
+            sources = [root / "kernel/proc.c", root / "kernel/runqueue.c",
+                       root / "tests/proc_kstack_selftest.c"]
             if args.mode == "host":
                 sources += [root / "tests/proc_kstack_host_support.c"]
                 if is_cl:
-                    cmd = [cc, "/nologo", "/std:c11", "/W4", "/WX",
+                    cmd = [cc, "/nologo", "/utf-8", "/std:c11", "/W4", "/WX",
                            "/DB_KSTACK_HOST", f"/DB_KSTACK_CASE={case}",
-                           "/I" + str(root / "include"), "/I" + str(a / "include"),
+                           "/I" + str(root / "include"),
+                           "/I" + str(root / "tests/host_include"),
                            *map(str, sources), "/Fe:" + str(exe),
                            "/link", "/INCREMENTAL:NO"]
                 else:
                     cmd = [cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
                            "-DB_KSTACK_HOST", f"-DB_KSTACK_CASE={case}",
-                           "-I" + str(root / "include"), "-I" + str(a / "include"),
+                           "-I" + str(root / "include"),
+                           "-I" + str(root / "tests/host_include"),
                            *map(str, sources), "-o", str(exe)]
             else:
-                sources += [root / "kernel/sync.c", *[a / f for f in
-                            ["arch/riscv/entry.S", "arch/riscv/irq.c", "kernel/uart.c",
-                             "kernel/panic.c", "mm/page.c"]]]
-                # proc.c also contains the v0.1 address-space binding functions,
-                # which reference A2's as_trapframe/as_destroy API. The pure
-                # kernel-stack test never calls those functions. Function-section
-                # GC keeps this test focused on the real allocator + B sync path
-                # without inventing an A address-space implementation or linking
-                # unrelated A2 objects into the stack-only test.
+                sources += [root / "kernel/sync.c", *[a2_root / f for f in
+                            ["arch/riscv/entry.S", "arch/riscv/irq.c",
+                             "arch/riscv/context_switch.S", "arch/riscv/trampoline.S",
+                             "kernel/uart.c", "kernel/panic.c", "mm/page.c"]]]
+                # The isolated stack tests exercise A2's real allocator and B's
+                # real sync.c. Unused address-space/scheduler sections are GC'd;
+                # no A aspace implementation or test stub replaces page_alloc.
                 cmd = [cc, "-march=rv64ima", "-mabi=lp64", "-mcmodel=medany",
                        "-msmall-data-limit=0", "-std=c11", "-O2", "-g",
                        "-ffreestanding", "-fno-builtin", "-fno-stack-protector",
                        "-fno-pie", "-ffunction-sections", "-fdata-sections",
                        "-Wall", "-Wextra", "-Werror",
                        f"-DB_KSTACK_CASE={case}", "-I" + str(root / "include"),
-                       "-I" + str(a / "include"), "-nostdlib", "-nostartfiles",
+                       "-I" + str(a2_root / "include"), "-nostdlib", "-nostartfiles",
                        "-static", "-no-pie", "-Wl,--build-id=none",
                        "-Wl,--gc-sections",
-                       "-Wl,-T," + str(a / "arch/riscv/kernel.ld"),
+                       "-Wl,-T," + str(a2_root / "arch/riscv/kernel.ld"),
                        *map(str, sources), "-o", str(exe)]
             run(cmd, f"case{case}-build.log")
             if args.mode == "host":
@@ -140,8 +156,10 @@ def main():
             else:
                 run(["riscv64-unknown-elf-readelf", "-h", "-l", str(exe)],
                     f"case{case}-elf.log")
-                run(["riscv64-unknown-elf-objdump", "-d", str(exe)], f"case{case}-disassembly.log")
-                undefined = run(["riscv64-unknown-elf-nm", "-u", str(exe)], f"case{case}-undefined.log")
+                run(["riscv64-unknown-elf-objdump", "-d", str(exe)],
+                    f"case{case}-disassembly.log")
+                undefined = run(["riscv64-unknown-elf-nm", "-u", str(exe)],
+                                f"case{case}-undefined.log")
                 if undefined.strip():
                     raise RuntimeError("unresolved symbols in linked kernel")
                 cmd = ["qemu-system-riscv64", "-machine", "virt", "-bios", "default",
@@ -182,7 +200,7 @@ def main():
             summary["cases"][case] = "PASS"
             print(f"{args.mode} case{case}: PASS", flush=True)
         if args.mode == "rv64":
-            summary["A_B_target_integration"] = "PASS (isolated snapshot, not branch integration)"
+            summary["A_B_target_integration"] = "PASS (A2 snapshot, not branch integration)"
         summary["result"] = "PASS"
         return 0
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
@@ -194,6 +212,7 @@ def main():
         return 1
     finally:
         save_json(out / "summary.json", summary)
+        save_json(out / "commands.json", commands)
 
 
 if __name__ == "__main__":
