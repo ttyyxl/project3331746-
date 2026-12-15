@@ -362,10 +362,16 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     else { uart_puts("FAIL: 持有缓存槽 "); print_dec((unsigned)held); uart_puts("/31\n"); }
     if (create("/s99", 1) == 0) uart_puts("PASS: 缓存满 create 已拒绝\n");
     else uart_puts("FAIL: 缓存满 create\n");
+    if (fs_mkdir("/m99") != 0) uart_puts("PASS: 缓存满 mkdir 已拒绝\n");
+    else uart_puts("FAIL: 缓存满 mkdir\n");
     for (int i = 0; i < held; i++) inode_put(hold[i]);
     struct inode *again = create("/s99", 1);
     if (again) { uart_puts("PASS: 释放后 create 恢复\n"); inode_put(again); }
     else uart_puts("FAIL: 释放后 create\n");
+       if (fs_mkdir("/m99") == 0) {
+        if (fs_unlink("/m99") == 0) uart_puts("PASS: 释放后 mkdir 恢复\n");
+        else uart_puts("FAIL: 释放后 mkdir 删除\n");
+    } else uart_puts("FAIL: 释放后 mkdir\n");
     uart_puts("T15a: 清理 /s* 32 项\n");
     for (int i = 0; i < 31; i++) {
         make_path(spath, 's', i);
