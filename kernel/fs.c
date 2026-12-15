@@ -566,6 +566,53 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
     return total;                              // 0 < total < n 表示中途磁盘满；
                                                // total == 0 且 n > 0 表示第一块就分配失败
 }
+
+// ---------------- 文件对象接口（供 B 的 FD 层与 exec 使用） ----------------
+// file_alloc 得到的是空对象（ip=0）；这组接口补齐
+// "路径 -> 打开的文件 -> 带位移读写 -> 关闭回收" 的完整生命周期。
+struct file* fs_open(char *path, int writable) {
+    char name[28];
+    struct inode *ip = namei(path, 0, name);
+    if (!ip) return 0;
+    if (ip->disk_inode.type != 1) {      // 只开普通文件，目录走目录接口
+        inode_put(ip);
+        return 0;
+    }
+    struct file *f = file_alloc();
+    if (!f) { inode_put(ip); return 0; }
+    f->ip = ip;                          // namei 带回的 ref 转交给 file 对象
+    f->offset = 0;
+    f->readable = 1;
+    f->writable = writable ? 1 : 0;
+    return f;
+}
+
+void fs_close(struct file *f) {
+    file_put(f);                         // ref->0 时自动 inode_put(f->ip)
+}
+
+int fs_fread(struct file *f, void *dst, uint32_t n) {
+    if (!f || !f->readable) return -EBADF;
+    int r = fs_read(f->ip, f->offset, dst, n);
+    if (r > 0) f->offset += r;
+    return r;
+}
+
+int fs_fwrite(struct file *f, void *src, uint32_t n) {
+    if (!f || !f->writable) return -EBADF;
+    int r = fs_write(f->ip, f->offset, src, n);
+    if (r > 0) f->offset += r;
+    return r;
+}
+
+int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n) {
+    if (!f) return -EBADF;
+    return fs_read(f->ip, offset, dst, n);   // 不推进 f->offset
+}
+
+int fs_isdir(struct inode *ip) {
+    return ip && ip->disk_inode.type == 2;
+}
 // 把内存 inode 的 disk_inode（64B）写回磁盘 inode 区
 // 提取自 inode_alloc/create/fs_write 中重复出现的三段相同的写回逻辑
 static void iupdate(struct inode *ip) {

@@ -421,6 +421,89 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     for (uint32_t i = 0; i < got; i++) block_free(blklog[i]);
     if (block_alloc() != 0) uart_puts("PASS: block_free 恢复可分配\n");
     else uart_puts("FAIL: block_free 恢复\n");
+       // 17) 文件对象接口（B 的 FD 层用）：open -> fread/pread -> close 完整生命周期
+    struct file *of = fs_open("/w.txt", 0);
+    if (of) {
+        char ob[8]; for (int i = 0; i < 8; i++) ob[i] = 0;
+        int n = fs_fread(of, ob, 5);
+        int ok = (n == 5);
+        for (int i = 0; i < 5; i++) if (ob[i] != "hello"[i]) ok = 0;
+        if (ok) uart_puts("PASS: fs_fread 回读一致\n");
+        else uart_puts("FAIL: fs_fread\n");
+        // 位移推进：w.txt 只有 5 字节，再读 2 字节应越界返 0
+        if (fs_fread(of, ob, 2) == 0) uart_puts("PASS: fs_fread 位移推进读到尾\n");
+        else uart_puts("FAIL: fs_fread 位移\n");
+        // pread 不动位移：offset 已在 5，从 0 读仍得 hello
+        int p = fs_pread(of, 0, ob, 5);
+        int ok2 = (p == 5);
+        for (int i = 0; i < 5; i++) if (ob[i] != "hello"[i]) ok2 = 0;
+        if (ok2 && of->offset == 5) uart_puts("PASS: fs_pread 不动位移\n");
+        else uart_puts("FAIL: fs_pread\n");
+        fs_close(of);
+        struct file *of2 = fs_open("/w.txt", 0);
+        if (of2) { uart_puts("PASS: close 后可再开\n"); fs_close(of2); }
+        else uart_puts("FAIL: close 后再开\n");
+    } else {
+        uart_puts("FAIL: fs_open /w.txt\n");
+    }
+    // 18) fs_fwrite 与边界：可写打开、写入推进位移、落盘一致；目录/不存在被拒
+    struct inode *oip = create("/o.txt", 1);
+    if (oip) inode_put(oip);
+    struct file *owf = fs_open("/o.txt", 1);
+    if (owf) {
+        if (fs_fwrite(owf, "xy", 2) == 2 && owf->offset == 2)
+            uart_puts("PASS: fs_fwrite 2 字节\n");
+        else uart_puts("FAIL: fs_fwrite\n");
+        if (fs_unlink("/o.txt") == -EBUSY) uart_puts("PASS: 打开中 unlink 已拒\n");
+        else uart_puts("FAIL: 打开中 unlink\n");
+        fs_close(owf);
+        char nb3[32];
+        struct inode *o2 = namei("/o.txt", 0, nb3);
+        if (o2) {
+            char ob2[4]; for (int i = 0; i < 4; i++) ob2[i] = 0;
+            if (fs_read(o2, 0, ob2, 2) == 2 && ob2[0] == 'x' && ob2[1] == 'y')
+                uart_puts("PASS: close 后落盘一致\n");
+            else uart_puts("FAIL: close 后落盘\n");
+            fs_unlink("/o.txt");
+            inode_put(o2);
+        } else {
+            uart_puts("FAIL: /o.txt 回查\n");
+        }
+    } else {
+        uart_puts("FAIL: fs_open 可写\n");
+    }
+    if (fs_open("/d1", 0) == 0) uart_puts("PASS: open 拒目录\n");
+    else uart_puts("FAIL: open 目录\n");
+    if (fs_open("/noexist", 0) == 0) uart_puts("PASS: open 不存在\n");
+    else uart_puts("FAIL: open 不存在\n");
+
+    // 19) exec 读盘语义：fs_open + 分段 pread（头部、尾部截断、越界 0）
+    struct file *ef = fs_open("/big.txt", 0);
+    if (ef) {
+        if (fs_pread(ef, 0, wbuf, 64) == 64) uart_puts("PASS: pread 头部 64\n");
+        else uart_puts("FAIL: pread 头部\n");
+        if (fs_pread(ef, 4096 - 4, wbuf, 8) == 4) uart_puts("PASS: pread 尾部截断\n");
+        else uart_puts("FAIL: pread 尾部\n");
+        if (fs_pread(ef, 4096, wbuf, 4) == 0) uart_puts("PASS: pread 越界 0\n");
+        else uart_puts("FAIL: pread 越界\n");
+        fs_close(ef);
+    } else {
+        uart_puts("FAIL: fs_open /big.txt\n");
+    }
+    // fs_isdir：B 的 chdir 判定用，目录返 1、文件返 0
+    struct inode *d1p = namei("/d1", 0, name_buf);
+    if (d1p) {
+        if (fs_isdir(d1p)) uart_puts("PASS: fs_isdir 目录\n");
+        else uart_puts("FAIL: fs_isdir 目录\n");
+        inode_put(d1p);
+    }
+    struct inode *wfp = namei("/w.txt", 0, name_buf);
+    if (wfp) {
+        if (!fs_isdir(wfp)) uart_puts("PASS: fs_isdir 文件\n");
+        else uart_puts("FAIL: fs_isdir 文件\n");
+        inode_put(wfp);
+    }
+
     uart_puts("HB1: block and buffer cache ready\n");
     } else {
         uart_puts("HB1: block device unavailable\n");
