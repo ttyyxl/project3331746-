@@ -1,0 +1,65 @@
+LitheOS B Phase 3 / P3-02
+Source: user-supplied LitheOS-P3-02-source.zip
+Working-tree label: LitheOS-B-phase3 (from the archived Git worktree pointer)
+Exact source HEAD: not embedded in the supplied archive; do not infer a commit hash.
+
+Purpose:
+Integrate the first production user-mode boot path without changing the existing
+H2 regression build modes or depending on C's unfinished filesystem adapter.
+
+Production path:
+  - Add a bounded static ELF64 little-endian RISC-V ET_EXEC loader.
+  - Map PT_LOAD segments with final U/R/W/X permissions.
+  - Reject dynamic/interpreter images, invalid ranges/alignment, W+X,
+    overlapping page-rounded segments, and non-executable/misaligned entry.
+  - Copy through supervisor physical-page aliases, preserve RX permissions,
+    rely on zero-filled allocated pages for BSS, establish heap and user stack.
+  - Reserve and construct the first B process using B's existing lifecycle APIs.
+  - Add isolated MODE=phase3 build with A's Sv39, trampoline, Trap, Timer,
+    context switch and B's scheduler/syscall/process implementation.
+  - Embed user/init.elf as a read-only kernel image object.
+  - Make the initial user image exercise BSS, GETPID, UPTIME, SLEEP, PS and EXIT.
+
+Files added:
+  include/kernel/elf.h
+  include/kernel/init.h
+  mm/elf.c
+  kernel/init.c
+  tests/elf_loader_host_selftest.c
+  tests/test_elf_loader.py
+  docs/phase3/P3_02_PRODUCTION_USER_BOOT.md
+
+Files modified:
+  Makefile
+  kernel/main.c
+  kernel/syscall.c
+  user/init.c
+
+Validation:
+  - ELF Loader Host selftest: PASS
+  - User init ELF built with Clang RISC-V target and linked: PASS
+  - tools/check_user_elf.py on built init.elf: PASS
+  - P3 C sources compiled with Clang RISC-V target, -Wall -Wextra -Werror: PASS
+  - P3 assembly sources compiled with Clang RISC-V target: PASS
+  - Full P3 production kernel statically linked with LLD: PASS
+  - make -n MODE=normal: PASS
+  - make -n MODE=phase3: PASS
+  - Python suite: 39/41 passed; two existing boot-runner subprocess timing
+    tests failed in this container (exit-without-marker timed out; bounded
+    panic exceeded its 1.8s wall-clock threshold). runner.py was not modified.
+  - No riscv64-unknown-elf-gcc or qemu-system-riscv64 is installed here.
+
+Not yet completed:
+  - Build with the team's GCC 10.2.0 toolchain on Ubuntu 22.04.5.
+  - Actual QEMU 6.2.0 U-mode execution and raw serial acceptance evidence.
+
+Required Ubuntu acceptance:
+  make clean MODE=phase3
+  make MODE=phase3
+  make MODE=phase3 run
+
+Expected final user-mode proof:
+  P3-02: init exit status=7; user syscall probe PASS
+
+Do not mark RV64/QEMU runtime acceptance complete until the raw serial log
+contains the expected proof line.

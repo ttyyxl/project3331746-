@@ -5,6 +5,9 @@
 #include <uapi/errno.h>
 #include <kernel/mm.h>
 #include <kernel/uaccess.h>
+#ifdef CONFIG_PHASE3
+#include <kernel/init.h>
+#endif
 
 _Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
                "snapshot must fit in one scratch page");
@@ -44,8 +47,9 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = (uint64_t)(int64_t)proc_fork();
         break;
     case SYS_EXIT:
-        /* Transfer to B's non-returning exit path. User-mode lifecycle
-         * integration remains dependent on the complete trap/exec path. */
+#ifdef CONFIG_PHASE3
+        init_process_exit_trace((int32_t)tf->a0);
+#endif
         proc_exit((int32_t)tf->a0);
     case SYS_WAIT:
         tf->a0 = (uint64_t)(int64_t)proc_wait(tf->a0);

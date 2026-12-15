@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := h2-fork h2-fork-fault h2-user normal page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
+VALID_MODES := h2-fork h2-fork-fault h2-user normal page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging phase3
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -106,11 +106,38 @@ ifeq ($(MODE),h2-fork-fault)
 CFLAGS += -DH2_CHILD_FAULT
 endif
 
+# Production P3 path. The H2 modes above remain independent regression builds.
+ifeq ($(MODE),phase3)
+CFLAGS += -DH2_KERNEL_IRQ -DCONFIG_PHASE3
+SOURCES := arch/riscv/entry.S arch/riscv/irq.c
+SOURCES += arch/riscv/context_switch.S arch/riscv/trampoline.S
+SOURCES += arch/riscv/trap.c arch/riscv/trap_entry.S
+SOURCES += arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c
+SOURCES += arch/riscv/timer.c arch/riscv/tlb.c
+SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c
+SOURCES += arch/riscv/proc_user_trap.c
+SOURCES += kernel/main.c kernel/uart.c kernel/panic.c
+SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c
+SOURCES += kernel/syscall.c kernel/init.c
+SOURCES += mm/page.c mm/pt.c mm/aspace.c mm/uaccess.c
+SOURCES += mm/kvm.c mm/elf.c
+USER_BLOB := $(BUILD)/user/init_blob.o
+SOURCES += $(USER_BLOB)
+HEADERS += $(wildcard kernel/*.h)
+endif
+
 .PHONY: all run clean
 all: $(KERNEL)
 
 include/kernel/asm_offsets.h: tools/gen_asm_offsets.py include/kernel/proc.h include/kernel/sync.h include/uapi/abi.h
 	python3 -B tools/gen_asm_offsets.py
+
+ifeq ($(MODE),phase3)
+$(USER_BLOB): user/Makefile user/crt0.S user/init.c user/syscall.c \
+              user/include/ulib.h user/user.ld include/uapi/abi.h \
+              include/uapi/syscall.h
+	$(MAKE) -C user OUT=../$(BUILD)/user embed
+endif
 
 $(KERNEL): include/kernel/asm_offsets.h $(SOURCES) $(HEADERS) arch/riscv/kernel.ld Makefile
 	mkdir -p $(BUILD)
@@ -121,3 +148,6 @@ run: $(KERNEL)
 
 clean:
 	rm -f $(KERNEL) $(BUILD)/kernel.map
+ifeq ($(MODE),phase3)
+	$(MAKE) -C user OUT=../$(BUILD)/user clean
+endif

@@ -5,6 +5,10 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
+#ifdef CONFIG_PHASE3
+#include <kernel/init.h>
+#include <kernel/proc.h>
+#endif
 
 #ifdef TEST_PAGE
 void page_selftest(void);
@@ -88,13 +92,31 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
     irq_selftest();
     page_init(dtb_addr);
+    uart_puts("Page allocator initialized\n");
+
+#ifdef CONFIG_PHASE3
+    /*
+     * P3 production path: install the kernel trap vector, activate the
+     * shared Sv39 kernel page table, construct the first ELF process, then
+     * arm the timer before handing control to B's scheduler.
+     */
+    arch_trap_init();
+    extern void kernel_paging_selftest(void);
+    kernel_paging_selftest();
+    proc_init();
+    init_boot_start();
+    arch_kernel_vector_restore();
+    arch_timer_init(100000);
+    uart_puts("P3-02: starting production scheduler\n");
+    proc_scheduler_start();
+#else
     if (block_init() == 0) {
         binit();
         uart_puts("HB1: block and buffer cache ready\n");
     } else {
         uart_puts("HB1: block device unavailable\n");
     }
-    uart_puts("Page allocator initialized\n");
+#endif
 
 #ifdef TEST_ASPACE
     aspace_selftest();
