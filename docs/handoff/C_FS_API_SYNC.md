@@ -1,0 +1,121 @@
+# C 侧文件系统接口同步（B 联调用）
+
+日期：2026-12-15。分支 `dev-C-fs-api`，最新提交 `892d894`。
+本文按 B 提出的四个问题逐条核对**真实生产代码**（`include/kernel/fs.h` + `kernel/fs.c`），不是设计文档；提交位置见第 6 节。
+
+## 0. 总览
+
+| B 的需求 | 状态 | 接口 |
+|---|---|---|
+| 1. 对象创建 / 引用计数 / 释放 | ✅ 就绪 | `file_alloc` / `file_get` / `file_put` / `inode_get` / `inode_put` |
+| 2. 打开 / 读 / 关闭 | ✅ 就绪（本轮新增） | `fs_open` / `fs_close` / `fs_fread` / `fs_fwrite` / `fs_pread` |
+| 3. cwd 获取 / 继承 / 释放 | ✅ 生命周期用现成原语 | B 的 PCB 存 `struct inode*` + `fs_root()` + `inode_get/put` + `fs_isdir` |
+| 4. 统一读写抽象 | ✅ 对象模型就绪 | `fs_fread` / `fs_fwrite` 即 file 级统一读写；pipe 建议 B 独立结构 |
+
+## 1. 对象模型与引用计数（就绪）
+
+```c
+struct inode { uint32_t ino; int ref; int valid; struct dinode_v1 disk_inode; };
+struct file  { struct inode *ip; uint32_t offset; int ref; int readable; int writable; };
+
+struct file*  file_alloc(void);   /* 分配空文件对象 ref=1, ip=0, 五字段完整重置 */
+void          file_get(struct file *f);
+void          file_put(struct file *f);   /* ref->0 时自动 inode_put(f->ip) */
+void          inode_get(struct inode *ip);
+void          inode_put(struct inode *ip);/* ref->0 时 iupdate 写盘并回收缓存槽 */
+```
+
+关键语义：
+- **fork 继承 FD**：子进程 FD 表复制指针后 `file_get(f)`；**exit 释放**：逐个 `file_put(f)`。引用到 0 自动落盘回收，B 无需感知 inode。
+- `file_alloc` 返回的对象**不带 inode**；绑定时调用者必须自己 `inode_get(ip)`（因为 `file_put` 最后一次释放才会 `inode_put`）——`fs_open` 已封装这一步，B 直接用 `fs_open` 即可。
+- 表是**全局静态** `MAX_INODES=32`（inode_table / file_table 同尺寸），非 per-process、非动态分配；V1 单核、内核态不让出，refcount 无需原子。**同时打开上限 32 项**，`create` 满时返回 0（已验证）。
+- 根目录 inode 由 `fs_init` 持有全生命周期引用（ref 恒为 1，常驻不回收）。
+
+## 2. 打开 / 读 / 关闭（就绪，本轮新增）
+
+```c
+struct file* fs_open(char *path, int writable);   /* 打开已存在文件，成功 file* ref=1；拒目录/不存在 */
+void fs_close(struct file *f);                    /* 关闭：= file_put，ref 归零时自动 inode_put */
+int fs_fread(struct file *f, void *dst, uint32_t n);  /* 用 f->offset 读并推进 */
+int fs_fwrite(struct file *f, void *src, uint32_t n); /* 用 f->offset 写并推进 */
+int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n); /* 定点读，不动 f->offset */
+```
+
+语义细节：
+- `fs_open` 把 `namei` 的 ref **转交**给 file 对象——B 只需 `fs_open` 一次 + `fs_close` 一次，引用完全对称。
+- `fs_fread/fs_fwrite` 失败（越界返 0 / -EFBIG / -EBADF）**不推进** offset，只有实际读写字节数 > 0 才推进。
+- `fs_pread` 供 exec "先读 ELF 头再回头读 program header" 的场景；顺序读写用 `fs_fread`。
+- 底层（如需自己控制 offset 语义）：`namei(path, 0, name)` 拿 `struct inode*` + `fs_read(ip, offset, dst, n)` / `fs_write(ip, offset, src, n)`。
+- **`fs_unlink` 对任何正打开的 file 对象返回 -EBUSY**（扫描 file_table）——这就是 B 要的"文件引用管理"与 unlink 的交互语义。
+
+## 3. cwd：生命周期用现成原语，C 侧无 per-process 状态
+
+C 没有进程抽象，**cwd 指针存在 B 的 PCB 里**，类型 `struct inode*`：
+
+```c
+/* fork：子进程复制父进程的 cwd 并增引用 */
+p_child->cwd = p_parent->cwd;
+inode_get(p_child->cwd);          /* 父进程自己的引用不动 */
+
+/* exit：释放自己那份 */
+inode_put(p->cwd);  p->cwd = 0;
+
+/* chdir（B 的 syscall 层两行即可，C 已备好零件） */
+struct inode *ip = namei(path, 0, name);
+if (ip && fs_isdir(ip)) { inode_put(p->cwd); p->cwd = ip; }   /* namei 带回的 ref 转交 */
+else if (ip) inode_put(ip);                                   /* 非目录：退回 */
+
+/* 获取： */
+struct inode* fs_root(void);   /* 借用指针，不加 ref，常驻 */
+int fs_isdir(struct inode *ip);  /* 目录返 1，供 chdir 判定，不要跨模块直读 disk_inode */
+```
+
+新进程的 cwd 初始值用 `fs_root()`（借用，可直接赋值给 PCB 字段，exit 时 put 一句即可——多 put 不出错，根目录永不被回收）。
+
+## 4. 统一读写抽象
+
+`struct file` 已含 `offset / ref / readable / writable`；`fs_fread` / `fs_fwrite` 就是 **file 对象级统一读写**——B 的 `sys_read` / `sys_write` 直接转发即可，不用碰 `f->ip`。只读/只写方向由 `fs_open` 的 `writable` 参数定，违规方向返 `-EBADF`。
+
+**Pipe 建议 B 自建独立结构**（契约 B04 本就是 B 的端点语义）：FD 表项存 `kind(file/pipe) + 指针` 做联合分发，不要扩展 C 的 `struct file`——C 的 file 与 inode 引用强绑定，混进来 pipe 语义会破坏 `file_put` 的自动回收。
+
+## 5. V1 限制（B 必须知道）
+
+- **文件上限 4KB**（8 直接块），`fs_write` 超限返 `-EFBIG`；`dinode_v1.indirect` 字段已预留但**未实现**——ELF 若超 4KB 需 C 先扩（见第 7 节）。无文件权限位，`type==1` 即普通文件。
+- **目录上限 128 项**（8 块 × 16 槽），`dir_link` 满返 `-ENOSPC`。
+- **只支持单级路径**：`namei` / `fs_open` / `create` 拒绝 `"/a/b"`、空路径、超长名（>27 字符）。exec 的路径请用 root 下的单级名（如 `/init`）。
+- 全局表共 32 槽（file + inode 各一），FD 数量受此约束。
+
+## 6. 对应文件与提交（dev-C-fs-api 分支）
+
+| 内容 | 文件 | 提交 |
+|---|---|---|
+| 磁盘布局常量与结构体 | `include/shared/fs_disk.h` | `f461a09`（首基线） |
+| 全部 fs 接口声明（fs.h） | `include/kernel/fs.h` | `1559721`（本轮新增 6 个） |
+| 全部 fs 实现（fs.c） | `kernel/fs.c` | `8f6796b` → `d2816d8` → `1559721` |
+| 缓冲层（含缓存满驱逐） | `kernel/buf.c` | `0d1e696` |
+| 验证块 tests 1–16 | `kernel/main.c` | `ada3ef6` |
+| 验证块 tests 17–19 | `kernel/main.c` | `1559721` |
+| 原始验收日志 | `docs/handoff/fs_api_acceptance_v1.txt` | `892d894` |
+
+B 的固定联调起点可用 `892d894`（或 `1559721`，二者之间只有一份日志文件）。
+
+## 7. 尚未完成（按对 B 的影响排序）
+
+- **>4KB 文件支持**（indirect 块）：`dinode_v1.indirect` 预留未实现——**若 B 的 user ELF 超过 4KB，此项为前置依赖**。
+- **readdir / getdents**：`dir_lookup` 目前是 fs 内部接口，未导出。如果 B 的 sh 要列目录，需要先告诉我。
+- **多级路径解析**：V1 只支持 root 下单级。sh 若要 `cd dir` 后用相对路径，需 C 扩 namei 起点。
+- `fs_open` 无创建语义（无 O_CREAT）；文件创建用 `create(path, type)`（返回 `struct inode*`，不是 file）。
+- `fsstat` 未实现。
+
+## 8. 建议联调顺序
+
+1. **B 的 SYS_EXEC 接磁盘**：`fs_open(path, 0)` + `fs_pread` 分段读 ELF 头与段 + `fs_close`——现成可用，ELF 先控在 4KB 内，**不需要等 C 新 API**。
+2. **B 的每进程 FD 表**：fd → `struct file*`；`sys_read`→`fs_fread`、`sys_write`→`fs_fwrite`、`close`→`fs_close`、`dup`→`file_get`。
+3. **fork / exit**：FD 项 `file_get`/`file_put`；cwd 按第 3 节三行原语。
+4. **pipe**：B 独立结构 + FD 层 kind 分发。
+5. **C 并行**：>4KB 扩展（若 B 需要大 ELF，优先级最高）、readdir、多级路径。
+
+## 9. 验收证据
+
+- 原始验收日志：`docs/handoff/fs_api_acceptance_v1.txt`（单次干净启动 `tests 1–19` 全 PASS，含本轮新增 15 项断言：`fs_fread` 位移推进、`fs_pread` 不动位移、`close 后可再开`、`打开中 unlink 已拒`、`open 拒目录`、`pread 尾部截断`、`fs_isdir` 双向等）。
+- 交叉验证：两次干净启动结果一致；根目录填入 101/128 项触发 `-ENOSPC` 回滚与清理后重建。
