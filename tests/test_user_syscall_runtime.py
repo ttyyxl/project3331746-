@@ -1,0 +1,73 @@
+"""Source-level contract checks for the minimal RV64 user syscall runtime."""
+
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class UserSyscallRuntimeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (ROOT / "user" / "syscall.c").read_text(encoding="utf-8")
+        cls.header = (ROOT / "user" / "include" / "ulib.h").read_text(encoding="utf-8")
+        cls.crt0 = (ROOT / "user" / "crt0.S").read_text(encoding="utf-8")
+        cls.makefile = (ROOT / "user" / "Makefile").read_text(encoding="utf-8")
+        cls.probe = (ROOT / "user" / "syscall_probe.c").read_text(encoding="utf-8")
+
+    def test_syscall_register_abi(self):
+        for reg in ("a0", "a1", "a2", "a3", "a4", "a5", "a7"):
+            self.assertRegex(self.source, rf'__asm__\("{reg}"\)')
+        self.assertIn('"ecall"', self.source)
+        self.assertIn('"memory"', self.source)
+        self.assertIn('"+r"(a0)', self.source)
+
+    def test_wrappers_use_frozen_syscall_numbers(self):
+        expected = {
+            "getpid": "SYS_GETPID",
+            "sleep": "SYS_SLEEP",
+            "uptime": "SYS_UPTIME",
+            "ps": "SYS_PS",
+            "exit": "SYS_EXIT",
+        }
+        for function, number in expected.items():
+            with self.subTest(function=function):
+                body = re.search(
+                    rf'\b{re.escape(function)}\s*\([^)]*\)\s*\{{(.*?)\n\}}',
+                    self.source,
+                    re.S,
+                )
+                self.assertIsNotNone(body)
+                self.assertIn(number, body.group(1))
+
+    def test_public_api_types(self):
+        for declaration in (
+            "pid_t getpid(void);",
+            "int sleep(uint64_t ticks);",
+            "uint64_t uptime(void);",
+            "ssize_t ps(struct procinfo_v1 *dst, size_t capacity);",
+            "_Noreturn void exit(int status);",
+        ):
+            self.assertIn(declaration, self.header)
+
+    def test_startup_routes_main_status_through_exit_wrapper(self):
+        self.assertIn("call main", self.crt0)
+        self.assertIn("call exit", self.crt0)
+        self.assertNotIn("ecall", self.crt0)
+
+    def test_probe_exercises_all_p3_01_calls(self):
+        for name in ("getpid(", "uptime(", "sleep(", "ps("):
+            self.assertIn(name, self.probe)
+        self.assertIn("entries[i].pid == self", self.probe)
+
+    def test_makefile_builds_and_checks_both_elfs(self):
+        self.assertIn("$(OUT)/init.elf $(OUT)/syscall_probe.elf", self.makefile)
+        self.assertIn("$(OUT)/ulib.o", self.makefile)
+        self.assertIn("check_user_elf.py $(OUT)/init.elf", self.makefile)
+        self.assertIn("check_user_elf.py $(OUT)/syscall_probe.elf", self.makefile)
+        self.assertIn("embed: $(OUT)/init_blob.o", self.makefile)
+
+
+if __name__ == "__main__":
+    unittest.main()

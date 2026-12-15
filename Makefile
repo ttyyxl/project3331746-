@@ -116,21 +116,21 @@ SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/e
 INIT_ELF := $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c
 INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
-INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
+INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include
 CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
 ifeq ($(MODE),exec-probe)
 EXEC_TARGET_ELF := $(BUILD)/exec_target.elf
 CFLAGS += -DH2_EXEC_PROBE -DEXEC_TARGET_ELF_PATH='"$(EXEC_TARGET_ELF)"'
 INIT_USER_SOURCE := tests/exec_probe_init.c
 SOURCES += tests/exec_probe_kernel.c tests/exec_probe_target_image.S
-$(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/user.ld include/uapi/syscall.h
+$(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h
 	mkdir -p $(BUILD)
-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c -o $@
+	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c user/syscall.c -o $@
 $(KERNEL): $(EXEC_TARGET_ELF)
 endif
-$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/user.ld include/uapi/syscall.h
+$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h
 	mkdir -p $(BUILD)
-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) -o $@
+	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) user/syscall.c -o $@
 $(KERNEL): $(INIT_ELF)
 ifeq ($(INIT_VERIFY),1)
 CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc

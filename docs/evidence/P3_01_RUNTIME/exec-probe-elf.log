@@ -1,0 +1,8 @@
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN

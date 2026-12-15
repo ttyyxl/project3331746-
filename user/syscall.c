@@ -1,0 +1,63 @@
+#include "ulib.h"
+
+#include <uapi/syscall.h>
+
+/*
+ * LitheOS syscall ABI:
+ *   a7 = syscall number
+ *   a0-a5 = arguments
+ *   a0 = return value
+ *
+ * The kernel preserves the other saved user registers.  The memory clobber
+ * prevents the compiler from moving user-memory accesses across ecall.
+ */
+static int64_t syscall6(uint64_t number,
+                        uint64_t arg0, uint64_t arg1, uint64_t arg2,
+                        uint64_t arg3, uint64_t arg4, uint64_t arg5)
+{
+    register uint64_t a0 __asm__("a0") = arg0;
+    register uint64_t a1 __asm__("a1") = arg1;
+    register uint64_t a2 __asm__("a2") = arg2;
+    register uint64_t a3 __asm__("a3") = arg3;
+    register uint64_t a4 __asm__("a4") = arg4;
+    register uint64_t a5 __asm__("a5") = arg5;
+    register uint64_t a7 __asm__("a7") = number;
+
+    __asm__ volatile(
+        "ecall"
+        : "+r"(a0)
+        : "r"(a1), "r"(a2), "r"(a3), "r"(a4), "r"(a5), "r"(a7)
+        : "memory"
+    );
+
+    return (int64_t)a0;
+}
+
+pid_t getpid(void)
+{
+    return (pid_t)syscall6(SYS_GETPID, 0, 0, 0, 0, 0, 0);
+}
+
+int sleep(uint64_t ticks)
+{
+    return (int)syscall6(SYS_SLEEP, ticks, 0, 0, 0, 0, 0);
+}
+
+uint64_t uptime(void)
+{
+    return (uint64_t)syscall6(SYS_UPTIME, 0, 0, 0, 0, 0, 0);
+}
+
+ssize_t ps(struct procinfo_v1 *dst, size_t capacity)
+{
+    return (ssize_t)syscall6(SYS_PS, (uint64_t)(uintptr_t)dst,
+                             (uint64_t)capacity, 0, 0, 0, 0);
+}
+
+_Noreturn void exit(int status)
+{
+    (void)syscall6(SYS_EXIT, (uint64_t)(int64_t)status, 0, 0, 0, 0, 0);
+
+    /* SYS_EXIT is specified not to return.  Trap if the kernel violates it. */
+    __builtin_trap();
+}

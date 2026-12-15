@@ -20,3 +20,6 @@ docs/evidence/H2_EXEC_INDEPENDENT/**/*.log -whitespace
 docs/evidence/H2_EXEC_INTEGRATION/** -text
 docs/evidence/H2_EXEC_INTEGRATION/**/*.log -whitespace
 docs/evidence/H2_EXEC_INTEGRATION/B_EXEC.patch -whitespace
+docs/evidence/P3_01_RUNTIME/** -text
+docs/evidence/P3_01_RUNTIME/**/*.log -whitespace
+docs/evidence/P3_01_RUNTIME/candidate.diff -whitespace
