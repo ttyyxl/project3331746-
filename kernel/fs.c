@@ -65,10 +65,22 @@ struct inode* fs_root(void) {
     return root_inode;
 }
 
+// 上次分配到的块号。位图仍是唯一事实来源，游标只避免每次都从数据区开头重扫
+// （磁盘满测试要连续分配 32k 块，从头扫是 O(n^2)）。
+static uint32_t alloc_cursor = FS_DATA_START;
+
 uint32_t block_alloc(void) {
-    for (uint32_t bno = FS_DATA_START; bno < FS_TOTAL_BLOCKS; bno++) {
+    for (uint32_t bno = alloc_cursor; bno < FS_TOTAL_BLOCKS; bno++) {
         if (!bitmap_test(bno)) {
             bitmap_set(bno);
+            alloc_cursor = bno + 1;
+            return bno;
+        }
+    }
+    for (uint32_t bno = FS_DATA_START; bno < alloc_cursor; bno++) {
+        if (!bitmap_test(bno)) {
+            bitmap_set(bno);
+            alloc_cursor = bno + 1;
             return bno;
         }
     }
@@ -131,7 +143,22 @@ uint32_t inode_alloc(void) {
     }
     return 0;   // inode 耗尽
 }
-
+// 把指定 ino 在磁盘上标记为空闲（绕过缓存槽直接写盘）。
+// 仅用于"刚被 inode_alloc 标记、但 inode_by_ino 抢缓存槽失败"的回滚：
+// 此时没有任何槽持有该 inode，直接写盘与正常 iupdate 等价。
+static void inode_release(uint32_t ino) {
+    if (ino == 0 || ino >= FS_INODE_COUNT) return;
+    uint32_t offset = ino * 64;
+    struct buf *b = bread(FS_INODE_START + offset / 512);
+    struct dinode_v1 *dip = (struct dinode_v1 *)(b->data + offset % 512);
+    dip->type = 0;
+    dip->nlink = 0;
+    dip->size = 0;
+    for (int i = 0; i < 8; i++) dip->direct[i] = 0;
+    dip->indirect = 0;
+    b->dirty = 1;
+    bwrite(b);
+}
 void inode_get(struct inode *ip) {
     if (ip) ip->ref++;
 }
@@ -275,8 +302,10 @@ struct inode* create(char *path, uint16_t type) {
     if (ino == 0) return 0;                          // inode 耗尽
 
     struct inode *ip = inode_by_ino(ino);            // 到手 ref == 1
-    if (!ip) return 0;
-
+    if (!ip) {
+        inode_release(ino);                          // 缓存槽满：回滚磁盘 inode，避免永久泄漏
+        return 0;
+    }
     ip->disk_inode.type = type;
     ip->disk_inode.nlink = 1;
     ip->disk_inode.size = 0;
@@ -321,8 +350,10 @@ int fs_mkdir(char *path) {
     if (ino == 0) return -ENOSPC;            // inode 耗尽
 
     ip = inode_by_ino(ino);                  // 到手 ref == 1
-    if (!ip) return -ENOSPC;                 // 缓存槽满，与 create 行为一致
-
+    if (!ip) {
+        inode_release(ino);                  // 缓存槽满：回滚磁盘 inode
+        return -ENOSPC;
+    }
     ip->disk_inode.type = 2;
     ip->disk_inode.nlink = 1;
     ip->disk_inode.size = 0;
