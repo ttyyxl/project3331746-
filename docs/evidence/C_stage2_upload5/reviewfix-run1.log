@@ -1,0 +1,119 @@
+qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel build/normal/kernel.elf -global virtio-mmio.force-legacy=false -drive file=base.img,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0
+
+OpenSBI v0.9
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : riscv-virtio,qemu
+Platform Features         : timer,mfdeleg
+Platform HART Count       : 1
+Firmware Base             : 0x80000000
+Firmware Size             : 100 KB
+Runtime SBI Version       : 0.2
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0x0000000080000000-0x000000008001ffff ()
+Domain0 Region01          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000080200000
+Domain0 Next Arg1         : 0x0000000087000000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART ISA             : rv64imafdcsu
+Boot HART Features        : scounteren,mcounteren,time
+Boot HART PMP Count       : 16
+Boot HART PMP Granularity : 4
+Boot HART PMP Address Bits: 54
+Boot HART MHPM Count      : 0
+Boot HART MHPM Count      : 0
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+LitheOS boot
+Boot hart: 0
+Kernel entered S-mode via OpenSBI
+UART polling output: OK
+IRQ save/restore selftest: OK
+Storage profile: model-ordered-512
+PASS: Created /test.txt
+PASS: Found /test.txt
+Created 20/20
+Found 20/20
+PASS: fs_write 5 bytes
+PASS: fs_read 回读一致
+PASS: 多级路径已拒绝
+PASS: 空路径已拒绝
+PASS: 超长名已拒绝
+PASS: mkdir /d1
+PASS: /d1 type=dir
+PASS: /d1 has . and ..
+PASS: mkdir . 已拒绝
+PASS: mkdir 多级已拒绝
+PASS: unlink 非空目录已拒绝
+PASS: unlink 空目录
+PASS: /d3 已删除
+PASS: unlink /del.txt
+PASS: /del.txt 已删除
+PASS: unlink 不存在已拒绝
+PASS: unlink / 已拒绝
+PASS: unlink . 已拒绝
+PASS: big write 4096 跨 8 块
+PASS: big read 4096 一致
+PASS: 读越界返回 0
+PASS: 超出 4KB 上限已拒绝
+PASS: file_alloc 完整重置
+PASS: unlink 打开中文件已拒绝
+PASS: 关闭后 unlink 成功
+PASS: 持有 31 个缓存槽
+PASS: 缓存满 create 已拒绝
+PASS: 缓存满 mkdir 已拒绝
+PASS: 释放后 create 恢复
+PASS: 释放后 mkdir 恢复
+T15a: 清理 /s* 32 项
+  unl 1
+  unl 11
+  unl 21
+  unl 31
+T15b: 创建 /p* 至目录满
+  pcr 10
+  pcr 20
+  pcr 30
+  pcr 40
+  pcr 50
+  pcr 60
+  pcr 70
+  pcr 80
+  pcr 90
+  pcr 100
+PASS: 目录满 create 已拒绝(填入 101 项)
+T15c: 清理 /p*
+  punl 1
+  punl 21
+  punl 41
+  punl 61
+  punl 81
+  punl 101
+PASS: 目录满清理后可重建
+T16: 块分配扫描 1000 块
+  blk 200
+  blk 400
+  blk 600
+  blk 800
+  blk 1000
+PASS: 1000 块编号合法
+PASS: block_free 恢复可分配
+HB1: block and buffer cache ready
+Page allocator initialized
+Early platform interfaces: OK
+QEMU: Terminated
+
