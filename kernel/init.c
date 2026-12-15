@@ -1,93 +1,139 @@
+#include <kernel/mm.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#include <kernel/arch.h>
-#include <kernel/elf.h>
 #include <kernel/init.h>
-#include <kernel/mm.h>
+#include <kernel/elf.h>
+#include <kernel/arch.h>
 #include <kernel/panic.h>
-#include <kernel/proc.h>
 #include <kernel/uart.h>
+#include <kernel/syscall.h>
+#include <uapi/errno.h>
 
 #include "proc_internal.h"
 
-extern const unsigned char _binary_init_elf_start[];
-extern const unsigned char _binary_init_elf_end[];
+extern const unsigned char init_elf_start[], init_elf_end[];
 
-static _Noreturn void enter_first_user_process(struct proc *p)
+static struct proc *boot_init;
+
+static void decimal(int32_t value)
 {
-    arch_user_return(p);
+    char digits[11];
+    uint32_t number = value < 0 ? (uint32_t)(-(int64_t)value) : (uint32_t)value;
+    unsigned n = 0;
+
+    if (value < 0)
+        uart_putc('-');
+
+    do {
+        digits[n++] = (char)('0' + number % 10);
+        number /= 10;
+    } while (number);
+
+    while (n)
+        uart_putc(digits[--n]);
 }
 
 static void set_process_name(struct proc *p, const char *name)
 {
     size_t i = 0;
-    for (; i < sizeof(p->name) - 1 && name[i] != '\0'; ++i)
+
+    if (p == NULL || name == NULL)
+        return;
+
+    for (; i + 1 < sizeof(p->name) && name[i] != '\0'; ++i)
         p->name[i] = name[i];
     p->name[i] = '\0';
 }
 
-static _Noreturn void boot_failure(const char *message)
+int init_spawn_image(const void *image, size_t length, struct proc **out)
 {
-    panic(message);
+    if (out == NULL)
+        return -EINVAL;
+    *out = NULL;
+
+    struct proc *p = NULL;
+    struct aspace *as = NULL;
+
+    int error = proc_reserve_slot(&p);
+    if (error != 0)
+        return error;
+
+    error = as_load_elf(image, length, &as);
+    if (error != 0)
+        goto release;
+
+    error = proc_bind_aspace(p, as);
+    if (error != 0)
+        goto release;
+
+    /* Ownership of the address space has transferred to p. */
+    as = NULL;
+
+    error = proc_prepare_first_run(p, arch_user_return);
+    if (error == 0)
+        error = proc_publish_runnable(p);
+
+    if (error != 0) {
+        if (proc_unbind_aspace(p) != 0)
+            panic("init rollback unbind");
+        goto release;
+    }
+
+    *out = p;
+    return 0;
+
+release:
+    if (as != NULL)
+        as_destroy(as);
+    proc_release_slot(p);
+    return error;
 }
 
 void init_boot_start(void)
 {
-    uintptr_t image_start = (uintptr_t)_binary_init_elf_start;
-    uintptr_t image_end = (uintptr_t)_binary_init_elf_end;
+#ifdef H2_INIT_PROBE
+    extern void init_loader_selftest(void);
+    init_loader_selftest();
+    extern uint64_t init_probe_baseline;
+    init_probe_baseline = page_free_count();
+#endif
+
+    uintptr_t image_start = (uintptr_t)init_elf_start;
+    uintptr_t image_end = (uintptr_t)init_elf_end;
     if (image_end <= image_start)
-        boot_failure("init: embedded ELF is empty");
+        panic("cannot load empty embedded init ELF");
 
-    size_t image_length = (size_t)(image_end - image_start);
-    struct proc *p = NULL;
-    struct aspace *as = NULL;
-    int bound = 0;
+    if (init_spawn_image((const void *)image_start,
+                         (size_t)(image_end - image_start),
+                         &boot_init) != 0)
+        panic("cannot load embedded init ELF");
 
-    int result = proc_reserve_slot(&p);
-    if (result != 0 || p == NULL)
-        boot_failure("init: cannot reserve process slot");
+    set_process_name(boot_init, "init");
+    uart_puts("Init: embedded ELF published\n");
 
-    result = as_load_elf((const void *)image_start, image_length, &as);
-    if (result != 0 || as == NULL)
-        goto fail;
+#ifdef H2_INIT_PROBE
+    extern void init_probe_track(struct proc *);
+    init_probe_track(boot_init);
+#endif
+}
 
-    result = proc_bind_aspace(p, as);
-    if (result != 0)
-        goto fail;
-    bound = 1;
-    as = NULL; /* Ownership transferred to the process. */
+void init_boot_ecall(struct proc *p, const struct trapframe *tf)
+{
+    if (p != boot_init || tf == NULL || tf->a7 != SYS_EXIT)
+        return;
 
-    set_process_name(p, "init");
-
-    result = proc_prepare_first_run(p, enter_first_user_process);
-    if (result != 0)
-        goto fail;
-
-    result = proc_publish_runnable(p);
-    if (result != 0)
-        goto fail;
-
-    uart_puts("P3-02: embedded init ELF loaded\n");
-    uart_puts("P3-02: initial user process published\n");
-    return;
-
-fail:
-    if (bound) {
-        if (proc_unbind_aspace(p) != 0)
-            boot_failure("init: address-space rollback failed");
-    } else if (as != NULL) {
-        as_destroy(as);
-    }
-
-    proc_release_slot(p);
-    boot_failure("init: initial user process construction failed");
+    uart_puts("Init: user exit status ");
+    decimal((int32_t)tf->a0);
+    uart_putc('\n');
 }
 
 void init_process_exit_trace(int32_t status)
 {
     struct proc *p = proc_current();
-    if (p == NULL || p->pid != 1)
+
+    /* Restrict the P3-02 marker to the original init process. */
+    if (p == NULL || p != boot_init || p->pid != 1)
         return;
 
     if (status == 7)

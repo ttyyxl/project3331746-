@@ -5,8 +5,12 @@
 #include <uapi/errno.h>
 #include <kernel/mm.h>
 #include <kernel/uaccess.h>
-#ifdef CONFIG_PHASE3
+#ifdef H2_BOOT
 #include <kernel/init.h>
+#endif
+#ifdef H2_EXEC_PROBE
+int exec_probe_sys_exec(struct trapframe *tf);
+void exec_probe_before_exit(int status);
 #endif
 
 _Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
@@ -47,16 +51,34 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = (uint64_t)(int64_t)proc_fork();
         break;
     case SYS_EXIT:
-#ifdef CONFIG_PHASE3
+#ifdef H2_BOOT
+#ifndef H2_EXEC_PROBE
         init_process_exit_trace((int32_t)tf->a0);
 #endif
+#endif
+#ifdef H2_EXEC_PROBE
+        exec_probe_before_exit((int32_t)tf->a0);
+#endif
+        /* Exit never returns to the user TrapFrame. */
         proc_exit((int32_t)tf->a0);
     case SYS_WAIT:
         tf->a0 = (uint64_t)(int64_t)proc_wait(tf->a0);
         break;
     case SYS_EXEC:
-        /* 4: exec - v0.2 must preserve the new program's registers/entry */
+#ifdef H2_EXEC_PROBE
+        /* The test-only adapter maps fixed paths to embedded images. A return
+         * value of 1 means proc_exec_image committed and freed the old tf; do
+         * not write any result through that stale pointer. */
+        {
+            int result = exec_probe_sys_exec(tf);
+            if (result == 1)
+                return;
+            tf->a0 = (uint64_t)(int64_t)result;
+        }
+#else
+        /* Production disk-path exec awaits C's filesystem adapter. */
         tf->a0 = enosys;
+#endif
         break;
     case SYS_GETPID: {
         struct proc *current = proc_current();

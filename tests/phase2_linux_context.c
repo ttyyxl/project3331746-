@@ -11,6 +11,7 @@
 #include <kernel/panic.h>
 #include "../kernel/sync_internal.h"
 
+
 _Static_assert(sizeof(unsigned long) == 8, "requires LP64");
 enum { PAGES = 96 };
 _Alignas(4096) static unsigned char pool[PAGES][PAGE_SIZE];

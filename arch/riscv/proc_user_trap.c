@@ -3,6 +3,9 @@
 #include <kernel/proc.h>
 #include <kernel/syscall.h>
 #include <kernel/panic.h>
+#ifdef H2_BOOT
+#include <kernel/init.h>
+#endif
 
 _Noreturn void arch_kernel_fault(uint64_t, uint64_t, uint64_t, uint64_t);
 #ifdef H2_USER_PROBE
@@ -25,6 +28,9 @@ _Noreturn void arch_user_trap_handler(uint64_t cause, uint64_t epc,
         if (epc > UINT64_MAX - 4)
             panic("ecall overflow");
         tf->epc = epc + 4;
+#ifdef H2_BOOT
+        init_boot_ecall(p, tf);
+#endif
         syscall_dispatch(tf);
     } else if (cause == ((1UL << 63) | 5UL)) {
         arch_timer_rearm();

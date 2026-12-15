@@ -110,7 +110,7 @@ void kernel_paging_selftest(void)
      */
     identity_map(readonly_limit, 0x88000000UL, PT_R | PT_W);
     identity_map(0x10000000UL, 0x10001000UL, PT_R | PT_W);
-#ifdef TEST_BLOCK_MMIO
+#if defined(TEST_BLOCK_MMIO) || defined(H2_BOOT)
     /* Fixed QEMU virt transport slots; supervisor RW, never executable. */
     identity_map(0x10001000UL, 0x10009000UL, PT_R | PT_W);
     for (uintptr_t address = 0x10001000UL;
