@@ -286,6 +286,306 @@ fail:
     return failure;
 }
 
+#define B03_PROCESS_CAPACITY 32
+#define B03_CHILD_COUNT (B03_PROCESS_CAPACITY - 1)
+#define B03_ORPHAN_SLEEP_TICKS 200U
+#define B03_ORPHAN_PARENT_SLEEP_TICKS 220U
+
+/*
+ * Cleanup for the capacity test. wait() is wait-any, so retain PID
+ * association and never assume children exit in creation order.
+ */
+static bool reap_capacity_children(
+    const pid_t children[B03_PROCESS_CAPACITY],
+    const bool reaped[B03_PROCESS_CAPACITY],
+    size_t child_count)
+{
+    bool pending[B03_PROCESS_CAPACITY];
+    size_t remaining = 0;
+
+    if (child_count > B03_PROCESS_CAPACITY)
+        return false;
+
+    for (size_t i = 0; i < B03_PROCESS_CAPACITY; ++i)
+        pending[i] = false;
+
+    for (size_t i = 0; i < child_count; ++i) {
+        if (children[i] > 0 && !reaped[i]) {
+            pending[i] = true;
+            ++remaining;
+        }
+    }
+
+    while (remaining > 0) {
+        pid_t waited = wait(0);
+        if (waited <= 0)
+            return false;
+
+        size_t index = child_count;
+        for (size_t i = 0; i < child_count; ++i) {
+            if (children[i] == waited) {
+                index = i;
+                break;
+            }
+        }
+
+        if (index == child_count || !pending[index])
+            return false;
+
+        pending[index] = false;
+        --remaining;
+    }
+
+    return true;
+}
+
+/*
+ * Fill all 32 process-table entries with INIT and 31 unreaped children.
+ * Each child exits as soon as it is scheduled, but this probe does not wait
+ * for every child to reach ZOMBIE before testing the overflow fork. Until
+ * wait() reaps them, child entries continue to occupy their PCB slots whether
+ * RUNNABLE, RUNNING, or ZOMBIE. This verifies U-mode table exhaustion,
+ * -EAGAIN, complete wait/reap, and successful creation after capacity returns.
+ */
+static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
+{
+    pid_t children[B03_PROCESS_CAPACITY];
+    bool reaped[B03_PROCESS_CAPACITY];
+    struct procinfo_v1 snapshot[B03_PROCESS_CAPACITY];
+    size_t created_count = 0;
+    int failure = 0;
+
+    for (size_t i = 0; i < B03_PROCESS_CAPACITY; ++i) {
+        children[i] = 0;
+        reaped[i] = false;
+    }
+
+    for (int i = 0; i < B03_CHILD_COUNT; ++i) {
+        pid_t child = fork();
+
+        if (child < 0) {
+            failure = 1;
+            goto fail;
+        }
+
+        if (child == 0)
+            exit(160 + i);
+
+        children[created_count++] = child;
+        if (child <= *last_pid) {
+            failure = 2;
+            goto fail;
+        }
+        *last_pid = child;
+    }
+
+    ssize_t count = ps(snapshot, B03_PROCESS_CAPACITY);
+    if (count != B03_PROCESS_CAPACITY) {
+        failure = 3;
+        goto fail;
+    }
+
+    bool found_parent = false;
+    bool found_children[B03_CHILD_COUNT];
+
+    for (int i = 0; i < B03_CHILD_COUNT; ++i)
+        found_children[i] = false;
+
+    for (ssize_t i = 0; i < count; ++i) {
+        if (snapshot[i].version != UAPI_VERSION) {
+            failure = 4;
+            goto fail;
+        }
+
+        if (snapshot[i].pid == parent_pid) {
+            if (snapshot[i].ppid != 0 || found_parent) {
+                failure = 5;
+                goto fail;
+            }
+            found_parent = true;
+            continue;
+        }
+
+        bool matched = false;
+        for (int j = 0; j < B03_CHILD_COUNT; ++j) {
+            if (snapshot[i].pid != children[j])
+                continue;
+
+            if (snapshot[i].ppid != parent_pid || found_children[j]) {
+                failure = 6;
+                goto fail;
+            }
+
+            found_children[j] = true;
+            matched = true;
+            break;
+        }
+
+        if (!matched) {
+            failure = 7;
+            goto fail;
+        }
+    }
+
+    if (!found_parent) {
+        failure = 8;
+        goto fail;
+    }
+
+    for (int i = 0; i < B03_CHILD_COUNT; ++i) {
+        if (!found_children[i]) {
+            failure = 9;
+            goto fail;
+        }
+    }
+
+    /*
+     * Every PCB slot is occupied. If this unexpectedly succeeds, track the
+     * extra child too so the failure path can still reap every created child.
+     */
+    pid_t overflow = fork();
+    if (overflow == 0)
+        exit(240);
+    if (overflow != -(pid_t)EAGAIN) {
+        if (overflow > 0)
+            children[created_count++] = overflow;
+        failure = 10;
+        goto fail;
+    }
+
+    for (int n = 0; n < B03_CHILD_COUNT; ++n) {
+        int status = -1;
+        pid_t waited = wait(&status);
+        size_t child_index = B03_CHILD_COUNT;
+
+        if (waited <= 0) {
+            failure = 11;
+            goto fail;
+        }
+
+        for (size_t i = 0; i < created_count; ++i) {
+            if (children[i] == waited) {
+                child_index = i;
+                break;
+            }
+        }
+
+        if (child_index >= B03_CHILD_COUNT || reaped[child_index]) {
+            failure = 12;
+            goto fail;
+        }
+
+        reaped[child_index] = true;
+        if (status != 160 + (int)child_index) {
+            failure = 13;
+            goto fail;
+        }
+    }
+
+    if (wait(0) != -(pid_t)ECHILD) {
+        failure = 14;
+        goto fail;
+    }
+
+    count = ps(snapshot, B03_PROCESS_CAPACITY);
+    if (count != 1 || snapshot[0].version != UAPI_VERSION ||
+        snapshot[0].pid != parent_pid) {
+        failure = 15;
+        goto fail;
+    }
+
+    /* Reuse a released process-table slot and preserve monotonic PID values. */
+    pid_t recovered = fork();
+    if (recovered < 0)
+        return 16;
+    if (recovered == 0)
+        exit(220);
+    if (recovered <= *last_pid) {
+        (void)wait(0);
+        return 17;
+    }
+    *last_pid = recovered;
+
+    int recovered_status = -1;
+    if (wait(&recovered_status) != recovered || recovered_status != 220)
+        return 18;
+
+    return 0;
+
+fail:
+    if (!reap_capacity_children(children, reaped, created_count))
+        return 100 + failure;
+    return failure;
+}
+
+/*
+ * Exercise the production orphan path:
+ * INIT -> child -> grandchild. The child exits without waiting for its own
+ * child, so the grandchild must become an orphan and be auto-reaped after exit.
+ */
+static int run_orphan_reap_probe(pid_t parent_pid)
+{
+    pid_t child = fork();
+    if (child < 0)
+        return 1;
+
+    if (child == 0) {
+        pid_t grandchild = fork();
+
+        if (grandchild < 0)
+            exit(230);
+
+        if (grandchild == 0) {
+            if (sleep(B03_ORPHAN_SLEEP_TICKS) < 0)
+                exit(231);
+            exit(232);
+        }
+
+        exit(233);
+    }
+
+    int child_status = -1;
+    if (wait(&child_status) != child || child_status != 233)
+        return 2;
+
+    struct procinfo_v1 snapshot[4];
+    ssize_t count = ps(snapshot, 4);
+    if (count != 2)
+        return 3;
+
+    bool found_parent = false;
+    pid_t orphan_pid = 0;
+
+    for (ssize_t i = 0; i < count; ++i) {
+        if (snapshot[i].version != UAPI_VERSION)
+            return 4;
+
+        if (snapshot[i].pid == parent_pid) {
+            if (snapshot[i].ppid != 0 || found_parent)
+                return 5;
+            found_parent = true;
+        } else if (snapshot[i].ppid == 0 && orphan_pid == 0) {
+            orphan_pid = snapshot[i].pid;
+        } else {
+            return 6;
+        }
+    }
+
+    if (!found_parent || orphan_pid <= child)
+        return 7;
+
+    /* The orphan's earlier deadline must expire before INIT resumes. */
+    if (sleep(B03_ORPHAN_PARENT_SLEEP_TICKS) < 0)
+        return 8;
+
+    count = ps(snapshot, 4);
+    if (count != 1 || snapshot[0].version != UAPI_VERSION ||
+        snapshot[0].pid != parent_pid || snapshot[0].ppid != 0)
+        return 9;
+
+    return 0;
+}
+
 int main(void)
 {
     if (marker != 0)
@@ -400,6 +700,15 @@ int main(void)
         self, heap_slot, parent_value, child_value, 1, &last_child_pid);
     if (batch_result != 0)
         return 60 + batch_result;
+
+    int capacity_result =
+        run_process_capacity_probe(self, &last_child_pid);
+    if (capacity_result != 0)
+        return 80 + capacity_result;
+
+    int orphan_result = run_orphan_reap_probe(self);
+    if (orphan_result != 0)
+        return 120 + orphan_result;
 
     old = sbrk(-16);
     if (old != heap_base + 16 || sbrk(0) != heap_base)

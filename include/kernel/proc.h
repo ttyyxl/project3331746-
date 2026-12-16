@@ -137,11 +137,10 @@ struct proc {
 
 void proc_init(void);   /* boot-time: mark all slots UNUSED, current=NULL */
 
-/* Basic accessors and EMBRYO -> RUNNABLE publication are implemented.
- * B-private scheduler state transitions and first-run context preparation
- * live in proc_internal.h.  Actual architecture context switching and
- * process lifecycle remain separate integration work.
- * Accessors return borrowed pointers; ownership stays with the process/A.
+/* Process accessors and lifecycle entry points are implemented on the
+ * production phase3 path. B-private scheduler transitions and construction
+ * helpers remain in proc_internal.h. Accessors return borrowed pointers;
+ * ownership stays with the process or A-owned address-space implementation.
  * A/C use these accessors instead of depending on struct proc field offsets.
  */
 struct proc *proc_current(void);

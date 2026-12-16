@@ -9,8 +9,8 @@
 #include "proc_internal.h"
 #include "sync_internal.h"
 
-/* A2/A3 export both symbols. Merged arch.h only declares IRQ helpers.
- * These are link requirements, never fallback implementations. */
+/* A's production architecture layer exports these symbols.
+ * They are link requirements, never B fallback implementations. */
 extern void arch_context_switch(struct context *old, const struct context *next);
 extern _Noreturn void arch_user_return(struct proc *p);
 

@@ -100,7 +100,7 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             2,
         )
 
-    def test_production_init_emits_p3_03_b02_acceptance_marker(self):
+    def test_production_init_emits_phase3_acceptance_markers(self):
         trace = (ROOT / "kernel" / "init.c").read_text(encoding="utf-8")
         self.assertIn(
             "P3-03-B02: multi-process scheduling stress PASS\\n", trace
@@ -109,6 +109,49 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             "P3-03-B02: multi-process scheduling stress FAIL\\n", trace
         )
         self.assertIn("P3-03-B01: user process runtime PASS\\n", trace)
+        self.assertIn(
+            "P3-03-B03: process capacity and orphan reaping PASS\\n", trace
+        )
+        self.assertIn(
+            "P3-03-B03: process capacity and orphan reaping FAIL\\n", trace
+        )
+
+    def test_production_init_exercises_process_table_capacity(self):
+        init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")
+        proc_header = (ROOT / "include" / "kernel" / "proc.h").read_text(
+            encoding="utf-8"
+        )
+        self.assertRegex(proc_header, r"(?m)^#define NPROC 32$")
+        for token in (
+            "#define B03_PROCESS_CAPACITY 32",
+            "#define B03_CHILD_COUNT (B03_PROCESS_CAPACITY - 1)",
+            "run_process_capacity_probe(",
+            "exit(160 + i)",
+            "ps(snapshot, B03_PROCESS_CAPACITY)",
+            "fork()",
+            "overflow != -(pid_t)EAGAIN",
+            "status != 160 + (int)child_index",
+            "wait(0) != -(pid_t)ECHILD",
+            "pid_t recovered = fork()",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, init)
+        self.assertEqual(init.count("run_process_capacity_probe("), 2)
+
+    def test_production_init_exercises_orphan_reaping(self):
+        init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")
+        for token in (
+            "run_orphan_reap_probe(",
+            "pid_t grandchild = fork()",
+            "sleep(B03_ORPHAN_SLEEP_TICKS)",
+            "exit(233)",
+            "snapshot[i].ppid == 0",
+            "sleep(B03_ORPHAN_PARENT_SLEEP_TICKS)",
+            "orphan_pid <= child",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, init)
+        self.assertEqual(init.count("run_orphan_reap_probe("), 2)
 
     def test_makefile_builds_and_checks_both_elfs(self):
         self.assertIn("$(OUT)/init.elf $(OUT)/syscall_probe.elf", self.makefile)
