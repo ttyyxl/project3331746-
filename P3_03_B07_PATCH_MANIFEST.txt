@@ -1,0 +1,25 @@
+LitheOS B Phase 3 / P3-03-B07
+Base commit: 5454ce8f403b9dc9f05de50cd007b6833998a8a5
+Package type: incremental overlay
+
+Purpose:
+- Connect frozen SYS_MEMINFO (20) to A's existing mem_stats() allocator API.
+- Copy the snapshot to the current user address space using copyout().
+- Add the user runtime meminfo() wrapper.
+- Exercise valid output and invalid-pointer -EFAULT from production INIT.
+
+Changed files:
+  kernel/syscall.c
+  user/include/ulib.h
+  user/syscall.c
+  user/init.c
+  tests/test_user_syscall_runtime.py
+  docs/phase3/P3_03_B07_MEMINFO_SYSCALL.md
+
+Ownership:
+- B owns syscall dispatch, user wrapper, and production acceptance probe.
+- A owns mm/page.c and mem_stats(); this package consumes the existing API only.
+- No C filesystem dependency.
+- No UAPI number or structure layout changes.
+  kernel/init.c
+  tests/syscall_host_selftest.c

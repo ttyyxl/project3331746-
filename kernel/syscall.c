@@ -38,6 +38,17 @@ static int64_t sys_ps(uint64_t dst, uint64_t cap)
  * exposes its existing resize contract through the frozen SYS_SBRK ABI.
  * The returned value is the previous break; errors remain negative errno.
  */
+static int64_t sys_meminfo(uint64_t dst)
+{
+    struct proc *p = proc_current();
+    if (p == NULL || proc_aspace(p) == NULL)
+        return -EINVAL;
+
+    struct meminfo_v1 snapshot;
+    mem_stats(&snapshot);
+    return copyout(proc_aspace(p), dst, &snapshot, sizeof(snapshot));
+}
+
 static int64_t sys_sbrk(int64_t delta)
 {
     struct proc *p = proc_current();
@@ -162,8 +173,7 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = enosys;
         break;
     case SYS_MEMINFO:
-        /* 20: meminfo - TODO: v0.2 */
-        tf->a0 = enosys;
+        tf->a0 = (uint64_t)sys_meminfo(tf->a0);
         break;
     case SYS_PS:
         tf->a0 = (uint64_t)sys_ps(tf->a0, tf->a1);

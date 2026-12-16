@@ -21,6 +21,7 @@ int64_t sbrk(int64_t delta);
 int sleep(uint64_t ticks);
 uint64_t uptime(void);
 ssize_t ps(struct procinfo_v1 *dst, size_t capacity);
+int meminfo(struct meminfo_v1 *out);
 _Noreturn void exit(int status);
 
 #endif /* LITHEOS_USER_ULIB_H */

@@ -33,6 +33,7 @@ static int32_t fork_result;
 static int32_t wait_result;
 static uint64_t wait_user_status;
 static struct procinfo_v1 records[NPROC];
+static struct meminfo_v1 memory_record;
 static int pages;
 void *page_alloc(void) { ++pages; return records; }
 void page_free(void *p) { if (p != records) abort(); --pages; }
@@ -43,8 +44,23 @@ size_t proc_snapshot(struct procinfo_v1 *out, size_t cap)
 }
 int copyout(struct aspace *as, uint64_t dst, const void *src, size_t len)
 {
-    if (as != fake_proc.aspace || src != records || len != sizeof(records)) abort();
-    return dst == 4096 ? 0 : -EFAULT;
+    if (as != fake_proc.aspace) abort();
+    if (src == records && len == sizeof(records))
+        return dst == 4096 ? 0 : -EFAULT;
+    if (len == sizeof(memory_record)) {
+        memory_record = *(const struct meminfo_v1 *)src;
+        return dst == 8192 ? 0 : -EFAULT;
+    }
+    abort();
+}
+void mem_stats(struct meminfo_v1 *out)
+{
+    *out = (struct meminfo_v1){
+        .version = UAPI_VERSION, .size = sizeof(*out),
+        .total_pages = 100, .free_pages = 60,
+        .allocated_pages = 40, .alloc_failures = 2,
+    };
+    memory_record = *out;
 }
 static uint64_t sleep_arg;
 int proc_sleep_ticks(uint64_t ticks) { sleep_arg = ticks; return -EOVERFLOW; }
@@ -141,7 +157,7 @@ int main(void)
     for (uint64_t nr = SYS_FORK; nr <= SYS_FSSTAT; nr++) {
         if (nr == SYS_EXIT || nr == SYS_FORK || nr == SYS_WAIT ||
             nr == SYS_PS || nr == SYS_SLEEP || nr == SYS_GETPID ||
-            nr == SYS_UPTIME || nr == SYS_SBRK)
+            nr == SYS_UPTIME || nr == SYS_SBRK || nr == SYS_MEMINFO)
             continue;
         dispatch_and_check(nr, (uint64_t)(int64_t)-ENOSYS);
     }
@@ -200,6 +216,19 @@ int main(void)
             "sbrk preserves negative errno");
 
     dispatch_and_check(SYS_GETPID, 42);
+    struct trapframe mem;
+    fill_trapframe(&mem, SYS_MEMINFO);
+    mem.a0 = 8192;
+    syscall_dispatch(&mem);
+    require(mem.a0 == 0 && memory_record.version == UAPI_VERSION &&
+            memory_record.total_pages == 100 &&
+            memory_record.free_pages == 60 &&
+            memory_record.allocated_pages == 40,
+            "SYS_MEMINFO copies allocator snapshot to user address");
+    mem.a0 = 4096;
+    syscall_dispatch(&mem);
+    require((int64_t)mem.a0 == -EFAULT,
+            "SYS_MEMINFO propagates copyout fault");
     struct trapframe ps;
     fill_trapframe(&ps, SYS_PS);
     ps.a0 = 4096;

@@ -32,6 +32,7 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             "sleep": "SYS_SLEEP",
             "uptime": "SYS_UPTIME",
             "ps": "SYS_PS",
+            "meminfo": "SYS_MEMINFO",
             "exit": "SYS_EXIT",
         }
         for function, number in expected.items():
@@ -53,6 +54,7 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             "int sleep(uint64_t ticks);",
             "uint64_t uptime(void);",
             "ssize_t ps(struct procinfo_v1 *dst, size_t capacity);",
+            "int meminfo(struct meminfo_v1 *out);",
             "_Noreturn void exit(int status);",
         ):
             self.assertIn(declaration, self.header)
@@ -77,6 +79,21 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, init)
         self.assertIn("return 7;", init)
+
+    def test_production_init_exercises_meminfo_syscall(self):
+        init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")
+        syscall = (ROOT / "kernel" / "syscall.c").read_text(encoding="utf-8")
+        for token in (
+            "meminfo(&memory)", "memory.version != UAPI_VERSION",
+            "memory.size != sizeof(memory)",
+            "memory.allocated_pages != memory.total_pages - memory.free_pages",
+            "meminfo((struct meminfo_v1 *)(uintptr_t)0x1000)",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, init)
+        self.assertIn("case SYS_MEMINFO:", syscall)
+        self.assertIn("mem_stats(&snapshot);", syscall)
+        self.assertIn("copyout(proc_aspace(p), dst, &snapshot, sizeof(snapshot))", syscall)
 
     def test_production_init_exercises_multi_process_scheduling_stress(self):
         init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")

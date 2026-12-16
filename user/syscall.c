@@ -70,6 +70,12 @@ ssize_t ps(struct procinfo_v1 *dst, size_t capacity)
                              (uint64_t)capacity, 0, 0, 0, 0);
 }
 
+int meminfo(struct meminfo_v1 *out)
+{
+    return (int)syscall6(SYS_MEMINFO, (uint64_t)(uintptr_t)out,
+                         0, 0, 0, 0, 0);
+}
+
 _Noreturn void exit(int status)
 {
     (void)syscall6(SYS_EXIT, (uint64_t)(int64_t)status, 0, 0, 0, 0, 0);

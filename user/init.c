@@ -599,6 +599,16 @@ int main(void)
     if (self <= 0)
         return 3;
 
+    /* Validate the production SYS_MEMINFO copyout and allocator counters. */
+    struct meminfo_v1 memory;
+    if (meminfo(&memory) != 0 || memory.version != UAPI_VERSION ||
+        memory.size != sizeof(memory) || memory.total_pages == 0 ||
+        memory.free_pages > memory.total_pages ||
+        memory.allocated_pages != memory.total_pages - memory.free_pages)
+        return 31;
+    if (meminfo((struct meminfo_v1 *)(uintptr_t)0x1000) != -(int)EFAULT)
+        return 32;
+
     uint64_t before = uptime();
     if (sleep(1) < 0)
         return 4;

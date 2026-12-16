@@ -18,6 +18,18 @@ _Alignas(4096) static unsigned char pool[PAGES][PAGE_SIZE];
 static bool allocated[PAGES];
 static uint64_t available = PAGES;
 static uint64_t sie;
+
+/* SYS_MEMINFO is outside this lifecycle harness; provide deterministic stats. */
+void mem_stats(struct meminfo_v1 *out)
+{
+    if (out == NULL)
+        abort();
+    *out = (struct meminfo_v1){
+        .version = UAPI_VERSION, .size = sizeof(*out),
+        .total_pages = PAGES, .free_pages = available,
+        .allocated_pages = PAGES - available, .alloc_failures = 0,
+    };
+}
 static ucontext_t scheduler;
 static struct context *scheduler_key;
 static struct host_task {
