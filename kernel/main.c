@@ -127,6 +127,19 @@ static void make_path(char *path, char prefix, int i) {
 
 // 大文件读写缓冲（放静态区，避免压爆内核栈）
 static uint8_t wbuf[4096], rbuf[4096];
+
+// fs_dir_foreach 计数器回调
+static int count_cb(const char *name, uint32_t ino, void *ctx) {
+    (void)name; (void)ino;
+    int *c = (int *)ctx;
+    (*c)++;
+    return 0;
+}
+// fs_dir_foreach 提前终止回调（返回 1 触发 early stop）
+static int stop_cb(const char *name, uint32_t ino, void *ctx) {
+    (void)name; (void)ino; (void)ctx;
+    return 1;
+}
 #endif
 void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 {
@@ -713,6 +726,91 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
             else uart_puts("FAIL: 非法根 inode 未拒绝\n");
             if (fs_init() != 0) uart_puts("FAIL: 恢复后 fs_init\n");
             else uart_puts("PASS: 根 inode 恢复后 fs_init 成功\n");
+        }
+    }
+
+    // —— fs_dir_foreach 接口测试 ——
+    {
+        // 测试 1: 空指针 / 非目录拒绝
+        if (fs_dir_foreach(0, count_cb, 0) == -ENOTDIR)
+            uart_puts("PASS: dir_foreach 空指针拒绝\n");
+        else uart_puts("FAIL: dir_foreach 空指针\n");
+
+        struct inode *fp = namei("/test.txt", 0, name_buf);
+        if (fp) {
+            if (fs_dir_foreach(fp, count_cb, 0) == -ENOTDIR)
+                uart_puts("PASS: dir_foreach 非目录拒绝\n");
+            else uart_puts("FAIL: dir_foreach 非目录\n");
+            inode_put(fp);
+        } else uart_puts("FAIL: namei /test.txt (readdir test precond)\n");
+
+        // 测试 2: 根目录遍历（跳过 . 和 ..）
+        int root_count = 0;
+        int r = fs_dir_foreach(fs_root(), count_cb, &root_count);
+        if (r == 0 && root_count > 0) {
+            uart_puts("PASS: dir_foreach 根目录遍历 ");
+            print_dec((unsigned int)root_count);
+            uart_puts(" 项\n");
+        } else {
+            uart_puts("FAIL: dir_foreach 根目录 rc=");
+            print_dec((unsigned int)r);
+            uart_puts(" count=");
+            print_dec((unsigned int)root_count);
+            uart_puts("\n");
+        }
+
+        // 测试 3: 回调提前终止
+        int stop_rc = fs_dir_foreach(fs_root(), stop_cb, 0);
+        if (stop_rc == 1)
+            uart_puts("PASS: dir_foreach 回调提前终止\n");
+        else {
+            uart_puts("FAIL: dir_foreach 提前终止 rc=");
+            print_dec((unsigned int)stop_rc);
+            uart_puts("\n");
+        }
+
+        // 测试 4: 空目录遍历
+        if (fs_mkdir("/rd_empty") == 0) {
+            int ecount = 0;
+            struct inode *edp = namei("/rd_empty", 0, name_buf);
+            if (edp) {
+                int er = fs_dir_foreach(edp, count_cb, &ecount);
+                if (er == 0 && ecount == 0)
+                    uart_puts("PASS: dir_foreach 空目录 0 项\n");
+                else {
+                    uart_puts("FAIL: dir_foreach 空目录 rc=");
+                    print_dec((unsigned int)er);
+                    uart_puts(" count=");
+                    print_dec((unsigned int)ecount);
+                    uart_puts("\n");
+                }
+                inode_put(edp);
+            }
+            fs_unlink("/rd_empty");
+        }
+
+        // 测试 5: 新建 3 个根目录文件，遍历计数增量必须为 3
+        // （namei/create 只支持单级路径，故在根目录做增量对比）
+        {
+            int before = 0, after = 0;
+            fs_dir_foreach(fs_root(), count_cb, &before);
+            struct inode *c1 = create("/rda", 1);
+            struct inode *c2 = create("/rdb", 1);
+            struct inode *c3 = create("/rdc", 1);
+            if (c1) inode_put(c1);
+            if (c2) inode_put(c2);
+            if (c3) inode_put(c3);
+            fs_dir_foreach(fs_root(), count_cb, &after);
+            if (c1 && c2 && c3 && after - before == 3)
+                uart_puts("PASS: dir_foreach 增量计数准确\n");
+            else {
+                uart_puts("FAIL: dir_foreach 增量计数 before=");
+                print_dec((unsigned int)before);
+                uart_puts(" after=");
+                print_dec((unsigned int)after);
+                uart_puts("\n");
+            }
+            fs_unlink("/rda"); fs_unlink("/rdb"); fs_unlink("/rdc");
         }
     }
 #endif

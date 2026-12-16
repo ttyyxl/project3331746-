@@ -701,6 +701,32 @@ int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n) {
 int fs_isdir(struct inode *ip) {
     return ip && ip->disk_inode.type == 2;
 }
+
+// 回调风格目录遍历。跳过 "." / ".." 和空槽（ino==0）。
+int fs_dir_foreach(struct inode *dp,
+                   int (*cb)(const char *name, uint32_t ino, void *ctx),
+                   void *ctx) {
+    if (!dp || dp->disk_inode.type != 2) return -ENOTDIR;
+    if (!cb) return -EINVAL;
+
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+
+    for (uint32_t off = 0; off < dp->disk_inode.size; off += sizeof(struct disk_dirent_v1)) {
+        uint32_t bno = dp->disk_inode.direct[off / 512];
+        if (bno == 0) continue;   // 该块未分配
+        b = bread_meta(bno);
+        if (!b) return -EIO;
+        de = (struct disk_dirent_v1 *)(b->data + (off % 512));
+        if (de->ino == 0) continue;   // 空槽
+        // 跳过 "." 和 ".."
+        if (de->name[0] == '.' && (de->name[1] == '\0' || (de->name[1] == '.' && de->name[2] == '\0')))
+            continue;
+        int rc = cb(de->name, de->ino, ctx);
+        if (rc != 0) return rc;   // 回调要求提前终止
+    }
+    return 0;
+}
 // 把内存 inode 的 disk_inode（64B）写回磁盘 inode 区
 // 提取自 inode_alloc/create/fs_write 中重复出现的三段相同的写回逻辑
 static void iupdate(struct inode *ip) {
