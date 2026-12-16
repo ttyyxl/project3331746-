@@ -19,6 +19,24 @@ void pt_selftest(void);
 #ifdef TEST_ASPACE
 void aspace_selftest(void);
 #endif
+#ifdef TEST_FS
+// 测试辅助：清空目录所有数据块中的 dirent；keep_dot 为 1 时保留首块的 "." / ".."。
+static void test_clear_dir_entries(struct inode *dp, int keep_dot)
+{
+    for (uint32_t off = 0; off < dp->disk_inode.size; off += 32) {
+        uint32_t bno = dp->disk_inode.direct[off / 512];
+        if (bno == 0) continue;
+        struct buf *b = bread(bno);
+        if (!b) continue;
+        struct disk_dirent_v1 *de = (struct disk_dirent_v1 *)b->data;
+        for (int k = 0; k < 16; k++) {
+            if (keep_dot && bno == dp->disk_inode.direct[0] && k < 2) continue;
+            if (de[k].ino != 0) { de[k].ino = 0; de[k].name[0] = 0; b->dirty = 1; }
+        }
+        if (b->dirty) bwrite(b);
+    }
+}
+#endif
 
 static uint64_t read_sstatus(void)
 {
@@ -78,6 +96,7 @@ static void irq_selftest(void)
 }
 
 // —— 以下是第二阶段验证用临时辅助（收尾时可删） ——
+#ifdef TEST_FS
 static void print_dec(unsigned int v) {
     char tmp[12], out[12];
     int n = 0;
@@ -108,6 +127,7 @@ static void make_path(char *path, char prefix, int i) {
 
 // 大文件读写缓冲（放静态区，避免压爆内核栈）
 static uint8_t wbuf[4096], rbuf[4096];
+#endif
 void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 {
     uart_puts("\nLitheOS boot\n");
@@ -123,7 +143,11 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     page_init(dtb_addr);
     if (block_init() == 0) {
         binit();
-        fs_init();
+        if (fs_init() != 0) {
+            uart_puts("FAIL: fs_init 磁盘格式校验失败，停止\n");
+            while (1);
+        }
+#ifdef TEST_FS
     // 测试创建文件
     struct inode *f = create("/test.txt", 1); // 1 表示普通文件
     if (f) {
@@ -503,6 +527,195 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         else uart_puts("FAIL: fs_isdir 文件\n");
         inode_put(wfp);
     }
+    // ================= C01–C06 新增验证 =================
+    // C01：fs_root 借用语义——不增加引用计数
+    {
+        struct inode *r = fs_root();
+        int before = r->ref;
+        struct inode *r2 = fs_root();
+        if (r2->ref == before) uart_puts("PASS: fs_root 不增加引用\n");
+        else uart_puts("FAIL: fs_root 引用变化\n");
+        inode_get(r2);
+        if (r2->ref == before + 1) uart_puts("PASS: 根目录 inode_get 生效\n");
+        else uart_puts("FAIL: 根目录 inode_get\n");
+        inode_put(r2);
+        if (r2->ref == before) uart_puts("PASS: 根目录 inode_put 复原\n");
+        else uart_puts("FAIL: 根目录 inode_put\n");
+    }
+
+    // C02：外部持有 inode 期间 unlink 必须 -EBUSY，且条目保持完整
+    {
+        struct inode *eu = create("/eu.txt", 1);
+        if (eu) {
+            inode_put(eu);
+            struct inode *hold = namei("/eu.txt", 0, name_buf);
+            if (hold) {
+                if (fs_unlink("/eu.txt") == -EBUSY)
+                    uart_puts("PASS: 外部引用期间 unlink 已拒绝\n");
+                else
+                    uart_puts("FAIL: 外部引用 unlink\n");
+                struct inode *chk = namei("/eu.txt", 0, name_buf);
+                if (chk) { uart_puts("PASS: 拒绝后条目仍存在\n"); inode_put(chk); }
+                else uart_puts("FAIL: 拒绝后条目消失\n");
+                inode_put(hold);
+                if (fs_unlink("/eu.txt") == 0)
+                    uart_puts("PASS: 释放引用后 unlink 成功\n");
+                else
+                    uart_puts("FAIL: 释放后 unlink\n");
+            }
+        } else {
+            uart_puts("FAIL: create /eu.txt\n");
+        }
+    }
+
+    // C03：多块目录——扩容后第二块有项必须 -ENOTEMPTY；清空后删除并完整回收
+    {
+        if (fs_mkdir("/dm") == 0) {
+            struct inode *dm = namei("/dm", 0, name_buf);
+            if (dm) {
+                char nm[4];
+                for (int i = 0; i < 15; i++) {
+                    nm[0] = (char)('a' + i);
+                    nm[1] = 0;
+                    dir_link(dm, nm, 1);
+                }
+                if (dm->disk_inode.size >= 1024)
+                    uart_puts("PASS: 目录已扩容到多块\n");
+                else
+                    uart_puts("FAIL: 目录未扩容\n");
+                inode_put(dm);                    // 先释放外部引用，否则会先命中 -EBUSY
+                if (fs_unlink("/dm") == -ENOTEMPTY)
+                    uart_puts("PASS: 多块目录非空已拒绝\n");
+                else
+                    uart_puts("FAIL: 多块目录非空\n");
+                struct inode *dm2 = namei("/dm", 0, name_buf);
+                if (dm2) {
+                    test_clear_dir_entries(dm2, 1);
+                    inode_put(dm2);
+                }
+                if (fs_unlink("/dm") == 0)
+                    uart_puts("PASS: 多块空目录已删除\n");
+                else
+                    uart_puts("FAIL: 多块空目录删除\n");
+                uint32_t b1 = block_alloc();
+                uint32_t b2 = block_alloc();
+                if (b1 != 0 && b2 != 0 && b1 != b2)
+                    uart_puts("PASS: 多块目录块已回收\n");
+                else
+                    uart_puts("FAIL: 多块目录块泄漏\n");
+                if (b1) block_free(b1);
+                if (b2) block_free(b2);
+            }
+        } else {
+            uart_puts("FAIL: mkdir /dm\n");
+        }
+    }
+
+    // C04：fs_write 边界与参数校验
+    {
+        struct inode *ov = create("/ov.txt", 1);
+        if (ov) {
+            if (fs_write(ov, 4096, (void *)"x", 1) == -EFBIG)
+                uart_puts("PASS: offset=4096 写入已拒绝\n");
+            else
+                uart_puts("FAIL: offset=4096 未拒绝\n");
+            if (fs_write(ov, 4095, (void *)"x", 1) == 1)
+                uart_puts("PASS: offset=4095 写入 1 字节\n");
+            else
+                uart_puts("FAIL: offset=4095\n");
+            if (fs_write(ov, 0xFFFFFFFFFFFFFFFFull, (void *)"x", 1) == -EFBIG)
+                uart_puts("PASS: 巨大 offset 已拒绝\n");
+            else
+                uart_puts("FAIL: 巨大 offset\n");
+            if (fs_write(ov, 0, (void *)"x", 0) == 0)
+                uart_puts("PASS: 零长度写入返回 0\n");
+            else
+                uart_puts("FAIL: 零长度写入\n");
+            if (fs_write(0, 0, (void *)"x", 1) == -EINVAL)
+                uart_puts("PASS: 空 inode 指针已拒绝\n");
+            else
+                uart_puts("FAIL: 空 inode 指针\n");
+            inode_put(ov);
+            fs_unlink("/ov.txt");
+        }
+    }
+
+    // C05：读盘失败 → 数据路径返回 -EIO
+    {
+        struct inode *rf = create("/rf.txt", 1);
+        if (rf) {
+            char d[8] = {0};
+            fs_write(rf, 0, (void *)"abcd", 4);
+            buf_read_force_fail = 1;
+            int rr = fs_read(rf, 0, d, 4);
+            buf_read_force_fail = 0;
+            if (rr == -EIO) uart_puts("PASS: 读盘失败返回 -EIO\n");
+            else uart_puts("FAIL: 读盘失败未返回 -EIO\n");
+            inode_put(rf);
+            fs_unlink("/rf.txt");
+        }
+    }
+
+    // C05：写盘失败——块号 / 数据 / dirty 必须保持不变
+    {
+        uint32_t tb = block_alloc();
+        if (tb != 0) {
+            struct buf *b = bread(tb);
+            if (b) {
+                b->data[0] = 0xA5;
+                b->dirty = 1;
+                uint32_t keep_bno = b->bno;
+                buf_bwrite_force_fail = 1;
+                int wr = bwrite(b);
+                buf_bwrite_force_fail = 0;
+                if (wr != 0 && b->dirty == 1 && b->data[0] == 0xA5 && b->bno == keep_bno)
+                    uart_puts("PASS: 写失败保留 bno/data/dirty\n");
+                else
+                    uart_puts("FAIL: 写失败状态被破坏\n");
+                b->dirty = 0;
+            }
+            block_free(tb);
+        }
+    }
+
+    // C06：超级块 CRC 被破坏时必须拒绝初始化
+    {
+        struct buf *sb = bread(FS_SB_BLOCK);
+        if (sb) {
+            uint8_t orig = sb->data[FS_SB_CRC_OFFSET];
+            sb->data[FS_SB_CRC_OFFSET] = (uint8_t)(orig ^ 0xFF);
+            int r = fs_init();
+            sb->data[FS_SB_CRC_OFFSET] = orig;
+            if (r == -EINVAL) uart_puts("PASS: CRC 错误拒绝初始化\n");
+            else uart_puts("FAIL: CRC 错误未拒绝\n");
+            if (fs_init() != 0) uart_puts("FAIL: 恢复后 fs_init\n");
+            else uart_puts("PASS: 恢复镜像后 fs_init 成功\n");
+        }
+    }
+
+    // C06：根 inode 类型非法时必须拒绝初始化
+    {
+        uint32_t ioff = 1 * 64;
+        struct buf *ib = bread(FS_INODE_START + ioff / 512);
+        if (ib) {
+            struct dinode_v1 *dip = (struct dinode_v1 *)(ib->data + (ioff % 512));
+            uint16_t orig = dip->type;
+            dip->type = 1;
+            ib->dirty = 1;
+            bwrite(ib);
+            int r = fs_init();
+            struct buf *ib2 = bread(FS_INODE_START + ioff / 512);
+            struct dinode_v1 *d2 = (struct dinode_v1 *)(ib2->data + (ioff % 512));
+            d2->type = orig;
+            ib2->dirty = 1;
+            bwrite(ib2);
+            if (r == -EINVAL) uart_puts("PASS: 非法根 inode 拒绝初始化\n");
+            else uart_puts("FAIL: 非法根 inode 未拒绝\n");
+            if (fs_init() != 0) uart_puts("FAIL: 恢复后 fs_init\n");
+            else uart_puts("PASS: 根 inode 恢复后 fs_init 成功\n");
+        }
+    }
+#endif
 
     uart_puts("HB1: block and buffer cache ready\n");
     } else {
