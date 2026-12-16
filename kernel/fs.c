@@ -35,13 +35,13 @@ static void bitmap_set(uint32_t bno) {
     struct buf *b = bread(FS_BITMAP_START + (bno / BPB));
     b->data[(bno % BPB) / 8] |= (1 << (bno % 8));
     b->dirty = 1;
-    bwrite(b);
+    if (bwrite(b) != 0) panic("bitmap_set 写失败");
 }
 static void bitmap_clear(uint32_t bno) {
     struct buf *b = bread(FS_BITMAP_START + (bno / BPB));
     b->data[(bno % BPB) / 8] &= ~(1 << (bno % 8));
     b->dirty = 1;
-    bwrite(b);
+    if (bwrite(b) != 0) panic("bitmap_clear 写失败");
 }
 static int bitmap_test(uint32_t bno) {
     struct buf *b = bread(FS_BITMAP_START + (bno / BPB));
@@ -137,7 +137,7 @@ uint32_t inode_alloc(void) {
             for (int i = 0; i < 8; i++) dip->direct[i] = 0;
             dip->indirect = 0;
             bp->dirty = 1;
-            bwrite(bp);
+            if (bwrite(bp) != 0) panic("inode_alloc 写失败");
             return ino;
         }
     }
@@ -157,7 +157,7 @@ static void inode_release(uint32_t ino) {
     for (int i = 0; i < 8; i++) dip->direct[i] = 0;
     dip->indirect = 0;
     b->dirty = 1;
-    bwrite(b);
+    if (bwrite(b) != 0) panic("inode_release 写失败");
 }
 void inode_get(struct inode *ip) {
     if (ip) ip->ref++;
@@ -239,7 +239,7 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
             de->ino = ino;
             strncpy(de->name, name, 28);
             b->dirty = 1;
-            bwrite(b);
+            if (bwrite(b) != 0) panic("dir_link 写空槽失败");
             return 0;                 // 只动了数据块，inode 未变，无需写回
         }
     }
@@ -256,8 +256,7 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
     de->ino = ino;
     strncpy(de->name, name, 28);
     b->dirty = 1;
-    bwrite(b);
-
+    if (bwrite(b) != 0) panic("dir_link 扩容写失败");
     // 3) 更新父目录 inode 并立即持久化——这是 A 指出的丢失点：
     //    以前只改了内存里的 direct[]/size，重启后目录扩容整个消失。
     dp->disk_inode.direct[dp->disk_inode.size / 512] = new_bno;
@@ -378,8 +377,7 @@ int fs_mkdir(char *path) {
     de[1].ino = dp->ino;                     // ".." 指向父目录（本阶段恒为根 ino=1）
     strncpy(de[1].name, "..", 28);
     b->dirty = 1;
-    bwrite(b);
-
+    if (bwrite(b) != 0) panic("fs_mkdir 写首块失败");
     ip->disk_inode.direct[0] = bno;
     ip->disk_inode.size = 512;
     iupdate(ip);
@@ -453,7 +451,7 @@ int fs_unlink(char *path) {
     de->ino = 0;
     de->name[0] = 0;
     b->dirty = 1;
-    bwrite(b);
+    if (bwrite(b) != 0) panic("fs_unlink 写 dirent 失败");
 
     // 2) 回收数据块（目录至多 direct[0] 一块；文件最多 8 块）
     if (ip->disk_inode.type == 2) {
@@ -544,15 +542,13 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
             struct buf *b = bread(bno);        // 清空新块
             for (int i = 0; i < 512; i++) b->data[i] = 0;
             b->dirty = 1;
-            bwrite(b);
-        }
+            if (bwrite(b) != 0) panic("fs_write 清空新块写失败");        }
 
         struct buf *b = bread(bno);
         uint8_t *dst = &b->data[off_in_block];
         for (uint32_t i = 0; i < to_write; i++) dst[i] = buf[total + i];
         b->dirty = 1;
-        bwrite(b);
-
+        if (bwrite(b) != 0) panic("fs_write 写块失败");
         total += to_write;
         offset += to_write;
 
@@ -623,7 +619,7 @@ static void iupdate(struct inode *ip) {
     uint8_t *src = (uint8_t *)&(ip->disk_inode);
     for (int j = 0; j < 64; j++) dst[j] = src[j];
     b->dirty = 1;
-    bwrite(b);
+    if (bwrite(b) != 0) panic("iupdate 写失败");
 }
 
 // 从一级路径中提取文件名到 name（调用者缓冲区至少 28 字节）。

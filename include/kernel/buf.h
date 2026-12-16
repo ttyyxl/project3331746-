@@ -13,7 +13,7 @@ struct buf {
 };
 
 struct buf* bread(uint32_t bno);
-void bwrite(struct buf* b);
+int bwrite(struct buf* b);
 void binit(void);
 
 #endif
