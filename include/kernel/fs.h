@@ -23,9 +23,8 @@ struct file {
 
 // ================= 函数接口声明 =================
 
-void fs_init(void);
-
-/*
+int fs_init(void);   // 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败
+/* 
  * 返回根目录 inode 的借用指针 (Refcnt 不增加)。
  * 除非根目录被卸载，否则该指针永久有效，调用者不需要也不应该 inode_put。
  */
@@ -69,6 +68,17 @@ void block_free(uint32_t bno);
 int dir_link(struct inode *dp, char *name, uint32_t ino);
 int fs_mkdir(char *path);    // 创建目录（含 "." / ".."），失败返回 -E*
 int fs_unlink(char *path);   // 删除文件或空目录，失败返回 -E*
+
+/*
+ * 遍历目录 dp 的所有有效目录项，对每项调用 cb(name, ino, ctx)。
+ * - 跳过 "."  / ".." （ino == dp_ino 或 ino == parent_ino 的首两项）和空槽（ino == 0）
+ * - cb 返回非零值可提前终止遍历；该值作为 fs_dir_foreach 的返回值
+ * - 返回 0：全部遍历完成；-ENOTDIR：dp 不是目录；-EIO：读盘失败
+ * - B 的 ls/sh 用这个即可；若要用户态 readdir syscall，在 cb 里填用户缓冲区
+ */
+int fs_dir_foreach(struct inode *dp,
+                   int (*cb)(const char *name, uint32_t ino, void *ctx),
+                   void *ctx);
 // 文件读写接口
 int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
 int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
