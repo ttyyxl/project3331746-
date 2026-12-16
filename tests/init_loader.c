@@ -20,6 +20,23 @@ static void put64(uint8_t *p, uint64_t v)
 { for (unsigned i = 0; i < 8; ++i) p[i] = (uint8_t)(v >> (8 * i)); }
 static uint64_t get64(const uint8_t *p)
 { uint64_t v = 0; for (unsigned i = 0; i < 8; ++i) v |= (uint64_t)p[i] << (8 * i); return v; }
+
+static uint16_t get16(const uint8_t *p)
+{
+    return (uint16_t)p[0] | (uint16_t)p[1] << 8;
+}
+
+static uint32_t get32(const uint8_t *p)
+{
+    return (uint32_t)get16(p) |
+           (uint32_t)get16(p + 2) << 16;
+}
+
+static void put32(uint8_t *p, uint32_t value)
+{
+    for (unsigned i = 0; i < 4; ++i)
+        p[i] = (uint8_t)(value >> (8 * i));
+}
 static void empty(void)
 {
     size_t ready;
@@ -55,6 +72,157 @@ void init_loader_selftest(void)
         require(as_load_elf(copy, size, &as) == -ENOEXEC && !as);
         require(page_free_count() == baseline);
     }
+
+    /*
+     * Dedicated ELF PT_LOAD regression tests.
+     * The actual init ELF contains an empty PT_LOAD at vaddr 0.
+     */
+
+    for (size_t i = 0; i < length; ++i)
+        copy[i] = init_elf_start[i];
+
+    uint64_t phoff = get64(copy + 32);
+    uint16_t phnum = get16(copy + 56);
+
+    require(phoff <= length &&
+            phnum <= (length - phoff) / 56);
+
+    uint64_t empty_ph = 0;
+
+    for (uint16_t i = 0; i < phnum; ++i) {
+        uint64_t ph = phoff + (uint64_t)i * 56;
+
+        if (get32(copy + ph) == 1 &&
+            get64(copy + ph + 32) == 0 &&
+            get64(copy + ph + 40) == 0) {
+            empty_ph = ph;
+            break;
+        }
+    }
+
+    require(empty_ph != 0);
+
+    uint64_t first_ph = phoff;
+    require(get32(copy + first_ph) == 1);
+
+    struct aspace *test_as = NULL;
+    uint64_t pa, flags;
+
+    /* Case 1: Real ELF with empty PT_LOAD at vaddr 0. */
+    require(as_load_elf(copy, length, &test_as) == 0);
+    require(test_as != NULL);
+
+    require(pt_lookup(test_as->root, 0x1000, &pa, &flags) == 0);
+    require((flags & (PT_U | PT_R | PT_W | PT_X)) ==
+            (PT_U | PT_R | PT_X));
+
+    require(pt_lookup(test_as->root, 0, &pa, &flags) == -ENOENT);
+
+    /* Empty PT_LOAD must not change the original heap boundary. */
+    require(test_as->heap_start == 0x2000 &&
+            test_as->brk == 0x2000);
+
+    as_destroy(test_as);
+    test_as = NULL;
+
+    require(page_free_count() == baseline);
+
+    uart_puts("ELF test: empty PT_LOAD at vaddr 0 accepted PASS\n");
+
+    /* Case 2: Empty segment ignores meaningless flags and alignment. */
+    for (size_t i = 0; i < length; ++i)
+        copy[i] = init_elf_start[i];
+
+    put32(copy + empty_ph + 4, UINT32_MAX);
+    put64(copy + empty_ph + 48, 3);
+
+    require(as_load_elf(copy, length, &test_as) == 0);
+    require(test_as != NULL);
+
+    as_destroy(test_as);
+    test_as = NULL;
+
+    require(page_free_count() == baseline);
+
+    uart_puts("ELF test: empty PT_LOAD irrelevant fields ignored PASS\n");
+
+    /* Case 3: Empty segment must still validate its file offset. */
+    for (size_t i = 0; i < length; ++i)
+        copy[i] = init_elf_start[i];
+
+    put64(copy + empty_ph + 8, UINT64_MAX);
+
+    require(as_load_elf(copy, length, &test_as) == -ENOEXEC);
+    require(test_as == NULL);
+    require(page_free_count() == baseline);
+
+    uart_puts("ELF test: empty PT_LOAD invalid offset rejected PASS\n");
+
+    /* Case 4: filesz > 0 with memsz == 0 must be rejected. */
+    for (size_t i = 0; i < length; ++i)
+        copy[i] = init_elf_start[i];
+
+    put64(copy + empty_ph + 8, 0);
+    put64(copy + empty_ph + 32, 1);
+    put64(copy + empty_ph + 40, 0);
+
+    require(as_load_elf(copy, length, &test_as) == -ENOEXEC);
+    require(test_as == NULL);
+    require(page_free_count() == baseline);
+
+    uart_puts("ELF test: filesz greater than memsz rejected PASS\n");
+
+    /* Case 5: A separate non-empty pure BSS segment must map and zero. */
+    for (size_t i = 0; i < length; ++i)
+        copy[i] = init_elf_start[i];
+
+    put64(copy + empty_ph + 8, 0);
+    put64(copy + empty_ph + 16, 0x2000);
+    put64(copy + empty_ph + 32, 0);
+    put64(copy + empty_ph + 40, 32);
+    put32(copy + empty_ph + 4, 6);
+    put64(copy + empty_ph + 48, 0x1000);
+
+    require(as_load_elf(copy, length, &test_as) == 0);
+    require(test_as != NULL);
+
+    require(pt_lookup(test_as->root, 0x2000, &pa, &flags) == 0);
+    require((flags & (PT_U | PT_R | PT_W | PT_X)) ==
+            (PT_U | PT_R | PT_W));
+
+    uint8_t bss[32];
+
+    for (unsigned i = 0; i < sizeof bss; ++i)
+        bss[i] = 0xff;
+
+    require(copyin(test_as, bss, 0x2000, sizeof bss) == 0);
+
+    for (unsigned i = 0; i < sizeof bss; ++i)
+        require(bss[i] == 0);
+
+    require(test_as->heap_start == 0x3000 &&
+            test_as->brk == 0x3000);
+
+    as_destroy(test_as);
+    test_as = NULL;
+
+    require(page_free_count() == baseline);
+
+    uart_puts("ELF test: pure BSS mapping and zero initialization PASS\n");
+
+    /* Case 6: No non-empty executable PT_LOAD must be rejected. */
+    for (size_t i = 0; i < length; ++i)
+        copy[i] = init_elf_start[i];
+
+    put64(copy + first_ph + 32, 0);
+    put64(copy + first_ph + 40, 0);
+
+    require(as_load_elf(copy, length, &test_as) == -ENOEXEC);
+    require(test_as == NULL);
+    require(page_free_count() == baseline);
+
+    uart_puts("ELF test: no executable PT_LOAD rejected PASS\n");
+
     uart_puts("Init test: malformed ELF rejection OK\n");
     unsigned failures = 0;
     for (int allocation = 0; allocation < 128; ++allocation) {
@@ -75,6 +243,10 @@ void init_loader_selftest(void)
             require(!copyin(as, words, proc_trapframe(p)->sp, sizeof words));
             require(!words[0] && !words[1] && !(proc_trapframe(p)->sp & 15));
             require(!proc_unpublish_runnable(p));
+#ifdef B_C_FS
+            /* Release cwd and any FD references attached during INIT construction. */
+            proc_drop_c_resources(p);
+#endif
             require(!proc_unbind_aspace(p));
             proc_release_slot(p);
             require(page_free_count() == baseline);
@@ -89,7 +261,7 @@ void init_loader_selftest(void)
     uart_puts("Init test: allocation rollback and W^X stack guard OK\n");
 }
 static struct proc *tracked;
-static uint64_t expected_pages, ticks;
+static uint64_t expected_pages, ticks, recovery_wait_ticks;
 static int reported;
 void init_probe_track(struct proc *p)
 {
@@ -104,7 +276,24 @@ void init_probe_idle(void)
 {
     if (reported || !tracked || proc_current() || tracked->state != ZOMBIE) return;
     if (tracked->aspace || tracked->kstack || tracked->trapframe) return;
-    require(tracked->exit_status == 7 && page_free_count() == expected_pages);
+    /* INIT must exit successfully before checking global page recovery. */
+    if (tracked->exit_status != 7)
+        panic("init loader: exit status mismatch");
+
+    /*
+     * BC-03 may still have an orphan child holding its own process pages.
+     * Wait for its final reap before asserting the global allocator baseline.
+     */
+    uint64_t free_pages = page_free_count();
+    if (free_pages < expected_pages) {
+        if (++recovery_wait_ticks > 1024)
+            panic("init loader: page recovery timeout");
+        return;
+    }
+
+    if (free_pages != expected_pages)
+        panic("init loader: page recovery count mismatch");
+
     if (++ticks < 8) return;
     reported = 1;
     uart_puts("Init test: real U-mode BSS exit 7 and page recovery OK\n");

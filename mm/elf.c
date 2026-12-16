@@ -37,13 +37,21 @@ int as_load_elf(const void *image, size_t length, struct aspace **out)
         if (kind != 1) continue;
         uint64_t offset = u64(p + 8), va = u64(p + 16);
         uint64_t size = u64(p + 32), mem = u64(p + 40), align = u64(p + 48);
-        if (size > mem || !region(offset, size, length) || va < AS_USER_MIN ||
+        if (size > mem || !region(offset, size, length))
+            return -ENOEXEC;
+        /*
+         * ELF linkers may emit an empty PT_LOAD (p_filesz == p_memsz == 0).
+         * It carries no image bytes and maps no memory. Ignore it before
+         * validating its virtual address: some linkers use p_vaddr == 0
+         * for this empty placeholder segment.
+         */
+        if (mem == 0) continue;
+        if (va < AS_USER_MIN ||
             va > IMAGE_LIMIT || mem > IMAGE_LIMIT - va ||
             !flags || (flags & ~7U) || (flags & 3U) == 3U ||
             ((flags & 2U) && !(flags & 4U)) ||
             (align > 1 && ((align & (align - 1)) || va % align != offset % align)))
             return -ENOEXEC;
-        if (!mem) continue;
         for (unsigned j = 0; j < i; ++j) {
             const uint8_t *q = b + phoff + j * 56UL;
             if (u32(q) != 1 || !u64(q + 40)) continue;
