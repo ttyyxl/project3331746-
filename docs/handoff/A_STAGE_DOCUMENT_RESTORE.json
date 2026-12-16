@@ -1,0 +1,166 @@
+{
+  "main_baseline": "2f1d6a184e75301a42080cabca59d00ef7f68f3f",
+  "purpose": "Historical documentation recovery only; no source integration or new acceptance claim.",
+  "files": {
+    "docs/devlog/成员A第2阶段第1次上传过程记录.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "成员A第2阶段第1次上传过程记录.md",
+      "sha256": "70231dcec7a415682129e4f6c692f9955f055273b944c54d902301a39c565fbe"
+    },
+    "docs/devlog/成员A第2阶段第2次上传过程记录.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "成员A第2阶段第2次上传过程记录.md",
+      "sha256": "6f101102c179b9293e8df18a567911bf15502cd8c2d789cad8a4641e9f85bf16"
+    },
+    "docs/devlog/成员A第2阶段第3次上传过程记录.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "成员A第2阶段第3次上传过程记录.md",
+      "sha256": "b038ff485bcdb4e8b0595cddc5234fad392ce0655b24286ea4e3179c994f04e4"
+    },
+    "docs/devlog/成员A第2阶段第4次上传过程记录.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "成员A第2阶段第4次上传过程记录.md",
+      "sha256": "27601ca20a76e02d68fe4ef66699897b881f02492b32ae9217fd73324555d04b"
+    },
+    "docs/devlog/成员A第2阶段第5次上传过程记录.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "成员A第2阶段第5次上传过程记录.md",
+      "sha256": "e5c01d1b0ad911a1cb2d9f843dd37805587c09dc56ecc57731ce764c1aa7fc81"
+    },
+    "docs/devlog/成员A第2阶段第6次上传过程记录.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "成员A第2阶段第6次上传过程记录.md",
+      "sha256": "62ee6d9ad703be2a3d15e2adbd665251c41193788653dafaba728c6e4bec96fd"
+    },
+    "docs/devlog/成员A第2阶段第7次上传过程记录.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "成员A第2阶段第7次上传过程记录.md",
+      "sha256": "ac1266022a49e35ee2f245331c018834fb8da69d51edb16f4b75f0128c40d7e2"
+    },
+    "docs/devlog/成员A第3阶段第1次上传过程记录.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "成员A第3阶段第1次上传过程记录.md",
+      "sha256": "2520565fb47a99b3a36608e59395f8fba73dddd84d6de114e6e788ea91d2a75b"
+    },
+    "docs/devlog/成员A第3阶段第2次上传过程记录.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "成员A第3阶段第2次上传过程记录.md",
+      "sha256": "41e0732f2a1f65b199a10e398a00d62cb35ba7394cf92396c43c9a72d5b453f2"
+    },
+    "docs/devlog/成员A第3阶段第3次上传过程记录.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "成员A第3阶段第3次上传过程记录.md",
+      "sha256": "b85a2da2fb4aa5584a2f1640b10ba17c73cc3f77e1245a869c02029ce4a91fc1"
+    },
+    "docs/devlog/成员A第3阶段第4次上传过程记录.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "成员A第3阶段第4次上传过程记录.md",
+      "sha256": "f2853acf2d88210bee910f653429a3b68dd16c25320b2d29a166ea0e268fe363"
+    },
+    "docs/devlog/成员A第3阶段第5次上传过程记录.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "成员A第3阶段第5次上传过程记录.md",
+      "sha256": "4a3551c9f6e01272eede99d0591d3dbbb6482f87fd160e8c603ee22402dc8446"
+    },
+    "docs/devlog/成员A第4阶段第1次上传过程记录.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "成员A第4阶段第1次上传过程记录.md",
+      "sha256": "52a3725f44107e4c5e87ef3ac40cedb0c66f60857e4e7bdf1feeacea5b6d33af"
+    },
+    "docs/devlog/成员A第4阶段第2次上传过程记录.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "成员A第4阶段第2次上传过程记录.md",
+      "sha256": "0cf67e88f1aacffb9d4c53c4f8fad6430b4fc74990568eea1c701d4667c3e013"
+    },
+    "docs/devlog/成员A第4阶段第3次上传过程记录.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "成员A第4阶段第3次上传过程记录.md",
+      "sha256": "ad936b3693ddb66f29bb96119142b9739b712d880f2422b552d5abc881a23a59"
+    },
+    "docs/devlog/成员A第4阶段第4次上传过程记录.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "成员A第4阶段第4次上传过程记录.md",
+      "sha256": "3f6dede137663160db9a9ede8b833096367ea7acd6301f92b116dfc091c0064e"
+    },
+    "docs/handoff/A_AB_RETURN.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "docs/handoff/A_AB_RETURN.md",
+      "sha256": "89e7a916da8f10e7a09954f74fae4cbba3b5237ec60d2e1ee04266509e49d9d8"
+    },
+    "docs/handoff/A_BLOCK_FAULTS.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "docs/handoff/A_BLOCK_FAULTS.md",
+      "sha256": "70650d0f836916281c48d62c2100f6225047e722e7889e66e80024966ed9f343"
+    },
+    "docs/handoff/A_BLOCK_PAGING.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "docs/handoff/A_BLOCK_PAGING.md",
+      "sha256": "c4e7e6c017b04d0f68015a7188487a7f745adb4f285196d4fd4f15ea1f839289"
+    },
+    "docs/handoff/A_BLOCK_POLLING.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "docs/handoff/A_BLOCK_POLLING.md",
+      "sha256": "2c41fc34ce7f26041be5b689270e493a2b17d559e4cd057bea5dabea228479ee"
+    },
+    "docs/handoff/A_CONTEXT_SWITCH.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "docs/handoff/A_CONTEXT_SWITCH.md",
+      "sha256": "e252b484ee6f4098e203027686837dd39de50296f37a3df25c55c5d5c4d9ae60"
+    },
+    "docs/handoff/A_STAGE2_CLOSE.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "docs/handoff/A_STAGE2_CLOSE.md",
+      "sha256": "bb8cc74391ca957e700470dc16bebd4b9a60d870180a5473dbb7be7b3dd98b94"
+    },
+    "docs/handoff/A_TIMER_API.md": {
+      "source_commit": "1820be2fa296214fcf67abca47f8f0b307010355",
+      "source_path": "docs/handoff/A_TIMER_API.md",
+      "sha256": "05869b4298ca9341ab764321500bcc7e8f2296060e94271907125fb465afc070"
+    },
+    "docs/handoff/A3_AB_COOP.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "docs/handoff/A3_AB_COOP.md",
+      "sha256": "78ba65e2ce7d2da936903a5624abda12beb8524fbab217473e45cd4742c5ad27"
+    },
+    "docs/handoff/A3_CLOSE.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "docs/handoff/A3_CLOSE.md",
+      "sha256": "09a54ab56071a72a9be21a79940e933a3ba6deb9df4e50823f5adeb385321c18"
+    },
+    "docs/handoff/A3_KERNEL_TRAP.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "docs/handoff/A3_KERNEL_TRAP.md",
+      "sha256": "d763abd00347c47c76981e2d427a90447cb150d0fecdc00cce8f3d87f9232258"
+    },
+    "docs/handoff/A3_USER_TRAP.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "docs/handoff/A3_USER_TRAP.md",
+      "sha256": "a6a4540bac78a86530b0e8fa4135f411061a3cca9e343b850d82db1653f58122"
+    },
+    "docs/handoff/A3_WRITE_TRACE.md": {
+      "source_commit": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+      "source_path": "docs/handoff/A3_WRITE_TRACE.md",
+      "sha256": "94efcee1e558a80e90e48e3c368c26a63715dcd4dcfc5f499e5866af89a23d96"
+    },
+    "docs/handoff/A4_FSCK_CORE.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "docs/handoff/A4_FSCK_CORE.md",
+      "sha256": "a569a0e43d17f20b74865cc88e6afd68a3e679a341ff624a2166c52afa7f480c"
+    },
+    "docs/handoff/A4_FSCK_DIRECTORY.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "docs/handoff/A4_FSCK_DIRECTORY.md",
+      "sha256": "d720610c4d17b2cc93d0b6d7ed318587576085b10cfab28115862e4cfac86bb8"
+    },
+    "docs/handoff/A4_FSCK_OWNERSHIP.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "docs/handoff/A4_FSCK_OWNERSHIP.md",
+      "sha256": "c9edc406517fd2578b9699695e81847c7cd319355a51e85569b6a987505b8694"
+    },
+    "docs/handoff/A4_FSCK_SEMANTIC.md": {
+      "source_commit": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+      "source_path": "docs/handoff/A4_FSCK_SEMANTIC.md",
+      "sha256": "dc510b8a6eae1989ba584458ca626cdc36f72ba2fca77ff0e20b2ea03bc32acd"
+    }
+  }
+}
