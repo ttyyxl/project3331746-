@@ -78,6 +78,38 @@ class UserSyscallRuntimeTests(unittest.TestCase):
                 self.assertIn(token, init)
         self.assertIn("return 7;", init)
 
+    def test_production_init_exercises_multi_process_scheduling_stress(self):
+        init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")
+        for token in (
+            "#define B02_CHILD_COUNT 3",
+            "#define B02_PS_CAPACITY (B02_CHILD_COUNT + 1)",
+            "batch_result = run_process_batch(",
+            "uptime() - start < 7",
+            "snapshot[j].context_switches >= 2",
+            "sleep((uint64_t)(2 + worker_id))",
+            "snapshot[i].ppid != parent_pid",
+            "wait(&status)",
+            "wait(0) != -(pid_t)ECHILD",
+            "round * 10U",
+            "last_child_pid",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, init)
+        self.assertEqual(
+            len(re.findall(r"(?m)^\s*(?:int\s+)?batch_result = run_process_batch\(", init)),
+            2,
+        )
+
+    def test_production_init_emits_p3_03_b02_acceptance_marker(self):
+        trace = (ROOT / "kernel" / "init.c").read_text(encoding="utf-8")
+        self.assertIn(
+            "P3-03-B02: multi-process scheduling stress PASS\\n", trace
+        )
+        self.assertIn(
+            "P3-03-B02: multi-process scheduling stress FAIL\\n", trace
+        )
+        self.assertIn("P3-03-B01: user process runtime PASS\\n", trace)
+
     def test_makefile_builds_and_checks_both_elfs(self):
         self.assertIn("$(OUT)/init.elf $(OUT)/syscall_probe.elf", self.makefile)
         self.assertIn("$(OUT)/ulib.o", self.makefile)

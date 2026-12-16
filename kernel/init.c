@@ -137,16 +137,13 @@ void init_process_exit_trace(int32_t status)
         return;
 
     if (status == 7) {
-        /* Preserve the established P3-02 acceptance marker. */
+        /* P3-02 and P3-03-B01 checks remain prerequisites for this marker. */
         uart_puts("P3-02: init exit status=7; user syscall probe PASS\n");
-
-        /*
-         * P3-03-B01 extends the production INIT checks with
-         * SBRK, FORK, WAIT, address-space isolation and reaping.
-         */
         uart_puts("P3-03-B01: user process runtime PASS\n");
+        uart_puts("P3-03-B02: multi-process scheduling stress PASS\n");
     } else {
         uart_puts("P3-02: init exit status unexpected; user syscall probe FAIL\n");
         uart_puts("P3-03-B01: user process runtime FAIL\n");
+        uart_puts("P3-03-B02: multi-process scheduling stress FAIL\n");
     }
 }
