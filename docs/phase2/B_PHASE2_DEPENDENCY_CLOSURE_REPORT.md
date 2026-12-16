@@ -1,6 +1,85 @@
 # 成员 B 跨模块依赖闭环审计
 
+## 2026-12-17 最终复测状态与证据补记
+
+> 本节是当前有效状态；下方 2026-12-13 审计表及 2026-12-16 follow-up 保留为历史记录，不再代表最新状态。
+
+### 固定版本与 A 独立复测结论
+
+- 最终固定复测提交：`7ac149862dad7eddce493ce54be95a894faf770c`，分支：`dev-B-C-phase2-integration`。
+- 该提交之前的 ELF 代码修复提交为 `8d57504 fix: handle empty ELF PT_LOAD segments`；本次固定提交 `7ac1498 docs: add BC03 and ELF review reports` 在其后补入审查文档。
+- A 已在上述固定提交上完成独立复测，并明确认可空 `PT_LOAD` 最小修复。
+- A 确认通过范围：Host、六组 ELF、`INIT_VERIFY`、BC03 RV64 真实文件系统生命周期、`MODE=normal` 启动。该结论仅适用于所列复测范围，不代表已合入 `main`，也不代表所有第二阶段以外的功能均完成。
+
+### 构建环境与可复现参数
+
+环境基线：Ubuntu 22.04.5、`riscv64-unknown-elf-gcc 10.2.0`、QEMU 6.2.0、OpenSBI v0.9；目标 ABI 为 RV64IMA / LP64。
+
+RV64 生命周期专项构建使用：
+
+```bash
+make clean MODE=bc-fs-lifecycle-rv64
+make MODE=bc-fs-lifecycle-rv64 INIT_VERIFY=1
+rm -f base.img
+python3 tools/mkfs/mkfs.py
+make MODE=bc-fs-lifecycle-rv64 INIT_VERIFY=1 run
+```
+
+关键编译参数：
+
+```text
+-march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
+-ffreestanding -fno-builtin -fno-stack-protector -fno-pie
+-std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
+-DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections
+-Wl,--gc-sections -DB_C_FS -DBC03_RV64_TEST
+-DH2_INIT_PROBE -Wl,--wrap=page_alloc
+```
+
+内核链接参数包括：
+
+```text
+-nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none
+-Wl,-T,arch/riscv/kernel.ld
+```
+
+`INIT_VERIFY=1` 会额外启用 `tests/init_loader.c`、`H2_INIT_PROBE` 和 `page_alloc` 包装，以执行 ELF 拒绝/接受、分配失败回滚、W^X/栈边界以及 INIT 退出后的页回收检查。
+
+另行执行了不带测试探针的专用生产配置构建：
+
+```bash
+make MODE=bc-fs-lifecycle BUILD=build/bc-fs-lifecycle-production
+make MODE=bc-fs-lifecycle BUILD=build/bc-fs-lifecycle-production run
+```
+
+该配置构建实际 `user/init.c` 与生产内核，不链接 `tests/bc03_rv64.c`、`tests/init_loader.c`，用于区分测试专用探针和非探针生命周期启动。A 另确认 `MODE=normal` 启动通过；本报告不将专用 `bc-fs-lifecycle` 构建误写成 `MODE=normal`。
+
+### 验收证据来源及边界
+
+| 验收范围 | 证据来源 | 结论及边界 |
+|---|---|---|
+| A 独立复测 | A 对固定提交 `7ac149862dad7eddce493ce54be95a894faf770c` 的书面反馈 | 明确确认 Host、六组 ELF、INIT_VERIFY、BC03 RV64 真实文件系统生命周期及 normal 启动通过，并认可空 PT_LOAD 修复。A 的反馈未附逐项原始日志文件名，因此不虚构 A 侧日志路径。 |
+| B Host | `BC03_VALIDATION_HOST_TESTS_FINALIZATION.log` | 48 tests，11.308s，`OK`；这是 B 保存的 Host 证据，不冒充 A 独立运行日志。 |
+| B RV64/QEMU 生命周期 | `BC03_VALIDATION_RISCV_LIFECYCLE_FINAL.log` | 记录真实磁盘文件附加 INIT FD、Fork 继承、子进程 Exit/Wait、父进程退出后的 orphan 引用保持及最终回收。 |
+| B GCC 构建 | `BC03_VALIDATION_RISCV_LIFECYCLE_RV64_GCC_BUILD_FINAL.log` | GCC 10.2.0 对 `MODE=bc-fs-lifecycle-rv64` 的成功构建证据。 |
+| 六组 ELF 与 INIT_VERIFY 运行输出 | Ubuntu QEMU 串口输出（本轮会话中提供） | 六个 ELF 专项 PASS、malformed ELF、分配失败回滚/W^X/栈边界、真实 U-mode BSS exit 7 和页回收检查均有终端输出。当前 A 的独立复测反馈没有提供对应日志文件名。 |
+
+六组 ELF 专项分别覆盖：空 `PT_LOAD` 位于 `vaddr=0` 时接受、空段无关字段处理、空段非法文件偏移拒绝、`p_filesz > p_memsz` 拒绝、纯 BSS 段映射并清零、没有可执行 `PT_LOAD` 时拒绝。上述是测试输出所覆盖的场景，不把六个场景扩大解释为完整 ELF ABI 兼容性测试。
+| normal 启动 | A 的固定提交独立复测反馈 | A 明确报告通过；本报告不把 B 的专用模式输出替代为 normal 模式证据。 |
+
+### C 文件系统接口版本复核状态
+
+- BC-03 集成时使用的 C 引用接口来源仍记录为 `dev-C-fs-api` 的 `1559721`（文件对象接口交付）及 `5fc7f62`（接口同步记录）；BC-03 调用 `fs_root()`、`inode_get/put()`、`file_get/put()`。
+- C 本轮仍需明确其“最新接口修复”的固定分支/提交号及变更文件，并与 BC-03 固定提交中的实际接口逐项比较，至少覆盖函数签名、引用计数语义、对象所有权、错误返回、锁约束及结构体布局。
+- 在 C 提供最新提交号和差异结论前，**不能写成已完成最新版本兼容性复核**。目前只能确认 A 对 BC03 固定提交的独立复测通过；C 最新修复与 BC-03 使用版本之间的差异复核仍待 C 确认。
+- 本次结论不代表已合入 `main`。是否需要在 C 最新修复上重跑联合验收，应由差异审查结果决定；若生产接口或语义有变化，必须重跑受影响的 Host、GCC build 和 RV64/QEMU 用例。
+
+
 2026-12-13 · dev-B-phase2 · 836273e（父提交 15a156a、c4129ed）及本轮未提交工作区。生产状态按合并后的源码判定，未把其他引用、build 快照和 tests 替身计入生产实现。
+
+## 2026-12-13 历史审计结论（保留原始时点）
+
+> 以下表格反映 2026-12-13 的审计状态。FD/cwd 当时标记为 DEPENDENT_ON_C，已由后续 2026-12-16 BC-03 follow-up 更新；当前状态以本文顶部 2026-12-17 补记为准。
 
 ## 结论
 
@@ -34,7 +113,7 @@
 - tests/phase2_linux_context.c、test_phase2_linux_context.py 新增 LP64 Linux 验收。使用 ucontext、模拟页分配及中断状态，链接真实 sync、proc、syscall、runqueue、pt、aspace、uaccess。与 proc_phase2_rv64.c 共用 34 轮生命周期测试，覆盖双返回、隔离写入、阻塞续执行、只读及未映射写回、跨页无部分写入、ZOMBIE 重试、回收后查无旧 PID 和页数恢复。run_phase2_life.py 增加新回调符号检查。
 - 本机 MSVC x64 直接编译运行 9 组 C 自测通过，三个回调负例均按预期 panic 并退出 90。libclang 使用临时类型声明进行了 RV64 和 Linux 目标语法检查，无诊断。未在 Windows 运行 Linux ucontext 或 GNU RV64 编译、链接、QEMU。注入 Tick 不代表用户硬件抢占。历史 A 六组联合证据未重跑。
 
-本轮后 B 的独立代码待 Ubuntu 验收。若 A 采纳当前入口，无须再改时间片算法。后续只在 A 最终头文件与链接确定后收敛本地 extern，接入生产启动并联验；待 C 契约稳定后另做资源适配。
+（历史结论，已由 2026-12-17 的固定提交独立复测更新覆盖。）当时 B 的独立代码尚待 Ubuntu 验收；当前 A 已确认本报告顶部列出的固定提交复测范围通过。
 
 
 ## 2026-12-16 BC-03 follow-up
