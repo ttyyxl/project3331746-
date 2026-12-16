@@ -35,3 +35,20 @@
 - 本机 MSVC x64 直接编译运行 9 组 C 自测通过，三个回调负例均按预期 panic 并退出 90。libclang 使用临时类型声明进行了 RV64 和 Linux 目标语法检查，无诊断。未在 Windows 运行 Linux ucontext 或 GNU RV64 编译、链接、QEMU。注入 Tick 不代表用户硬件抢占。历史 A 六组联合证据未重跑。
 
 本轮后 B 的独立代码待 Ubuntu 验收。若 A 采纳当前入口，无须再改时间片算法。后续只在 A 最终头文件与链接确定后收敛本地 extern，接入生产启动并联验；待 C 契约稳定后另做资源适配。
+
+
+## 2026-12-16 BC-03 follow-up
+
+本节为后续进展补记，保留上方 2026-12-13 审计时点的原始判断，不回写历史结论。
+
+- C 随后在 `dev-C-fs-api` 提供并实现了 `fs_root()`、`inode_get/put()`、`file_get/put()` 等引用接口；相关文件对象接口交付提交为 `1559721`，接口同步记录为 `5fc7f62`。
+- B 以 `dev-B-exec-h2x6`（`258e269`）为第二阶段 Exec 基线，在独立 `dev-B-C-phase2-integration` 工作区集成真实 `kernel/fs.c`，未切换或修改 `dev-B-phase3`。
+- BC-03 已实现 INIT cwd 持有、Fork cwd/FD 引用继承、失败回滚、调度器栈外 Exit 释放、Wait 和 Orphan Reaper 的最终 PCB 回收。
+- INIT 构造失败收尾新增 `proc_drop_c_resources()`：在 `table_lock` 下摘除并清空 EMBRYO 的 cwd/FD 字段，锁外逐个执行 `file_put()` / `inode_put()`。Host 自测覆盖重复 FD 引用回滚；配置测试检查 `init_spawn_image()` 的失败路径调用顺序。
+- 最终 Host 证据 `BC03_VALIDATION_HOST_TESTS_FINALIZATION.log`：48 tests，11.308s，`OK`。
+- 最终 RV64/QEMU 证据 `BC03_VALIDATION_RISCV_LIFECYCLE_FINAL.log` 包含真实磁盘文件附加 INIT FD、两次 Fork 继承、子进程 Exit/Wait、父进程退出后的孤儿引用保持及最终回收等全部 PASS 标记。
+- 证据边界：当前 RV64/QEMU 用例没有注入 INIT 的 `proc_publish_runnable()` 失败，因此 INIT 失败回滚的动态覆盖来自 Host helper 自测，QEMU 验收证明的是成功 INIT 构造及后续真实文件系统生命周期。
+- 最终 GCC 构建证据：`BC03_VALIDATION_RISCV_LIFECYCLE_RV64_GCC_BUILD_FINAL.log` 记录了 GCC 10.2.0 对 `MODE=bc-fs-lifecycle-rv64` 的成功构建，INIT ELF 和 Kernel ELF 均已生成。此前的 `BC03_VALIDATION_RISCV_LIFECYCLE_BUILD.log` 是 Clang 17 的历史构建证据，不作为最终 GCC 构建依据。
+- 构建范围：BC-03 的真实文件系统集成在 `bc-fs-lifecycle` / `bc-fs-lifecycle-rv64` 专用模式中验证；当前默认 `MODE=normal` 尚未定义 `B_C_FS` 或链接 `kernel/fs.c`。因此本节记录的是隔离模式下的进程资源生命周期闭环，不代表默认 normal 启动已切换为文件系统生产启动。
+
+因此，上表中的 `FD/cwd DEPENDENT_ON_C` 是 2026-12-13 当时状态，已由 C 的引用 API 交付和 B 的 BC-03 集成工作推进闭环；OPEN/READ/WRITE/CLOSE/DUP 等系统调用及磁盘 EXEC 不属于 BC-03，仍是后续工作。

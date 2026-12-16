@@ -5,7 +5,7 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
-#ifdef B_C_FS_PROBE
+#if defined(B_C_FS) || defined(B_C_FS_PROBE)
 #include <kernel/fs.h>
 #endif
 
@@ -106,7 +106,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     if (disk_status == 0) {
         binit();
         uart_puts("HB1: block and buffer cache ready\n");
-#ifdef B_C_FS_PROBE
+#if defined(B_C_FS) || defined(B_C_FS_PROBE)
         fs_init();
         struct inode *root = fs_root();
         if (root == NULL || !fs_isdir(root))
@@ -114,7 +114,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         uart_puts("B/C FS: root inode loaded from disk PASS\n");
 #endif
     } else {
-#ifdef B_C_FS_PROBE
+#if defined(B_C_FS) || defined(B_C_FS_PROBE)
         panic("B/C FS: block device initialization failed");
 #else
         uart_puts("HB1: block device unavailable\n");

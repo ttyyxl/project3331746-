@@ -3,6 +3,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#ifdef BC03_RV64_TEST
+#include <stdbool.h>
+#endif
 #include <uapi/abi.h>
 
 /* B-private construction helpers, not an A/C public interface.
@@ -15,6 +18,19 @@ struct proc *proc_lookup_pid(pid_t pid); /* B-private diagnostic/test accessor. 
 typedef void (*proc_first_entry_fn)(struct proc *p);
 int proc_reserve_slot(struct proc **out);
 void proc_release_slot(struct proc *p);
+#ifdef B_C_FS
+/* Attach one owned reference to C's permanent root inode before publication. */
+int proc_init_cwd(struct proc *p);
+/* Drop all C-owned cwd/FD references from an unpublished EMBRYO, outside locks. */
+void proc_drop_c_resources(struct proc *p);
+#endif
+#ifdef BC03_RV64_TEST
+/* Test-only hooks linked exclusively by MODE=bc-fs-lifecycle-rv64. */
+void bc03_rv64_prepare_init(struct proc *p);
+void bc03_rv64_after_fork(struct proc *parent, struct proc *child);
+void bc03_rv64_after_reap(pid_t pid, bool orphan_reclaimed);
+void bc03_rv64_after_wait(pid_t pid, int32_t status);
+#endif
 /* Construction rollback only: valid before the process has ever dispatched. */
 int proc_unpublish_runnable(struct proc *p);
 /* B-internal scheduler diagnostics; callers receive validated snapshots. */
