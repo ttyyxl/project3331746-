@@ -1,6 +1,6 @@
 # C 侧文件系统接口同步（B 联调用）
 
-日期：2026-12-15。分支 `dev-C-fs-api`，最新提交 `892d894`。
+日期：2026-12-16（按 A 的 C01–C06 任务书修复后更新）。分支 `dev-C-fs-api`，最新提交 `d097c0e`。
 本文按 B 提出的四个问题逐条核对**真实生产代码**（`include/kernel/fs.h` + `kernel/fs.c`），不是设计文档；提交位置见第 6 节。
 
 ## 0. 总览
@@ -46,7 +46,7 @@ int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n); /* 定点�
 - `fs_fread/fs_fwrite` 失败（越界返 0 / -EFBIG / -EBADF）**不推进** offset，只有实际读写字节数 > 0 才推进。
 - `fs_pread` 供 exec "先读 ELF 头再回头读 program header" 的场景；顺序读写用 `fs_fread`。
 - 底层（如需自己控制 offset 语义）：`namei(path, 0, name)` 拿 `struct inode*` + `fs_read(ip, offset, dst, n)` / `fs_write(ip, offset, src, n)`。
-- **`fs_unlink` 对任何正打开的 file 对象返回 -EBUSY**（扫描 file_table）——这就是 B 要的"文件引用管理"与 unlink 的交互语义。
+- **`fs_unlink` 在 inode 仍有外部引用时返回 `-EBUSY`**（判据 `ip->ref > 1`，覆盖打开中的 file、进程 cwd 及其他 inode 持有者）。**B 注意**：进程 cwd 所在目录不能删除，删之前必须先 chdir 离开或等进程退出，否则拿到 `-EBUSY`。
 
 ## 3. cwd：生命周期用现成原语，C 侧无 per-process 状态
 
@@ -78,7 +78,9 @@ int fs_isdir(struct inode *ip);  /* 目录返 1，供 chdir 判定，不要跨�
 
 **Pipe 建议 B 自建独立结构**（契约 B04 本就是 B 的端点语义）：FD 表项存 `kind(file/pipe) + 指针` 做联合分发，不要扩展 C 的 `struct file`——C 的 file 与 inode 引用强绑定，混进来 pipe 语义会破坏 `file_put` 的自动回收。
 
-## 5. V1 限制（B 必须知道）
+## 5. V1 限制与错误语义（B 必须知道）
+
+**返回值语义**（`fs_read` / `fs_write` / `fs_fread` / `fs_fwrite` / `fs_pread`）：成功返回实际字节数（≥0），0 表示 EOF 或 n==0；`-EINVAL` 参数非法（空指针等），`-EIO` 读盘失败，`-EFBIG` 超出 4KB，`-EBADF` 方向不符或 file 非法。B 的 syscall 层必须区分负值与 0。
 
 - **文件上限 4KB**（8 直接块），`fs_write` 超限返 `-EFBIG`；`dinode_v1.indirect` 字段已预留但**未实现**——ELF 若超 4KB 需 C 先扩（见第 7 节）。无文件权限位，`type==1` 即普通文件。
 - **目录上限 128 项**（8 块 × 16 槽），`dir_link` 满返 `-ENOSPC`。
@@ -97,7 +99,20 @@ int fs_isdir(struct inode *ip);  /* 目录返 1，供 chdir 判定，不要跨�
 | 验证块 tests 17–19 | `kernel/main.c` | `1559721` |
 | 原始验收日志 | `docs/handoff/fs_api_acceptance_v1.txt` | `892d894` |
 
-B 的固定联调起点可用 `892d894`（或 `1559721`，二者之间只有一份日志文件）。
+| 缓冲层错误处理 | `kernel/buf.c` + `include/kernel/buf.h` | `8dd1f93` → `c73eb20` |
+| fs 修复（C02–C06） | `kernel/fs.c` + `include/kernel/fs.h` + `include/shared/fs_disk.h` | `44e1fe6` |
+| 测试块 + MODE=fs 隔离 | `kernel/main.c` + `Makefile` | `d097c0e` |
+
+**B 的固定联调起点：`d097c0e`**（含 C01–C06 全部修复）。若只需要最早的 6 个文件对象接口，可用 `1559721`。
+
+### 本轮 C01–C06 对 B 的影响
+
+| 变更 | 对 B 的影响 |
+|---|---|
+| `fs_init()` 由 `void` 改为 `int` | B 若自己调用需接收返回值：0 成功，`-EINVAL` 磁盘格式非法，`-EIO` 读盘失败 |
+| `fs_unlink` 引用保护改判 `ip->ref > 1` | 进程 cwd 持有目录时返回 `-EBUSY`（比原先只查 file_table 更严格） |
+| `fs_read` / `fs_write` 新增 `-EINVAL` / `-EIO` | syscall 层需把负值映射为用户可见错误，不能当作"读到 0 字节" |
+| 测试需 `make MODE=fs` | 默认 `make` 不再跑测试（正式镜像干净），验证用 `make MODE=fs && make MODE=fs run` |
 
 ## 7. 尚未完成（按对 B 的影响排序）
 
@@ -117,5 +132,7 @@ B 的固定联调起点可用 `892d894`（或 `1559721`，二者之间只有一�
 
 ## 9. 验收证据
 
-- 原始验收日志：`docs/handoff/fs_api_acceptance_v1.txt`（单次干净启动 `tests 1–19` 全 PASS，含本轮新增 15 项断言：`fs_fread` 位移推进、`fs_pread` 不动位移、`close 后可再开`、`打开中 unlink 已拒`、`open 拒目录`、`pread 尾部截断`、`fs_isdir` 双向等）。
+- **C01–C06 批（`d097c0e`）**：`make MODE=fs` 干净镜像单次启动 **85 项 PASS / 0 FAIL**，覆盖根目录引用生命周期、外部引用 unlink、多块目录拒绝与完整回收、`fs_write` 溢出边界、bread 读失败 `-EIO`、bwrite 写失败保留 bno/data/dirty、CRC 错误与非法根 inode 拒绝初始化。日志留存于 VM 本地 `~/logs/C_stage2_upload6/`（`fs-build.log` / `fs-run.log` / `normal-build.log` / `normal-run.log`）。
+- **隔离验证**：默认 `make` 构建零告警，`make run` 只输出 HB1、无任何 PASS/FAIL 测试行。
+- 早期接口批（`892d894`）：`docs/handoff/fs_api_acceptance_v1.txt`，单次干净启动 `tests 1–19` 全 PASS。
 - 交叉验证：两次干净启动结果一致；根目录填入 101/128 项触发 `-ENOSPC` 回滚与清理后重建。
