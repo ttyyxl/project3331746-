@@ -729,6 +729,64 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         }
     }
 
+    // C06 加固：根 inode size 非法（0 / 非 512 倍数 / 超 8 块）必须拒绝初始化
+    {
+        struct buf *ib = bread(FS_INODE_START);           // 根 inode 所在块
+        if (ib) {
+            struct dinode_v1 *dip = (struct dinode_v1 *)(ib->data + 64);
+            uint32_t orig = dip->size;
+            static const uint32_t bad[3] = {0, 100, 4608};
+            int all_rejected = 1;
+            for (int k = 0; k < 3; k++) {
+                ib = bread(FS_INODE_START);
+                if (!ib) { all_rejected = 0; break; }
+                dip = (struct dinode_v1 *)(ib->data + 64);
+                dip->size = bad[k];
+                ib->dirty = 1;
+                if (bwrite(ib) != 0) { all_rejected = 0; break; }
+                if (fs_init() != -EINVAL) all_rejected = 0;
+            }
+            ib = bread(FS_INODE_START);
+            if (ib) {
+                dip = (struct dinode_v1 *)(ib->data + 64);
+                dip->size = orig;
+                ib->dirty = 1;
+                bwrite(ib);
+            }
+            if (all_rejected) uart_puts("PASS: 根 size 非法拒绝初始化\n");
+            else uart_puts("FAIL: 根 size 非法未拒绝\n");
+            if (fs_init() != 0) uart_puts("FAIL: 根 size 恢复后 fs_init\n");
+            else uart_puts("PASS: 根 size 恢复后 fs_init 成功\n");
+        }
+    }
+
+    // C03 加固：目录 size 非整块对齐时扩容必须拒绝，且不得写坏 direct[0]
+    {
+        if (fs_mkdir("/dmu") == 0) {
+            struct inode *dp = namei("/dmu", 0, name_buf);
+            if (dp) {
+                char nm[4];
+                for (int i = 0; i < 14; i++) {            // 填满首块剩余 14 槽
+                    nm[0] = 'z';
+                    nm[1] = (char)('a' + i);
+                    nm[2] = 0;
+                    dir_link(dp, nm, 900u + (uint32_t)i);
+                }
+                uint32_t save = dp->disk_inode.size;
+                uint32_t b0 = dp->disk_inode.direct[0];
+                dp->disk_inode.size = FS_BLOCK_SIZE + 32;  // 非对齐
+                int rr = dir_link(dp, "zz", 1234);
+                dp->disk_inode.size = save;                // 立刻恢复，不落盘
+                if (rr == -ENOSPC && dp->disk_inode.direct[0] == b0)
+                    uart_puts("PASS: 目录 size 非对齐扩容已拒绝\n");
+                else uart_puts("FAIL: 目录 size 非对齐未拒绝\n");
+                test_clear_dir_entries(dp, 1);             // 清掉填充项保留 . / ..
+                inode_put(dp);
+            }
+            fs_unlink("/dmu");
+        }
+    }
+
     // —— fs_dir_foreach 接口测试 ——
     {
         // 测试 1: 空指针 / 非目录拒绝
