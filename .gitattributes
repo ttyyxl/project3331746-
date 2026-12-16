@@ -26,3 +26,35 @@ docs/evidence/P3_01_RUNTIME/candidate.diff -whitespace
 docs/evidence/P3_02_USER_BOOT/** -text
 docs/evidence/P3_02_USER_BOOT/**/*.log -whitespace
 docs/evidence/P3_02_USER_BOOT/integration.patch -whitespace
+"docs/devlog/成员A第2阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第4次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第5次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第6次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第7次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第4次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第5次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第4次上传过程记录.md" -text -whitespace
+"docs/handoff/A3_AB_COOP.md" -text -whitespace
+"docs/handoff/A3_CLOSE.md" -text -whitespace
+"docs/handoff/A3_KERNEL_TRAP.md" -text -whitespace
+"docs/handoff/A3_USER_TRAP.md" -text -whitespace
+"docs/handoff/A3_WRITE_TRACE.md" -text -whitespace
+"docs/handoff/A4_FSCK_CORE.md" -text -whitespace
+"docs/handoff/A4_FSCK_DIRECTORY.md" -text -whitespace
+"docs/handoff/A4_FSCK_OWNERSHIP.md" -text -whitespace
+"docs/handoff/A4_FSCK_SEMANTIC.md" -text -whitespace
+"docs/handoff/A_AB_RETURN.md" -text -whitespace
+"docs/handoff/A_BLOCK_FAULTS.md" -text -whitespace
+"docs/handoff/A_BLOCK_PAGING.md" -text -whitespace
+"docs/handoff/A_BLOCK_POLLING.md" -text -whitespace
+"docs/handoff/A_CONTEXT_SWITCH.md" -text -whitespace
+"docs/handoff/A_STAGE2_CLOSE.md" -text -whitespace
+"docs/handoff/A_TIMER_API.md" -text -whitespace
