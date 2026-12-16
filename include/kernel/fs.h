@@ -23,8 +23,7 @@ struct file {
 
 // ================= 函数接口声明 =================
 
-void fs_init(void);
-
+int fs_init(void);   // 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败
 /* 
  * 返回根目录 inode 的借用指针 (Refcnt 不增加)。
  * 除非根目录被卸载，否则该指针永久有效，调用者不需要也不应该 inode_put。
