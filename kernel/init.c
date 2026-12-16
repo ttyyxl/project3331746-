@@ -136,8 +136,17 @@ void init_process_exit_trace(int32_t status)
     if (p == NULL || p != boot_init || p->pid != 1)
         return;
 
-    if (status == 7)
+    if (status == 7) {
+        /* Preserve the established P3-02 acceptance marker. */
         uart_puts("P3-02: init exit status=7; user syscall probe PASS\n");
-    else
+
+        /*
+         * P3-03-B01 extends the production INIT checks with
+         * SBRK, FORK, WAIT, address-space isolation and reaping.
+         */
+        uart_puts("P3-03-B01: user process runtime PASS\n");
+    } else {
         uart_puts("P3-02: init exit status unexpected; user syscall probe FAIL\n");
+        uart_puts("P3-03-B01: user process runtime FAIL\n");
+    }
 }

@@ -16,5 +16,6 @@ uint64_t page_free_count(void);
 struct trapframe *as_trapframe(struct aspace *as);
 void as_destroy(struct aspace *as);
 int as_clone(struct aspace *src, struct aspace **out);
+int as_resize_heap(struct aspace *as, int64_t delta, uint64_t *old_brk);
 
 #endif

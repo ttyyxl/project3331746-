@@ -27,7 +27,7 @@ $(OUT)/crt0.o: crt0.S | $(OUT)
 $(OUT)/ulib.o: syscall.c include/ulib.h ../include/uapi/syscall.h ../include/uapi/abi.h | $(OUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(OUT)/init.o: init.c | $(OUT)
+$(OUT)/init.o: init.c include/ulib.h ../include/uapi/errno.h ../include/uapi/abi.h | $(OUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(OUT)/syscall_probe.o: syscall_probe.c include/ulib.h ../include/uapi/abi.h | $(OUT)

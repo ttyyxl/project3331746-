@@ -34,6 +34,26 @@ static int64_t sys_ps(uint64_t dst, uint64_t cap)
 }
 
 /*
+ * The address-space implementation owns heap mapping and rollback.  B only
+ * exposes its existing resize contract through the frozen SYS_SBRK ABI.
+ * The returned value is the previous break; errors remain negative errno.
+ */
+static int64_t sys_sbrk(int64_t delta)
+{
+    struct proc *p = proc_current();
+    if (p == NULL)
+        return -EAGAIN;
+
+    struct aspace *as = proc_aspace(p);
+    if (as == NULL)
+        return -EINVAL;
+
+    uint64_t old_brk = 0;
+    int result = as_resize_heap(as, delta, &old_brk);
+    return result != 0 ? (int64_t)result : (int64_t)old_brk;
+}
+
+/*
  * A's trap layer calls this after a user ecall and is responsible for
  * tf->epc += 4.  The dispatcher only writes tf->a0; it must not modify epc.
  * On a successful exec, the new program's register/entry state must not be
@@ -92,8 +112,7 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = (uint64_t)(int64_t)proc_sleep_ticks(tf->a0);
         break;
     case SYS_SBRK:
-        /* 7: sbrk - TODO: v0.2 */
-        tf->a0 = enosys;
+        tf->a0 = (uint64_t)sys_sbrk((int64_t)tf->a0);
         break;
     case SYS_UPTIME:
         tf->a0 = proc_uptime_ticks();

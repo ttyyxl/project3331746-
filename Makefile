@@ -129,7 +129,7 @@ $(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/syscall.c user/in
 	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c user/syscall.c -o $@
 $(KERNEL): $(EXEC_TARGET_ELF)
 endif
-$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h
+$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h include/uapi/errno.h
 	mkdir -p $(BUILD)
 	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) user/syscall.c -o $@
 $(KERNEL): $(INIT_ELF)

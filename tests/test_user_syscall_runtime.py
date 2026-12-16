@@ -26,6 +26,9 @@ class UserSyscallRuntimeTests(unittest.TestCase):
     def test_wrappers_use_frozen_syscall_numbers(self):
         expected = {
             "getpid": "SYS_GETPID",
+            "fork": "SYS_FORK",
+            "wait": "SYS_WAIT",
+            "sbrk": "SYS_SBRK",
             "sleep": "SYS_SLEEP",
             "uptime": "SYS_UPTIME",
             "ps": "SYS_PS",
@@ -44,6 +47,9 @@ class UserSyscallRuntimeTests(unittest.TestCase):
     def test_public_api_types(self):
         for declaration in (
             "pid_t getpid(void);",
+            "pid_t fork(void);",
+            "pid_t wait(int *status);",
+            "int64_t sbrk(int64_t delta);",
             "int sleep(uint64_t ticks);",
             "uint64_t uptime(void);",
             "ssize_t ps(struct procinfo_v1 *dst, size_t capacity);",
@@ -60,6 +66,17 @@ class UserSyscallRuntimeTests(unittest.TestCase):
         for name in ("getpid(", "uptime(", "sleep(", "ps("):
             self.assertIn(name, self.probe)
         self.assertIn("entries[i].pid == self", self.probe)
+
+    def test_production_init_exercises_heap_fork_wait_and_rollback(self):
+        init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")
+        for token in (
+            "sbrk(0)", "sbrk(16)", "sbrk(-16)", "sbrk(INT64_MAX)",
+            "fork()", "wait((int *)(uintptr_t)0x1000)", "wait(&status)",
+            "wait(0)", "status != 42", "child_value", "parent_value",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, init)
+        self.assertIn("return 7;", init)
 
     def test_makefile_builds_and_checks_both_elfs(self):
         self.assertIn("$(OUT)/init.elf $(OUT)/syscall_probe.elf", self.makefile)

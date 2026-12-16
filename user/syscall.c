@@ -38,6 +38,22 @@ pid_t getpid(void)
     return (pid_t)syscall6(SYS_GETPID, 0, 0, 0, 0, 0, 0);
 }
 
+pid_t fork(void)
+{
+    return (pid_t)syscall6(SYS_FORK, 0, 0, 0, 0, 0, 0);
+}
+
+pid_t wait(int *status)
+{
+    return (pid_t)syscall6(SYS_WAIT, (uint64_t)(uintptr_t)status,
+                           0, 0, 0, 0, 0);
+}
+
+int64_t sbrk(int64_t delta)
+{
+    return syscall6(SYS_SBRK, (uint64_t)delta, 0, 0, 0, 0, 0);
+}
+
 int sleep(uint64_t ticks)
 {
     return (int)syscall6(SYS_SLEEP, ticks, 0, 0, 0, 0, 0);

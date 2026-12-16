@@ -15,6 +15,9 @@
  */
 
 pid_t getpid(void);
+pid_t fork(void);
+pid_t wait(int *status);
+int64_t sbrk(int64_t delta);
 int sleep(uint64_t ticks);
 uint64_t uptime(void);
 ssize_t ps(struct procinfo_v1 *dst, size_t capacity);

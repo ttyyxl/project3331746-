@@ -49,6 +49,24 @@ int copyout(struct aspace *as, uint64_t dst, const void *src, size_t len)
 static uint64_t sleep_arg;
 int proc_sleep_ticks(uint64_t ticks) { sleep_arg = ticks; return -EOVERFLOW; }
 
+static int resize_result;
+static int64_t resize_delta;
+static uint64_t resize_old_brk;
+static struct aspace *resize_aspace;
+struct aspace *proc_aspace(struct proc *p)
+{
+    return p == &fake_proc ? p->aspace : NULL;
+}
+int as_resize_heap(struct aspace *as, int64_t delta, uint64_t *old_brk)
+{
+    if (old_brk == NULL)
+        abort();
+    resize_aspace = as;
+    resize_delta = delta;
+    *old_brk = resize_old_brk;
+    return resize_result;
+}
+
 _Noreturn void panic(const char *message)
 {
     (void)snprintf(panic_message, sizeof(panic_message), "%s",
@@ -122,12 +140,20 @@ int main(void)
 
     for (uint64_t nr = SYS_FORK; nr <= SYS_FSSTAT; nr++) {
         if (nr == SYS_EXIT || nr == SYS_FORK || nr == SYS_WAIT ||
-            nr == SYS_PS || nr == SYS_SLEEP || nr == SYS_GETPID || nr == SYS_UPTIME)
+            nr == SYS_PS || nr == SYS_SLEEP || nr == SYS_GETPID ||
+            nr == SYS_UPTIME || nr == SYS_SBRK)
             continue;
         dispatch_and_check(nr, (uint64_t)(int64_t)-ENOSYS);
     }
 
     dispatch_and_check(SYS_GETPID, (uint64_t)(int64_t)-EAGAIN);
+    struct trapframe sbrk_no_proc;
+    fill_trapframe(&sbrk_no_proc, SYS_SBRK);
+    sbrk_no_proc.a0 = 16;
+    syscall_dispatch(&sbrk_no_proc);
+    require((int64_t)sbrk_no_proc.a0 == -EAGAIN,
+            "sbrk rejects missing current process");
+
     fork_result = 73;
     struct trapframe sleep_tf;
     fill_trapframe(&sleep_tf, SYS_SLEEP);
@@ -146,8 +172,34 @@ int main(void)
     require((int64_t)wait_tf.a0 == 74 && wait_user_status == UINT64_C(0x12345000),
             "SYS_WAIT forwards user status pointer and return value");
     current_proc = &fake_proc;
-    dispatch_and_check(SYS_GETPID, 42);
+    struct trapframe sbrk_tf;
+    fake_proc.aspace = NULL;
+    fill_trapframe(&sbrk_tf, SYS_SBRK);
+    sbrk_tf.a0 = 16;
+    syscall_dispatch(&sbrk_tf);
+    require((int64_t)sbrk_tf.a0 == -EINVAL,
+            "sbrk rejects process without address space");
+
     fake_proc.aspace = (struct aspace *)(uintptr_t)1;
+    resize_result = 0;
+    resize_delta = 0;
+    resize_old_brk = UINT64_C(0x4000);
+    fill_trapframe(&sbrk_tf, SYS_SBRK);
+    sbrk_tf.a0 = (uint64_t)(int64_t)-32;
+    syscall_dispatch(&sbrk_tf);
+    require((int64_t)sbrk_tf.a0 == INT64_C(0x4000) &&
+            resize_aspace == fake_proc.aspace && resize_delta == -32,
+            "sbrk forwards signed delta and returns previous break");
+
+    resize_result = -ENOMEM;
+    fill_trapframe(&sbrk_tf, SYS_SBRK);
+    sbrk_tf.a0 = UINT64_C(0x1000);
+    syscall_dispatch(&sbrk_tf);
+    require((int64_t)sbrk_tf.a0 == -ENOMEM &&
+            resize_delta == 0x1000,
+            "sbrk preserves negative errno");
+
+    dispatch_and_check(SYS_GETPID, 42);
     struct trapframe ps;
     fill_trapframe(&ps, SYS_PS);
     ps.a0 = 4096;
