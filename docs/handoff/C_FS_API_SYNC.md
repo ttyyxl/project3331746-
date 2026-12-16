@@ -132,7 +132,37 @@ int fs_isdir(struct inode *ip);  /* 目录返 1，供 chdir 判定，不要跨�
 
 ## 9. 验收证据
 
-- **C01–C06 批（`d097c0e`）**：`make MODE=fs` 干净镜像单次启动 **85 项 PASS / 0 FAIL**，覆盖根目录引用生命周期、外部引用 unlink、多块目录拒绝与完整回收、`fs_write` 溢出边界、bread 读失败 `-EIO`、bwrite 写失败保留 bno/data/dirty、CRC 错误与非法根 inode 拒绝初始化。日志留存于 VM 本地 `~/logs/C_stage2_upload6/`（`fs-build.log` / `fs-run.log` / `normal-build.log` / `normal-run.log`）。
+- **C01–C06 批（`d097c0e`）**：`make MODE=fs` 干净镜像单次启动 **69 项 PASS / 0 FAIL**（2026-12-17 复核；源码 PASS 断言 71 处，其中 2 处为二次启动分支，首次不触发），覆盖根目录引用生命周期、外部引用 unlink、多块目录拒绝与完整回收、`fs_write` 溢出边界、bread 读失败 `-EIO`、bwrite 写失败保留 bno/data/dirty、CRC 错误与非法根 inode 拒绝初始化。日志留存于 VM 本地 `~/logs/C_stage2_upload6/`（`fs-build.log` / `fs-run.log` / `normal-build.log` / `normal-run.log`）。
 - **隔离验证**：默认 `make` 构建零告警，`make run` 只输出 HB1、无任何 PASS/FAIL 测试行。
 - 早期接口批（`892d894`）：`docs/handoff/fs_api_acceptance_v1.txt`，单次干净启动 `tests 1–19` 全 PASS。
 - 交叉验证：两次干净启动结果一致；根目录填入 101/128 项触发 `-ENOSPC` 回滚与清理后重建。
+
+## 10. 本轮新增与 BC03 集成结论（2026-12-17）
+
+### 新增接口
+- `fs_dir_foreach(dp, cb, ctx)`：回调风格目录遍历，跳过 `.` / `..` / 空槽，回调返回非零可提前终止。供 B 的 ls/sh 使用。
+
+### 新增加固
+- `fs_init` 增加根目录 `size` 校验：必须 512 字节对齐、1..8 块之间。原因：`dir_link` 扩容用 `direct[size/512]` 定位，size 异常时索引错位会把新块写进 `direct[0]`，静默覆盖根目录的 `.` / `..`。
+- `dir_link` 扩容前校验 `size` 对齐与块数上限，异常直接返回 `-ENOSPC`，不再按截断索引写入。
+
+### 验收结果
+| 场景 | 结果 |
+|---|---|
+| `make MODE=fs` | **78 项 PASS / 0 FAIL** |
+| 默认 `make` | 零告警 |
+| `make MODE=bc-fs-lifecycle-rv64`（合入 BC 分支） | **10 项 PASS / 0 FAIL** |
+| B 原版对照（同模式） | 10 项 PASS / 0 FAIL，**零回归** |
+
+关键日志：`B/C FS: root inode loaded from disk PASS`、`B/C FS: init cwd reference attached PASS`、`Init: user exit status 7`。
+
+### BC03 阻塞已解除
+原阻塞根因是 B 侧 `mm/elf.c` 把空 PT_LOAD 段的跳过放在虚拟地址校验之后，导致 `p_vaddr = 0` 的空段被判为非法 ELF。B 已修复（`8d57504`）。
+C 侧最新文件系统已合入 `dev-C-fs-on-bc2 @ cc41a8`：覆盖 buf.c / fs.c / buf.h / fs.h / fs_disk.h 五个文件 + main.c 中 `fs_init()` 改为返回值检查，Makefile 未改动。
+
+### 验收流程注意
+每轮 QEMU 验收前必须重建镜像，否则残留文件会让创建类用例失败：
+
+### 后续（非本阶段必需）
+- indirect 块（>4KB 文件）：BC03 已通过，说明 init ELF 未超 4KB，本阶段不需要
+- 多级路径解析、日志模块（第 3 阶段）
