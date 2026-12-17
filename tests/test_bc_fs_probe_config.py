@@ -12,7 +12,11 @@ class BCFsProbeConfigTests(unittest.TestCase):
         self.assertIn("bc-fs-probe", makefile)
         self.assertIn("SOURCES += kernel/fs.c", makefile)
         self.assertIn("-DB_C_FS_PROBE", makefile)
-        self.assertIn("-drive file=base.img,if=none,format=raw,id=hd0", makefile)
+        self.assertIn("RUN_DISK_IMAGE := base.img", makefile)
+        self.assertIn(
+            "-drive file=$(RUN_DISK_IMAGE),if=none,format=raw,id=hd0",
+            makefile,
+        )
         self.assertIn("-device virtio-blk-device,drive=hd0", makefile)
         self.assertIn("if (fs_init() != 0)", main)
         self.assertIn("fs_root()", main)

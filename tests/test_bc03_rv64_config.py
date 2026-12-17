@@ -13,7 +13,11 @@ class BC03RV64ConfigTests(unittest.TestCase):
         self.assertIn("-DBC03_RV64_TEST", makefile)
         self.assertIn("SOURCES += kernel/fs.c tests/bc03_rv64.c", makefile)
         self.assertIn("INIT_USER_SOURCE := tests/bc03_rv64_init.c", makefile)
-        self.assertIn("-drive file=base.img,if=none,format=raw,id=hd0", makefile)
+        self.assertIn("RUN_DISK_IMAGE := base.img", makefile)
+        self.assertIn(
+            "-drive file=$(RUN_DISK_IMAGE),if=none,format=raw,id=hd0",
+            makefile,
+        )
         self.assertIn("-device virtio-blk-device,drive=hd0", makefile)
 
     def test_test_hooks_are_compile_time_isolated(self):
