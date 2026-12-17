@@ -12,7 +12,11 @@ class BCFsLifecycleConfigTests(unittest.TestCase):
         self.assertIn("bc-fs-lifecycle", makefile)
         self.assertIn("CFLAGS += -DB_C_FS", makefile)
         self.assertIn("SOURCES += kernel/fs.c", makefile)
-        self.assertIn("-drive file=base.img,if=none,format=raw,id=hd0", makefile)
+        self.assertIn("RUN_DISK_IMAGE := base.img", makefile)
+        self.assertIn(
+            "-drive file=$(RUN_DISK_IMAGE),if=none,format=raw,id=hd0",
+            makefile,
+        )
 
     def test_init_process_gets_owned_root_cwd_before_publication(self):
         init = (ROOT / "kernel/init.c").read_text(encoding="utf-8")
@@ -33,6 +37,17 @@ class BCFsLifecycleConfigTests(unittest.TestCase):
         self.assertIn("proc_detach_c_resources_locked", proc)
         self.assertIn("file_put(fds[fd])", proc)
         self.assertIn("inode_put(cwd)", proc)
+
+
+    def test_regression_uses_disposable_disk_image(self):
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("RUN_DISK_IMAGE := base.img", makefile)
+        self.assertIn("ifeq ($(MODE),bc-fs-regression)", makefile)
+        self.assertIn(
+            "RUN_DISK_IMAGE := $(BUILD)/fs-regression.img",
+            makefile,
+        )
+        self.assertIn("cp base.img $(RUN_DISK_IMAGE)", makefile)
 
 
 if __name__ == "__main__":
