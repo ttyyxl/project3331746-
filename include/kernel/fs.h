@@ -38,6 +38,15 @@ struct inode* fs_root(void);
 struct inode* namei(char *path, struct inode **iparent, char *name);
 
 /*
+ * 同 namei，但可指定路径起点：
+ * - start == 0 或 path 以 '/' 开头：从根目录解析（等价 namei）
+ * - 否则从 start 目录解析（供进程 cwd 的相对路径使用），调用者持有 start 的引用
+ * 支持多级路径（"/a/b"）与 "."、".." 分量。
+ */
+struct inode* namei_at(struct inode *start, char *path,
+                       struct inode **iparent, char *name);
+
+/*
  * 成功返回新创建的 inode 指针，且拥有 1 个 Refcnt。
  * 失败返回 0（会回滚已分配的资源）。调用者负责 put。
  */
@@ -84,6 +93,7 @@ int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
 int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
 // 文件对象接口（供 B 的 FD 表 / exec 读盘使用）
 struct file* fs_open(char *path, int writable);   // 打开已存在文件，成功返回 file*(ref=1)；拒目录/不存在路径
+struct file* fs_open_create(char *path, int writable); // 带 O_CREAT：不存在则创建普通文件再打开；仅普通文件
 void fs_close(struct file *f);                    // 关闭：file_put，ref 归零时自动 inode_put
 int fs_fread(struct file *f, void *dst, uint32_t n);  // 用 f->offset 读并推进
 int fs_fwrite(struct file *f, void *src, uint32_t n); // 用 f->offset 写并推进
