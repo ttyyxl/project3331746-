@@ -96,10 +96,17 @@ int main(void)
             "resources are not freed on the exiting process stack");
 
     proc_scheduler_reap_exited();
+#ifdef B_PHASE3
+    require(p0->state == UNUSED && p0->pid == -1 && !p0->kstack &&
+            !p0->aspace && !p0->trapframe && !proc_lookup_pid(1),
+            "INIT slot and resources retired after scheduler handoff");
+    proc_scheduler_reap_exited();
+#else
     require(p0->state == ZOMBIE && p0->pid > 0 &&
             p0->exit_status == 23 && p0->kstack == NULL &&
             p0->aspace == NULL && p0->trapframe == NULL,
             "scheduler reclaims execution resources but retains zombie PCB");
+#endif
     require(page_free_count() == pages_before_exit + 1,
             "kernel stack page freed after scheduler handoff");
     require(host_test_aspace_destroy_count() == destroys_before_exit + 1,

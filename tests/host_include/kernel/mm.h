@@ -8,6 +8,7 @@
 #define PAGE_SIZE 4096UL
 
 struct aspace;
+int as_create(struct aspace **out);
 struct trapframe;
 
 void page_init(uint64_t dtb_addr);

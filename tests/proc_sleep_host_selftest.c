@@ -200,14 +200,17 @@ int main(void)
 
     mutex_init(&test_mutex, "host-test-mutex");
     mutex_lock(&test_mutex);
-    require(test_mutex.locked == 1, "first mutex acquisition");
+#ifdef B_EXIT_LOCKED
+    proc_exit(99);
+#endif
+    require(test_mutex.locked == p0->pid, "first mutex acquisition");
     require(proc_schedule_relinquish(&p0) == 0,
             "owner relinquishes CPU for contender test");
     require(proc_schedule_dispatch(&selected) == 0 && selected == p1,
             "dispatch contender");
     simulate_mutex_handoff = true;
     mutex_lock(&test_mutex);
-    require(test_mutex.locked == 1 && proc_current() == p1,
+    require(test_mutex.locked == p1->pid && proc_current() == p1,
             "contender acquires mutex after wakeup");
     mutex_unlock(&test_mutex);
     require(test_mutex.locked == 0 && proc_ready_validate() == 0,

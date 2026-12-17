@@ -794,5 +794,10 @@ int main(void)
         return 26;
 
     /* Keep the established P3-02 boot marker and exit status stable. */
+#ifdef B_VERIFY
+    extern int shell_guest(void);
+    if (shell_guest() != 0)
+        return 35;
+#endif
     return 7;
 }

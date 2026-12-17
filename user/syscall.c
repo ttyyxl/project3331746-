@@ -33,6 +33,16 @@ static int64_t syscall6(uint64_t number,
     return (int64_t)a0;
 }
 
+ssize_t sh_read(int fd, void *buf, size_t count)
+{
+    return (ssize_t)syscall6(SYS_READ, fd, (uintptr_t)buf, count, 0, 0, 0);
+}
+
+ssize_t sh_write(int fd, const void *buf, size_t count)
+{
+    return (ssize_t)syscall6(SYS_WRITE, fd, (uintptr_t)buf, count, 0, 0, 0);
+}
+
 pid_t getpid(void)
 {
     return (pid_t)syscall6(SYS_GETPID, 0, 0, 0, 0, 0, 0);

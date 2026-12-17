@@ -21,6 +21,22 @@ extern void proc_host_idle_wait(void);
 
 static struct proc proc_table[NPROC];
 static struct proc *current_proc;
+#ifdef B_PHASE3
+/* A sleeping waiter cannot exit until it resumes. Reject a kernel caller
+ * attempting to abandon protected state instead of unlocking it silently. */
+static unsigned held_mutexes[NPROC];
+void proc_mutex_account(struct proc *p, bool acquire)
+{
+    size_t i = (size_t)(p - proc_table);
+    if (i >= NPROC || p != current_proc ||
+        (!acquire && !held_mutexes[i]))
+        panic("mutex accounting mismatch");
+    if (acquire)
+        ++held_mutexes[i];
+    else
+        --held_mutexes[i];
+}
+#endif
 static struct context scheduler_context;
 static bool scheduler_started;
 static struct proc *exiting_proc;
@@ -1237,10 +1253,37 @@ void proc_scheduler_reap_exited(void)
      * its PCB now only when B/A execution resources and all C-owned refs are
      * already gone.  Otherwise retain the orphan ZOMBIE for C integration.
      */
-    if (orphan_reap[i] && !wait_reaping[i] && !proc_has_c_resources(p)) {
+#if defined(B_PHASE3) && defined(__riscv) && !defined(B_VERIFY)
+    bool initial = p->pid == 1 && !p->parent && p->exit_status == 7;
+#endif
+    bool auto_reap = orphan_reap[i];
+#ifdef B_PHASE3
+    /* INIT has no parent. Never release a PCB with outstanding file refs. */
+    auto_reap |= p->pid == 1 && !p->parent;
+#endif
+#ifdef B_VERIFY
+    extern void b_after_reap(int, pid_t, int32_t);
+    pid_t retired = p->pid;
+    int32_t status = p->exit_status;
+    extern int b_role(struct proc *);
+    int role = b_role(p);
+    auto_reap |= role >= 2;
+#endif
+    if (auto_reap && !wait_reaping[i] && !proc_has_c_resources(p)) {
         proc_finish_zombie_locked(p, i);
     }
     spin_unlock(&table_lock);
+#ifdef B_VERIFY
+    if (role)
+        b_after_reap(role, retired, status);
+#elif defined(B_PHASE3) && defined(__riscv)
+    if (initial) {
+        extern void uart_puts(const char *);
+        if (proc_lookup_pid(1))
+            panic("INIT retained");
+        uart_puts("Phase3: INIT retired\n");
+    }
+#endif
 }
 
 _Noreturn void proc_exit(int32_t status)
@@ -1270,6 +1313,10 @@ _Noreturn void proc_exit(int32_t status)
     if (proc_ready_validate_locked() != 0)
         panic("proc_exit: scheduler invariant invalid before exit");
 
+#ifdef B_PHASE3
+    if (held_mutexes[i])
+        panic("exit while owning mutex");
+#endif
     /* Orphan descendants; their final PCB cleanup is deferred to safe reaping. */
     for (size_t child_index = 0; child_index < NPROC; child_index++) {
         struct proc *child = &proc_table[child_index];
@@ -1581,6 +1628,10 @@ void proc_sleep(void *chan, struct spinlock *held)
      * helper rejects additional nested locks and an SIE-enabled outer entry.
      * The scheduler resumes with no lock held and SIE still disabled.
      */
+#ifdef B_VERIFY
+    extern void b_sleep_event(struct proc *, void *, bool);
+    b_sleep_event(old, chan, false);
+#endif
     spin_unlock_pair_for_sched(held, &table_lock);
     arch_context_switch(&old->context, &scheduler_context);
 
@@ -1589,6 +1640,9 @@ void proc_sleep(void *chan, struct spinlock *held)
     if (proc_current() != old || old->state != RUNNING ||
         sleep_channels[i] != NULL)
         panic("proc_sleep: resumed without wakeup/dispatch");
+#ifdef B_VERIFY
+    b_sleep_event(old, chan, true);
+#endif
 }
 
 void proc_wakeup(void *chan)

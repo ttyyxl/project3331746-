@@ -190,6 +190,9 @@ class UserSyscallRuntimeTests(unittest.TestCase):
         self.assertNotIn("user_bytes >", init)
 
     def test_production_init_emits_b09_b10_acceptance_markers(self):
+        verify = (ROOT / "tests/b_verify.c").read_text()
+        self.assertLess(verify.index("phase = DONE"), verify.index("P3-03-B10:"))
+        self.assertNotIn("closure PASS", (ROOT / "kernel/init.c").read_text())
         trace = (ROOT / "kernel" / "init.c").read_text(encoding="utf-8")
         self.assertIn(
             "P3-03-B09: process snapshot accounting PASS\\n", trace
@@ -198,7 +201,7 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             "P3-03-B09: process snapshot accounting FAIL\\n", trace
         )
         self.assertIn(
-            "P3-03-B10: B-owned production runtime closure PASS\\n", trace
+            "P3-03-B10: B-owned production runtime closure PASS\\n", verify
         )
         self.assertIn(
             "P3-03-B10: B-owned production runtime closure FAIL\\n", trace

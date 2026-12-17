@@ -1,6 +1,9 @@
 #include <kernel/panic.h>
 #include <kernel/proc.h>
 #include <kernel/sync.h>
+#ifdef B_PHASE3
+extern void proc_mutex_account(struct proc *, bool);
+#endif
 
 /*
  * B's sleeping mutex.  The embedded spinlock protects only the short state
@@ -9,8 +12,7 @@
  *
  * Contract: mutex objects are initialized before publication, remain alive
  * while locked/waited upon, and are unlocked only by their logical owner.
- * The frozen public struct has no owner field, so ownership diagnostics and
- * recursive-lock detection are intentionally not claimed here.
+ * A nonzero locked word stores the positive PID. No layout change.
  */
 void mutex_init(struct mutex *m, const char *name)
 {
@@ -27,9 +29,15 @@ void mutex_lock(struct mutex *m)
         panic("mutex_lock: null mutex");
 
     spin_lock(&m->lk);
+    struct proc *owner = proc_current();
+    if (!owner || owner->pid <= 0 || m->locked == owner->pid)
+        panic("mutex: invalid owner or recursive acquisition");
     while (m->locked != 0)
         proc_sleep(m, &m->lk);
-    m->locked = 1;
+#ifdef B_PHASE3
+    proc_mutex_account(owner, true);
+#endif
+    m->locked = owner->pid;
     spin_unlock(&m->lk);
 }
 
@@ -41,6 +49,12 @@ void mutex_unlock(struct mutex *m)
     spin_lock(&m->lk);
     if (m->locked == 0)
         panic("mutex_unlock: mutex is not locked");
+    struct proc *owner = proc_current();
+    if (!owner || m->locked != owner->pid)
+        panic("mutex: not owner");
+#ifdef B_PHASE3
+    proc_mutex_account(owner, false);
+#endif
     m->locked = 0;
     proc_wakeup(m);
     spin_unlock(&m->lk);

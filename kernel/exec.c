@@ -36,6 +36,8 @@ static int snapshot_argv(struct aspace *old_as, uint64_t argv_user,
             if (i > (UINT64_MAX - argv_user) / sizeof(uint64_t))
                 return -EFAULT;
             uint64_t user_slot = argv_user + (uint64_t)i * sizeof(uint64_t);
+            if (user_slot > UINT64_MAX - (sizeof(uint64_t) - 1))
+                return -EFAULT;
             uint64_t user_string = 0;
             int result = copyin(old_as, &user_string, user_slot,
                                 sizeof(user_string));

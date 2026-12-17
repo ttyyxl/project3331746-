@@ -14,6 +14,9 @@
  * compatibility beyond the small interfaces listed here.
  */
 
+/* Frozen numbers. Returns -ENOSYS until the FD adapter is installed. */
+ssize_t sh_read(int fd, void *buf, size_t count);
+ssize_t sh_write(int fd, const void *buf, size_t count);
 pid_t getpid(void);
 pid_t fork(void);
 pid_t wait(int *status);

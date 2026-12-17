@@ -8,6 +8,9 @@ $(error Unsupported MODE: $(MODE))
 endif
 
 BUILD := build/$(MODE)
+ifeq ($(MODE):$(B_VERIFY),phase3:1)
+BUILD := build/phase3-verify
+endif
 KERNEL := $(BUILD)/kernel.elf
 
 CFLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
@@ -113,9 +116,22 @@ SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq
 SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
 HEADERS += $(wildcard kernel/*.h)
 SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
+SOURCES += kernel/mutex.c kernel/pipe.c
+CFLAGS += -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close
+ifeq ($(MODE),phase3)
+CFLAGS += -DB_PHASE3
+ifeq ($(B_VERIFY),1)
+CFLAGS += -DB_VERIFY
+SOURCES += tests/b_verify.c
+endif
+endif
 SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
 INIT_ELF := $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c
+ifeq ($(MODE):$(B_VERIFY),phase3:1)
+INIT_USER_SOURCE += user/shell.c tests/shell_guest.c
+INIT_USER_FLAGS_EXTRA := -DB_VERIFY
+endif
 INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
 INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include
 CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
@@ -126,12 +142,12 @@ INIT_USER_SOURCE := tests/exec_probe_init.c
 SOURCES += tests/exec_probe_kernel.c tests/exec_probe_target_image.S
 $(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h
 	mkdir -p $(BUILD)
-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c user/syscall.c -o $@
+	$(CC) $(INIT_USER_FLAGS) $(INIT_USER_FLAGS_EXTRA) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c user/syscall.c -o $@
 $(KERNEL): $(EXEC_TARGET_ELF)
 endif
-$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h include/uapi/errno.h
+$(INIT_ELF): user/include/shell.h user/crt0.S $(INIT_USER_SOURCE) user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h include/uapi/errno.h
 	mkdir -p $(BUILD)
-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) user/syscall.c -o $@
+	$(CC) $(INIT_USER_FLAGS) $(INIT_USER_FLAGS_EXTRA) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) user/syscall.c -o $@
 $(KERNEL): $(INIT_ELF)
 ifeq ($(INIT_VERIFY),1)
 CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc

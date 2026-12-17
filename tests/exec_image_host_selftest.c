@@ -28,7 +28,7 @@ static struct aspace old_aspace;
 static struct aspace new_aspace;
 static struct proc current;
 static unsigned char old_user_memory[OLD_USER_SIZE];
-static unsigned char scratch_page[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+_Alignas(PAGE_SIZE) static unsigned char scratch_page[PAGE_SIZE];
 static const unsigned char test_image[TEST_IMAGE_LENGTH] = { 0x7f, 'E', 'L', 'F' };
 static bool scratch_busy;
 static bool fail_page_alloc;
@@ -250,6 +250,11 @@ static void check_empty_argv(void)
 
 static void check_failure_rollback(void)
 {
+    reset_case();
+    if (proc_exec_image(test_image, sizeof(test_image), UINT64_MAX-3) != -EFAULT ||
+        current.aspace != &old_aspace || !old_aspace.active ||
+        load_calls || commit_calls || destroy_calls || scratch_busy)
+        panic("exec host: wrapping argv address");
     reset_case();
     if (proc_exec_image(test_image, sizeof(test_image), 0x9000) != -EFAULT ||
         current.aspace != &old_aspace || !old_aspace.active ||

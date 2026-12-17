@@ -99,6 +99,10 @@ void init_boot_start(void)
     init_probe_baseline = page_free_count();
 #endif
 
+#ifdef B_VERIFY
+    extern uint64_t b_initial_pages;
+    b_initial_pages = page_free_count();
+#endif
     uintptr_t image_start = (uintptr_t)init_elf_start;
     uintptr_t image_end = (uintptr_t)init_elf_end;
     if (image_end <= image_start)
@@ -109,6 +113,10 @@ void init_boot_start(void)
                          &boot_init) != 0)
         panic("cannot load embedded init ELF");
 
+#ifdef B_VERIFY
+    extern void b_register_init(struct proc *);
+    b_register_init(boot_init);
+#endif
     set_process_name(boot_init, "init");
     uart_puts("Init: embedded ELF published\n");
 
@@ -143,8 +151,22 @@ void init_process_exit_trace(int32_t status)
         uart_puts("P3-03-B02: multi-process scheduling stress PASS\n");
         uart_puts("P3-03-B03: process capacity and orphan reaping PASS\n");
         uart_puts("P3-03-B07: meminfo syscall PASS\n");
+#ifdef B_PHASE3
+        static struct procinfo_v1 rows[2];
+        struct meminfo_v1 mem;
+        mem_stats(&mem);
+        if (proc_snapshot(rows, 2) != 1 || rows[0].pid != p->pid ||
+            rows[0].ppid || rows[0].state != RUNNING ||
+            rows[0].version != UAPI_VERSION || !rows[0].context_switches ||
+            rows[0].context_switches != p->context_switches ||
+            rows[0].user_ticks != p->user_ticks ||
+            mem.version != UAPI_VERSION || !mem.total_pages ||
+            mem.free_pages > mem.total_pages ||
+            mem.allocated_pages != mem.total_pages - mem.free_pages)
+            panic("B09: snapshot/accounting mismatch");
         uart_puts("P3-03-B09: process snapshot accounting PASS\n");
-        uart_puts("P3-03-B10: B-owned production runtime closure PASS\n");
+#endif
+
     } else {
         uart_puts("P3-02: init exit status unexpected; user syscall probe FAIL\n");
         uart_puts("P3-03-B01: user process runtime FAIL\n");

@@ -15,8 +15,15 @@ CFLAGS := $(TARGET_FLAGS) -std=c11 -O2 -g -ffreestanding -fno-builtin \
 LDFLAGS := $(TARGET_FLAGS) -nostdlib -static -no-pie \
            -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld
 
+.DEFAULT_GOAL := all
 .PHONY: all check inspect embed clean
-all: $(OUT)/init.elf $(OUT)/syscall_probe.elf
+$(OUT)/shell.o: shell.c include/shell.h include/ulib.h | $(OUT)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(OUT)/sh.elf: $(OUT)/crt0.o $(OUT)/shell.o sh.c $(OUT)/ulib.o user.ld
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/shell.o sh.c $(OUT)/ulib.o -o $@
+
+all: $(OUT)/sh.elf $(OUT)/init.elf $(OUT)/syscall_probe.elf
 
 $(OUT):
 	mkdir -p "$@"
@@ -56,6 +63,6 @@ $(OUT)/init_blob.o: $(OUT)/init.elf
 	$(OBJCOPY) --rename-section .data=.rodata.user_init,alloc,load,readonly,data,contents $@
 
 clean:
-	rm -f "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
+	rm -f "$(OUT)/sh.elf" "$(OUT)/shell.o" "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
 	      "$(OUT)/syscall_probe.o" "$(OUT)/init.elf" \
 	      "$(OUT)/syscall_probe.elf" "$(OUT)/init_blob.o"
