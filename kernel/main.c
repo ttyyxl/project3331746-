@@ -1005,6 +1005,50 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         }
     }
 
+    // C08：fs_open_create（O_CREAT 语义）：不存在则建、已存在则复用、支持子目录
+    {
+        struct file *nf = fs_open_create("/ocr.txt", 1);
+        int c1 = (nf != 0);
+        int wr = 0;
+        if (nf) {
+            for (int i = 0; i < 64; i++) wbuf[i] = (uint8_t)(i + 1);
+            wr = fs_fwrite(nf, wbuf, 64);
+            fs_close(nf);
+        }
+        struct file *rf = fs_open("/ocr.txt", 0);
+        int c2 = (rf != 0 && rf->ip && rf->ip->disk_inode.size == 64);
+        if (rf) fs_close(rf);
+
+        struct file *af = fs_open_create("/ocr.txt", 1);   // 已存在：复用不重建
+        int c3 = (af != 0 && af->ip && af->ip->disk_inode.size == 64);
+        if (af) fs_close(af);
+
+        int c4 = 0;
+        if (fs_mkdir("/od") == 0) {
+            struct file *df = fs_open_create("/od/x", 1);  // 子目录内创建
+            c4 = (df != 0);
+            if (df) fs_close(df);
+            fs_unlink("/od/x");
+            fs_unlink("/od");
+        }
+        if (c1 && wr == 64 && c2 && c3 && c4)
+            uart_puts("PASS: open_create 创建/复用/子目录正确\n");
+        else {
+            uart_puts("FAIL: open_create c1=");
+            print_dec((unsigned int)c1);
+            uart_puts(" wr=");
+            print_dec((unsigned int)wr);
+            uart_puts(" c2=");
+            print_dec((unsigned int)c2);
+            uart_puts(" c3=");
+            print_dec((unsigned int)c3);
+            uart_puts(" c4=");
+            print_dec((unsigned int)c4);
+            uart_puts("\n");
+        }
+        fs_unlink("/ocr.txt");
+    }
+
     // —— fs_dir_foreach 接口测试 ——
     {
         // 测试 1: 空指针 / 非目录拒绝

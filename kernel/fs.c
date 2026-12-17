@@ -755,6 +755,29 @@ struct file* fs_open(char *path, int writable) {
     return f;
 }
 
+// 带创建语义的打开（等价 O_CREAT）：路径不存在则先创建普通文件再打开。
+// 其余语义与 fs_open 相同：只打开普通文件，目录返回 0。
+// 父目录不存在、inode 或数据块耗尽时返回 0（不会留下半成品）。
+struct file* fs_open_create(char *path, int writable) {
+    char name[28];
+    struct inode *ip = namei(path, 0, name);
+    if (!ip) {
+        ip = create(path, 1);
+        if (!ip) return 0;
+    }
+    if (ip->disk_inode.type != 1) {      // 目录不能当文件打开
+        inode_put(ip);
+        return 0;
+    }
+    struct file *f = file_alloc();
+    if (!f) { inode_put(ip); return 0; }
+    f->ip = ip;
+    f->offset = 0;
+    f->readable = 1;
+    f->writable = writable ? 1 : 0;
+    return f;
+}
+
 void fs_close(struct file *f) {
     file_put(f);                         // ref->0 时自动 inode_put(f->ip)
 }

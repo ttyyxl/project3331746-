@@ -93,6 +93,7 @@ int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
 int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
 // 文件对象接口（供 B 的 FD 表 / exec 读盘使用）
 struct file* fs_open(char *path, int writable);   // 打开已存在文件，成功返回 file*(ref=1)；拒目录/不存在路径
+struct file* fs_open_create(char *path, int writable); // 带 O_CREAT：不存在则创建普通文件再打开；仅普通文件
 void fs_close(struct file *f);                    // 关闭：file_put，ref 归零时自动 inode_put
 int fs_fread(struct file *f, void *dst, uint32_t n);  // 用 f->offset 读并推进
 int fs_fwrite(struct file *f, void *src, uint32_t n); // 用 f->offset 写并推进
