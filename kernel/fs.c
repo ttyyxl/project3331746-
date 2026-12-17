@@ -4,7 +4,7 @@
 #include "uapi/errno.h"
 #include <stdint.h>
 static void iupdate(struct inode *ip);      // 前向声明，定义在文件后部
-static int path_extract(char *path, char *name);
+static struct inode* path_parent(struct inode *start, char *path, char *name);
 // 自己实现，因为裸机没有 string.h
 static int strncmp(const char *s1, const char *s2, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) {
@@ -365,42 +365,53 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
 // 成功：返回目标 inode（ref +1，调用者须 put）；
 //      若 iparent 非空，同时返回父目录（ref +1，调用者须 put）。
 // 失败：返回 0，且 *iparent 置 0（不返回任何需要调用者管理的引用）。
-// 拒绝：空路径、文件名超过 27 字符、多级路径（"/a/b"）。
-struct inode* namei(char *path, struct inode **iparent, char *name) {
-    if (path_extract(path, name) != 0) {
+// 支持绝对路径（"/a/b"）与相对 start 的路径；"."、".." 按目录语义解析。
+// start 为 0 时按根目录解析（namei 即此语义）。
+struct inode* namei_at(struct inode *start, char *path,
+                       struct inode **iparent, char *name) {
+    struct inode *dp = path_parent(start, path, name);   // 返回持有引用的父目录
+    if (!dp) {
         if (iparent) *iparent = 0;
         return 0;
     }
-
-    struct inode *dp = fs_root();             // 根目录借用指针，ref 由 fs_init 永久持有
     uint32_t ino = dir_lookup(dp, name, 0);
     if (ino == 0) {
+        inode_put(dp);
         if (iparent) *iparent = 0;            // 查不到时不交付父目录引用，防误 put
         return 0;
     }
 
     struct inode *ip = inode_by_ino(ino);     // ref +1
-    if (ip && iparent) {
-        inode_get(dp);                        // 父目录 +1，归调用者所有
-        *iparent = dp;
-    }
+    if (ip && iparent) *iparent = dp;         // 父目录引用转交调用者
+    else inode_put(dp);
     if (!ip && iparent) *iparent = 0;
     return ip;
+}
+
+struct inode* namei(char *path, struct inode **iparent, char *name) {
+    return namei_at(0, path, iparent, name);
 }
 // ---------------- 文件创建 create ----------------
 struct inode* create(char *path, uint16_t type) {
     char name[28];
-    if (path_extract(path, name) != 0) return 0;     // 非法路径（空/过长/多级）
+    struct inode *dp = path_parent(0, path, name);   // 父目录，持有引用
+    if (!dp) return 0;                               // 非法路径 / 中间目录不存在
 
-    struct inode *dp = fs_root();                    // 借用，不增加引用
-    if (dir_lookup(dp, name, 0) != 0) return 0;      // 已存在
+    if (dir_lookup(dp, name, 0) != 0) {              // 已存在
+        inode_put(dp);
+        return 0;
+    }
 
     uint32_t ino = inode_alloc();
-    if (ino == 0) return 0;                          // inode 耗尽
+    if (ino == 0) {                                  // inode 耗尽
+        inode_put(dp);
+        return 0;
+    }
 
     struct inode *ip = inode_by_ino(ino);            // 到手 ref == 1
     if (!ip) {
         inode_release(ino);                          // 缓存槽满：回滚磁盘 inode，避免永久泄漏
+        inode_put(dp);
         return 0;
     }
     ip->disk_inode.type = type;
@@ -418,9 +429,11 @@ struct inode* create(char *path, uint16_t type) {
         ip->disk_inode.nlink = 0;
         iupdate(ip);
         inode_put(ip);                               // ref 归零，槽位回收
+        inode_put(dp);
         return 0;
     }
 
+    inode_put(dp);    // 父目录引用用完即还
     return ip;    // 引用所有权：调用者 put 一次即完全释放，不再需要额外 inode_get
 }
 // ---------------- 目录的创建与删除 ----------------
@@ -435,20 +448,29 @@ int fs_mkdir(char *path) {
     uint32_t ino, bno;
     int r;
 
-    if (path_extract(path, name) != 0) return -EINVAL;
+    dp = path_parent(0, path, name);         // 父目录，持有引用
+    if (!dp) return -EINVAL;
     // "." / ".." 是目录内部条目，不允许作为新建名
-    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0)))
+    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) {
+        inode_put(dp);
         return -EINVAL;
+    }
 
-    dp = fs_root();                          // 借用，不增加引用
-    if (dir_lookup(dp, name, 0) != 0) return -EEXIST;
+    if (dir_lookup(dp, name, 0) != 0) {      // 已存在
+        inode_put(dp);
+        return -EEXIST;
+    }
 
     ino = inode_alloc();
-    if (ino == 0) return -ENOSPC;            // inode 耗尽
+    if (ino == 0) {                          // inode 耗尽
+        inode_put(dp);
+        return -ENOSPC;
+    }
 
     ip = inode_by_ino(ino);                  // 到手 ref == 1
     if (!ip) {
         inode_release(ino);                  // 缓存槽满：回滚磁盘 inode
+        inode_put(dp);
         return -ENOSPC;
     }
     ip->disk_inode.type = 2;
@@ -465,6 +487,7 @@ int fs_mkdir(char *path) {
         ip->disk_inode.nlink = 0;
         iupdate(ip);
         inode_put(ip);
+        inode_put(dp);
         return -ENOSPC;
     }
     b = bread_meta(bno);
@@ -472,7 +495,7 @@ int fs_mkdir(char *path) {
     de = (struct disk_dirent_v1 *)b->data;
     de[0].ino = ino;
     strncpy(de[0].name, ".", 28);
-    de[1].ino = dp->ino;                     // ".." 指向父目录（本阶段恒为根 ino=1）
+    de[1].ino = dp->ino;                     // ".." 指向真实父目录（可能是非根目录）
     strncpy(de[1].name, "..", 28);
     b->dirty = 1;
     if (bwrite(b) != 0) panic("fs_mkdir 写首块失败");
@@ -490,10 +513,12 @@ int fs_mkdir(char *path) {
         ip->disk_inode.direct[0] = 0;
         iupdate(ip);
         inode_put(ip);
+        inode_put(dp);
         return r;
     }
 
     inode_put(ip);                           // 成功：调用方不持有引用
+    inode_put(dp);
     return 0;
 }
 
@@ -509,12 +534,23 @@ int fs_unlink(char *path) {
     uint32_t off, i, j;
     int r = 0;
 
-    if (path_extract(path, name) != 0) return -EINVAL;
-    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0)))
+    dp = path_parent(0, path, name);         // 父目录，持有引用
+    if (!dp) return -EINVAL;
+    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) {
+        inode_put(dp);
         return -EINVAL;                      // 不允许删 "." / ".."
+    }
 
-    ip = namei(path, &dp, name);
-    if (!ip) return -ENOENT;                 // 失败时 dp 必为 0，无引用要回收
+    uint32_t tino = dir_lookup(dp, name, 0);
+    if (tino == 0) {
+        inode_put(dp);
+        return -ENOENT;
+    }
+    ip = inode_by_ino(tino);                 // ref +1
+    if (!ip) {
+        inode_put(dp);
+        return -ENOENT;
+    }
 
     // 根目录保护（先判，比 EBUSY 更准确）
     if (ip->ino == 1) {
@@ -786,25 +822,66 @@ static void iupdate(struct inode *ip) {
     if (bwrite(b) != 0) panic("iupdate 写失败");
 }
 
-// 从一级路径中提取文件名到 name（调用者缓冲区至少 28 字节）。
-// 拒绝三种非法输入：空路径（"" 或 "/"）、文件名超过 27 字符（dirent name[28]）、
-// 多级路径（"/a/b"，本阶段不支持）。
-// 成功返回 0，失败返回 -1。
-static int path_extract(char *path, char *name) {
-    if (!path) return -1;
+// 解析 path 的父目录，把最后一个分量写入 name（调用者缓冲区至少 28 字节）。
+// start 为 0 或以 '/' 开头时从根开始；否则从 start 开始（供 cwd 相对路径使用）。
+// 支持 "." 与 ".."（根目录的 ".." 仍为根），支持连续的 '/'。
+// 成功返回持有引用（ref +1）的父目录 inode，调用者必须 inode_put；
+// 失败返回 0，且不留下任何需要调用者释放的引用。
+static struct inode* path_parent(struct inode *start, char *path, char *name) {
+    if (!path || !name) return 0;
+
+    struct inode *cur;
+    if (path[0] == '/') cur = fs_root();
+    else cur = start ? start : fs_root();
+    if (!cur) return 0;
+    inode_get(cur);                      // 统一持有一份引用，便于逐级 inode_put
+
     char *p = path;
-    while (*p == '/') p++;
-    if (*p == 0) return -1;              // 空路径
+    while (*p == '/') p++;               // 跳过前导 '/'
+    if (*p == 0) { inode_put(cur); return 0; }   // 空路径（"" 或 "/"）
 
-    int i = 0;
-    while (p[i] && p[i] != '/') {
-        if (i >= 27) return -1;          // 文件名过长，dirent 只放得下 27 字符 + NUL
-        name[i] = p[i];
-        i++;
+    for (;;) {
+        char comp[28];
+        int i = 0;
+        while (p[i] && p[i] != '/') {
+            if (i >= 27) { inode_put(cur); return 0; }   // 单份量超过 27 字符
+            comp[i] = p[i];
+            i++;
+        }
+        comp[i] = 0;
+
+        char *rest = p + i;
+        while (*rest == '/') rest++;
+        if (i == 0) { inode_put(cur); return 0; }
+
+        if (cur->disk_inode.type != 2) { inode_put(cur); return 0; }  // 中间分量不是目录
+
+        if (*rest == 0) {                // 最后一个分量：cur 即父目录
+            for (int k = 0; k <= i; k++) name[k] = comp[k];
+            return cur;
+        }
+
+        uint32_t nino;
+        if (comp[0] == '.' && comp[1] == 0) {
+            nino = cur->ino;             // "." 指向自身
+        } else if (comp[0] == '.' && comp[1] == '.' && comp[2] == 0) {
+            nino = 1;                    // 兜底：根目录的 ".." 是自身
+            if (cur->disk_inode.direct[0] != 0) {
+                struct buf *b = bread(cur->disk_inode.direct[0]);
+                if (!b) { inode_put(cur); return 0; }
+                struct disk_dirent_v1 *de = (struct disk_dirent_v1 *)b->data;
+                if (de[1].ino != 0 && de[1].name[0] == '.' && de[1].name[1] == '.')
+                    nino = de[1].ino;
+            }
+        } else {
+            nino = dir_lookup(cur, comp, 0);
+            if (nino == 0) { inode_put(cur); return 0; }
+        }
+
+        struct inode *next = inode_by_ino(nino);
+        if (!next) { inode_put(cur); return 0; }
+        inode_put(cur);                  // 释放上一级
+        cur = next;
+        p = rest;
     }
-    name[i] = 0;
-
-    while (p[i] == '/') i++;             // 跳过所有尾部斜杠
-    if (p[i] != 0) return -1;            // 斜杠后还有内容 → 多级路径，拒绝
-    return 0;
 }

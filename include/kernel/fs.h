@@ -38,6 +38,15 @@ struct inode* fs_root(void);
 struct inode* namei(char *path, struct inode **iparent, char *name);
 
 /*
+ * 同 namei，但可指定路径起点：
+ * - start == 0 或 path 以 '/' 开头：从根目录解析（等价 namei）
+ * - 否则从 start 目录解析（供进程 cwd 的相对路径使用），调用者持有 start 的引用
+ * 支持多级路径（"/a/b"）与 "."、".." 分量。
+ */
+struct inode* namei_at(struct inode *start, char *path,
+                       struct inode **iparent, char *name);
+
+/*
  * 成功返回新创建的 inode 指针，且拥有 1 个 Refcnt。
  * 失败返回 0（会回滚已分配的资源）。调用者负责 put。
  */

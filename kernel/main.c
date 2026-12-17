@@ -248,10 +248,12 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         uart_puts("FAIL: create /w.txt\n");
     }
 
-    // 4) 路径边界：多级路径 / 空路径 / 超长文件名必须被拒绝
+    // 4) 路径边界：中间目录不存在 / 空路径 / 超长文件名必须被拒绝
+    //    注意：V1 现已支持多级路径，"多级"本身不再是非法输入；
+    //    "/a/b" 应因中间目录 a 不存在而失败。
     char nb2[32];
-    if (namei("/a/b", 0, nb2) == 0) uart_puts("PASS: 多级路径已拒绝\n");
-    else uart_puts("FAIL: 多级路径未被拒绝\n");
+    if (namei("/a/b", 0, nb2) == 0) uart_puts("PASS: 中间目录不存在已拒绝\n");
+    else uart_puts("FAIL: 中间目录不存在未被拒绝\n");
     if (namei("/", 0, nb2) == 0) uart_puts("PASS: 空路径已拒绝\n");
     else uart_puts("FAIL: 空路径未被拒绝\n");
 
@@ -926,6 +928,80 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
             }
             inode_put(wf);
             fs_unlink("/wfail");
+        }
+    }
+
+    // C07：多级路径解析（绝对 / "." / ".." / 中间非目录 / namei_at 相对路径）
+    {
+        int ok_mk = (fs_mkdir("/m1") == 0);
+        struct inode *mf = ok_mk ? create("/m1/f", 1) : 0;
+        if (mf) inode_put(mf);
+        int ok_sub = ok_mk ? (fs_mkdir("/m1/m2") == 0) : 0;
+
+        struct inode *p1 = namei("/m1/f", 0, name_buf);
+        int t1 = (p1 != 0);
+        if (p1) inode_put(p1);
+
+        struct inode *p2 = namei("/m1/m2", 0, name_buf);
+        int t2 = (p2 != 0 && fs_isdir(p2));
+        if (p2) inode_put(p2);
+
+        struct inode *p3 = namei("/m1/../test.txt", 0, name_buf);
+        int t3 = (p3 != 0);
+        if (p3) inode_put(p3);
+
+        struct inode *p4 = namei("/./m1/f", 0, name_buf);
+        int t4 = (p4 != 0);
+        if (p4) inode_put(p4);
+
+        struct inode *p5 = namei("/test.txt/x", 0, name_buf);
+        int t5 = (p5 == 0);                 // 中间分量不是目录 → 必须失败
+
+        // namei_at：以 /m1 为起点解析相对路径 "f"
+        struct inode *src = namei("/m1", 0, name_buf);
+        int t6 = 0;
+        if (src) {
+            struct inode *rel = namei_at(src, "f", 0, name_buf);
+            t6 = (rel != 0);
+            if (rel) inode_put(rel);
+            inode_put(src);
+        }
+
+        if (ok_mk && mf && ok_sub && t1 && t2 && t3 && t4 && t5 && t6)
+            uart_puts("PASS: 多级路径 绝对/相对/./.. 解析正确\n");
+        else {
+            uart_puts("FAIL: 多级路径 mk=");
+            print_dec((unsigned int)ok_mk);
+            uart_puts(" sub=");
+            print_dec((unsigned int)ok_sub);
+            uart_puts(" t1=");
+            print_dec((unsigned int)t1);
+            uart_puts(" t2=");
+            print_dec((unsigned int)t2);
+            uart_puts(" t3=");
+            print_dec((unsigned int)t3);
+            uart_puts(" t4=");
+            print_dec((unsigned int)t4);
+            uart_puts(" t5=");
+            print_dec((unsigned int)t5);
+            uart_puts(" t6=");
+            print_dec((unsigned int)t6);
+            uart_puts("\n");
+        }
+
+        // 多级删除：先删子文件、子目录，再删父目录
+        int u1 = (fs_unlink("/m1/f") == 0);
+        int u2 = (fs_unlink("/m1/m2") == 0);
+        int u3 = (fs_unlink("/m1") == 0);
+        if (u1 && u2 && u3) uart_puts("PASS: 多级路径删除正确\n");
+        else {
+            uart_puts("FAIL: 多级删除 u1=");
+            print_dec((unsigned int)u1);
+            uart_puts(" u2=");
+            print_dec((unsigned int)u2);
+            uart_puts(" u3=");
+            print_dec((unsigned int)u3);
+            uart_puts("\n");
         }
     }
 
