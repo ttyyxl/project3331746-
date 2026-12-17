@@ -36,6 +36,9 @@ _Static_assert(sizeof(struct disk_dirent_v1) == 32, "disk_dirent_v1 must be 32 b
 #define FS_MAGIC          0x4c495448u
 #define FS_SB_BLOCK       1
 #define FS_SB_CRC_OFFSET  508
+#define FS_VERSION_V1     1u
+#define FS_INODE_BLOCKS   (FS_INODE_COUNT * 64 / FS_BLOCK_SIZE)   // = 32
+#define FS_BITMAP_BLOCKS  8u    // 数据区 (32768-60) 位 -> 4089 B -> 8 块
 
 struct fs_superblock {
     uint32_t magic;          // 0  固定 0x4c495448
