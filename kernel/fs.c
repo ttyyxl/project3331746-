@@ -314,11 +314,20 @@ static uint32_t dir_lookup(struct inode *dp, char *name, uint32_t *offset_out) {
 int dir_link(struct inode *dp, char *name, uint32_t ino) {
     if (dp->disk_inode.type != 2) return -ENOTDIR;
 
+    // 目录 size 必须先验证再遍历：下面的 off / 512 直接索引 direct[8]，size
+    // 超过 4096 时索引会取到 8..，越界读相邻内存；非对齐 size 还会让扩容索引
+    // direct[size/512] 错位，覆盖已有的 direct[0]，丢掉 "." / ".."。
+    // 合法区间：512 的整数倍且不超过 8 块。已满 4096 仍允许复用已有空槽，
+    // 只是不允许再扩容。
+    uint32_t dsize = dp->disk_inode.size;
+    if (dsize == 0 || dsize % FS_BLOCK_SIZE != 0 || dsize > 8 * FS_BLOCK_SIZE)
+        return -EINVAL;
+
     struct buf *b;
     struct disk_dirent_v1 *de;
 
     // 1) 先在现有目录块里找空槽位（ino == 0 的 dirent）
-    for (uint32_t off = 0; off < dp->disk_inode.size; off += sizeof(struct disk_dirent_v1)) {
+    for (uint32_t off = 0; off < dsize; off += sizeof(struct disk_dirent_v1)) {
         uint32_t bno = dp->disk_inode.direct[off / 512];
         if (bno == 0) continue;
         b = bread_meta(bno);
@@ -332,13 +341,8 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
         }
     }
 
-    // 2) 没有空槽 → 扩容到新块
-    //    扩容索引是 direct[size / FS_BLOCK_SIZE]，所以 size 必须整块对齐且
-    //    不足 8 块。非对齐时（脏镜像 / 内存被改坏）直接拒绝，绝不能按
-    //    截断后的索引去写，否则会覆盖已有的 direct[0]，丢掉 "." / ".."。
-    uint32_t dsize = dp->disk_inode.size;
-    if (dsize % FS_BLOCK_SIZE != 0 || dsize / FS_BLOCK_SIZE >= 8)
-        return -ENOSPC;                                     // V1 目录上限 8 块
+    // 2) 没有空槽 → 扩容到新块（size 已保证对齐，索引必落在 0..7）
+    if (dsize / FS_BLOCK_SIZE >= 8) return -ENOSPC;          // V1 目录上限 8 块
 
     uint32_t new_bno = block_alloc();
     if (new_bno == 0) return -ENOSPC;  // 分配失败：此时还没修改任何状态，调用方可安全回滚
@@ -631,7 +635,8 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
 
     uint32_t total = 0;
     uint8_t *buf = (uint8_t *)src;
-    int size_changed = 0;
+    int ip_dirty = 0;        // direct[] 或 size 有变动，循环结束后统一 iupdate
+    int io_err = 0;          // 读盘失败：先持久化已写成功的部分，再返回 -EIO
 
     while (total < n) {
         uint32_t bn = (uint32_t)(offset / 512);
@@ -640,20 +645,37 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
         if (to_write > n - total) to_write = n - total;
 
         uint32_t bno = bmap(ip, bn);
+        int just_alloc = 0;
+        struct buf *b;
+
         if (bno == 0) {
             bno = block_alloc();
             if (bno == 0) break;               // 磁盘满：就此止步，返回已写字节数
             ip->disk_inode.direct[bn] = bno;
-            size_changed = 1;
-            struct buf *b = bread(bno);        // 清空新块
-            if (!b) return total > 0 ? (int)total : -EIO;
+            ip_dirty = 1;
+            just_alloc = 1;
+            b = bread(bno);                    // 清空新块
+            if (!b) {
+                // 本块还没有任何数据，回滚分配，避免位图标记占用却无人引用
+                block_free(bno);
+                ip->disk_inode.direct[bn] = 0;
+                io_err = 1;
+                break;
+            }
             for (int i = 0; i < 512; i++) b->data[i] = 0;
             b->dirty = 1;
             if (bwrite(b) != 0) panic("fs_write 清空新块写失败");
         }
 
-        struct buf *b = bread(bno);
-        if (!b) return total > 0 ? (int)total : -EIO;
+        b = bread(bno);
+        if (!b) {
+            if (just_alloc) {
+                block_free(bno);
+                ip->disk_inode.direct[bn] = 0;
+            }
+            io_err = 1;
+            break;
+        }
         uint8_t *dst = &b->data[off_in_block];
         for (uint32_t i = 0; i < to_write; i++) dst[i] = buf[total + i];
         b->dirty = 1;
@@ -664,11 +686,15 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
 
         if (offset > ip->disk_inode.size) {
             ip->disk_inode.size = (uint32_t)offset;
-            size_changed = 1;
+            ip_dirty = 1;
         }
     }
 
-    if (size_changed) iupdate(ip);             // 统一在此处持久化 inode
+    // 只要 inode 有变动就必须落盘：否则新分配的 direct[] 只留在内存，而块
+    // 位图已标记占用，造成块泄漏；此前成功写入的部分也会因 size 未更新而
+    // 对后续读端不可见。
+    if (ip_dirty) iupdate(ip);
+    if (io_err) return total > 0 ? (int)total : -EIO;
     return (int)total;                         // 0 < total < n 表示中途磁盘满；
                                                // total == 0 且 n > 0 表示第一块就分配失败
 }
