@@ -1,0 +1,910 @@
+#include "kernel/fs.h"
+#include "kernel/buf.h"
+#include "kernel/panic.h"
+#include "uapi/errno.h"
+#include <stdint.h>
+static void iupdate(struct inode *ip);      // 前向声明，定义在文件后部
+static struct inode* path_parent(struct inode *start, char *path, char *name);
+// 自己实现，因为裸机没有 string.h
+static int strncmp(const char *s1, const char *s2, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        if (s1[i] != s2[i]) return s1[i] - s2[i];
+        if (s1[i] == 0) return 0;
+    }
+    return 0;
+}
+
+static char *strncpy(char *dest, const char *src, uint32_t n) {
+    uint32_t i;
+    for (i = 0; i < n && src[i] != '\0'; i++) {
+        dest[i] = src[i];
+    }
+    for ( ; i < n; i++) {
+        dest[i] = '\0';
+    }
+    return dest;
+}
+
+static struct inode inode_table[MAX_INODES];
+static struct file file_table[MAX_INODES];
+static struct inode *root_inode = 0; // 根目录；由 fs_init 持有永久引用（ref 恒 >= 1）
+
+// 元数据路径专用：读盘失败视为不可恢复，直接停机。
+// 盘上元数据不可用时继续运行会让缓存与磁盘状态分叉，比停机更危险。
+static struct buf *bread_meta(uint32_t bno) {
+    struct buf *b = bread(bno);
+    if (!b) panic("bread 元数据读盘失败");
+    return b;
+}
+
+// 标准 CRC-32（IEEE 802.3，反射多项式 0xEDB88320），
+// 与 tools/mkfs/mkfs.py 里的 zlib.crc32 一致。
+static uint32_t crc32_ieee(const uint8_t *data, uint32_t len) {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (uint32_t i = 0; i < len; i++) {
+        crc ^= data[i];
+        for (int k = 0; k < 8; k++) {
+            if (crc & 1u) crc = (crc >> 1) ^ 0xEDB88320u;
+            else          crc >>= 1;
+        }
+    }
+    return ~crc;
+}
+
+// 位图辅助宏...
+#define BPB (512 * 8)
+static void bitmap_set(uint32_t bno) {
+    struct buf *b = bread_meta(FS_BITMAP_START + (bno / BPB));
+    b->data[(bno % BPB) / 8] |= (1 << (bno % 8));
+    b->dirty = 1;
+    if (bwrite(b) != 0) panic("bitmap_set 写失败");
+}
+static void bitmap_clear(uint32_t bno) {
+    struct buf *b = bread_meta(FS_BITMAP_START + (bno / BPB));
+    b->data[(bno % BPB) / 8] &= ~(1 << (bno % 8));
+    b->dirty = 1;
+    if (bwrite(b) != 0) panic("bitmap_clear 写失败");
+}
+static int bitmap_test(uint32_t bno) {
+    struct buf *b = bread_meta(FS_BITMAP_START + (bno / BPB));
+    return (b->data[(bno % BPB) / 8] & (1 << (bno % 8))) != 0;
+}
+
+// 初始化文件系统：先校验磁盘格式，再加载根目录。
+// 校验顺序：超级块 magic -> 布局参数 -> CRC32 -> 根 inode 类型 -> 根目录块内容。
+// 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败。
+int fs_init(void) {
+    for (int i = 0; i < MAX_INODES; i++) {
+        inode_table[i].valid = 0;
+        inode_table[i].ref = 0;
+        file_table[i].ref = 0;
+    }
+    root_inode = 0;
+
+    // 1) 超级块：magic 与布局参数必须与 fs_disk.h 一致
+    struct buf *sb = bread(FS_SB_BLOCK);
+    if (!sb) return -EIO;
+    struct fs_superblock *s = (struct fs_superblock *)sb->data;
+    if (s->magic != FS_MAGIC) return -EINVAL;
+    if (s->block_size   != FS_BLOCK_SIZE   ||
+        s->total_blocks != FS_TOTAL_BLOCKS ||
+        s->inode_count  != FS_INODE_COUNT  ||
+        s->inode_start  != FS_INODE_START  ||
+        s->bitmap_start != FS_BITMAP_START ||
+        s->data_start   != FS_DATA_START)   return -EINVAL;
+    if (s->version       != FS_VERSION_V1    ||
+        s->inode_blocks  != FS_INODE_BLOCKS  ||
+        s->bitmap_blocks != FS_BITMAP_BLOCKS) return -EINVAL;
+
+    // 2) CRC32：覆盖整块 512 字节，校验时最后 4 字节按 0 参与计算
+    uint8_t *p = sb->data;
+    uint32_t want = (uint32_t)p[FS_SB_CRC_OFFSET]
+                  | ((uint32_t)p[FS_SB_CRC_OFFSET + 1] << 8)
+                  | ((uint32_t)p[FS_SB_CRC_OFFSET + 2] << 16)
+                  | ((uint32_t)p[FS_SB_CRC_OFFSET + 3] << 24);
+    uint8_t saved[4];
+    for (int i = 0; i < 4; i++) {
+        saved[i] = p[FS_SB_CRC_OFFSET + i];
+        p[FS_SB_CRC_OFFSET + i] = 0;
+    }
+    uint32_t got = crc32_ieee(p, FS_BLOCK_SIZE);
+    for (int i = 0; i < 4; i++) p[FS_SB_CRC_OFFSET + i] = saved[i];
+    if (got != want) return -EINVAL;
+
+    // 3) 根目录 inode：必须是目录，size 必须整块对齐且在 1..8 块之间，
+    //    且首个直接块落在数据区。
+    //    size 校验不可省：dir_link 扩容时用 direct[size/512] 定位新槽位，
+    //    size 为 0 或非 512 倍数会让索引错位，把新块写进 direct[0]，
+    //    覆盖掉根目录首块的 "." / ".."（静默毁盘，直到下次 fs_init 才暴露）。
+    root_inode = inode_by_ino(1);
+    if (!root_inode) return -EIO;
+    if (root_inode->disk_inode.type != 2) {
+        root_inode = 0;
+        return -EINVAL;
+    }
+    uint32_t rsize = root_inode->disk_inode.size;
+    if (rsize < FS_BLOCK_SIZE || rsize > 8 * FS_BLOCK_SIZE ||
+        rsize % FS_BLOCK_SIZE != 0) {
+        root_inode = 0;
+        return -EINVAL;
+    }
+    uint32_t rblk = root_inode->disk_inode.direct[0];
+    if (rblk < FS_DATA_START || rblk >= FS_TOTAL_BLOCKS) {
+        root_inode = 0;
+        return -EINVAL;
+    }
+
+    // 4) 根目录数据块："." 与 ".." 必须存在且指向根自身
+    struct buf *rb = bread(rblk);
+    if (!rb) { root_inode = 0; return -EIO; }
+    struct disk_dirent_v1 *de = (struct disk_dirent_v1 *)rb->data;
+    if (de[0].ino != 1 || de[0].name[0] != '.' || de[0].name[1] != 0 ||
+        de[1].ino != 1 || de[1].name[0] != '.' || de[1].name[1] != '.' ||
+        de[1].name[2] != 0) {
+        root_inode = 0;
+        return -EINVAL;
+    }
+    return 0;
+}
+
+// 返回根目录的借用指针：不增加引用计数，调用者不需要也不应该 inode_put。
+// 需要独立持有（如进程 cwd）时必须自行 inode_get，并在释放时 inode_put。
+struct inode* fs_root(void) {
+    return root_inode;
+}
+
+// 上次分配到的块号。位图仍是唯一事实来源，游标只避免每次都从数据区开头重扫
+// （磁盘满测试要连续分配 32k 块，从头扫是 O(n^2)）。
+static uint32_t alloc_cursor = FS_DATA_START;
+
+uint32_t block_alloc(void) {
+    for (uint32_t bno = alloc_cursor; bno < FS_TOTAL_BLOCKS; bno++) {
+        if (!bitmap_test(bno)) {
+            bitmap_set(bno);
+            alloc_cursor = bno + 1;
+            return bno;
+        }
+    }
+    for (uint32_t bno = FS_DATA_START; bno < alloc_cursor; bno++) {
+        if (!bitmap_test(bno)) {
+            bitmap_set(bno);
+            alloc_cursor = bno + 1;
+            return bno;
+        }
+    }
+    return 0;
+}
+
+void block_free(uint32_t bno) {
+    if (bno >= FS_DATA_START && bno < FS_TOTAL_BLOCKS) {
+        bitmap_clear(bno);
+    }
+}
+
+// 根据 ino 读盘获取
+struct inode* inode_by_ino(uint32_t ino) {
+    if (ino == 0 || ino >= FS_INODE_COUNT) return 0;
+    for (int i = 0; i < MAX_INODES; i++) {
+        if (inode_table[i].valid && inode_table[i].ino == ino) {
+            inode_table[i].ref++;
+            return &inode_table[i];
+        }
+    }
+    for (int i = 0; i < MAX_INODES; i++) {
+        if (!inode_table[i].valid) {
+            struct inode *ip = &inode_table[i];
+            uint32_t offset = ino * 64;
+            uint32_t block_no = FS_INODE_START + (offset / 512);
+            uint32_t in_block_offset = offset % 512;
+            struct buf *b = bread_meta(block_no);
+            uint8_t *src = &b->data[in_block_offset];
+            uint8_t *dst = (uint8_t *)&(ip->disk_inode);
+            for (int j = 0; j < 64; j++) dst[j] = src[j];
+            ip->ino = ino;
+            ip->ref = 1;
+            ip->valid = 1;
+            return ip;
+        }
+    }
+    return 0;   // 32 个槽位全部被引用中。有了 inode_put 的回收机制后，
+                // 只有真的同时打开 32 个 inode 才会到这里；交给调用者处理
+}
+uint32_t inode_alloc(void) {
+    // 直接扫 inode 区磁盘块，不占用缓存槽
+    // 注意：仅当目标 inode 没有被别人缓存在内存且带未写回修改时才安全；
+    // create 的调用场景（新分配的 inode 无人持有）满足该前提。
+    for (uint32_t b = 0; b < (FS_INODE_COUNT * 64 + 511) / 512; b++) {
+        struct buf *bp = bread_meta(FS_INODE_START + b);
+        for (uint32_t k = 0; k < 512 / 64; k++) {
+            uint32_t ino = b * (512 / 64) + k;
+            struct dinode_v1 *dip = (struct dinode_v1 *)(bp->data + k * 64);
+            if (ino == 0 || dip->type != 0) continue;
+            dip->type = 1;            // 默认普通文件，create 会再覆盖为目标 type
+            dip->nlink = 1;
+            dip->size = 0;
+            for (int i = 0; i < 8; i++) dip->direct[i] = 0;
+            dip->indirect = 0;
+            bp->dirty = 1;
+            if (bwrite(bp) != 0) panic("inode_alloc 写失败");
+            return ino;
+        }
+    }
+    return 0;   // inode 耗尽
+}
+// 把指定 ino 在磁盘上标记为空闲（绕过缓存槽直接写盘）。
+// 仅用于"刚被 inode_alloc 标记、但 inode_by_ino 抢缓存槽失败"的回滚：
+// 此时没有任何槽持有该 inode，直接写盘与正常 iupdate 等价。
+static void inode_release(uint32_t ino) {
+    if (ino == 0 || ino >= FS_INODE_COUNT) return;
+    uint32_t offset = ino * 64;
+    struct buf *b = bread_meta(FS_INODE_START + offset / 512);
+    struct dinode_v1 *dip = (struct dinode_v1 *)(b->data + offset % 512);
+    dip->type = 0;
+    dip->nlink = 0;
+    dip->size = 0;
+    for (int i = 0; i < 8; i++) dip->direct[i] = 0;
+    dip->indirect = 0;
+    b->dirty = 1;
+    if (bwrite(b) != 0) panic("inode_release 写失败");
+}
+void inode_get(struct inode *ip) {
+    if (ip) ip->ref++;
+}
+void inode_put(struct inode *ip) {
+    if (!ip || ip->ref <= 0) return;
+    ip->ref--;
+    if (ip->ref == 0 && ip != root_inode) {
+        // 引用归零：先把当前内容持久化，再释放缓存槽供 inode_by_ino 复用。
+        // 根目录由 fs_init 持有全生命周期引用（ref 恒为 1），永不进入回收分支；
+        // 即便有人多 put 了根目录，也只保持缓存不驱逐，避免 root_inode 指针悬垂。
+        iupdate(ip);
+        ip->valid = 0;
+    }
+}
+// File 管理
+struct file* file_alloc(void) {
+    for (int i = 0; i < MAX_INODES; i++) {
+        if (file_table[i].ref == 0) {
+            // 每次分配都完整重置，避免复用到上一个文件的残留状态
+            file_table[i].ref = 1;
+            file_table[i].ip = 0;
+            file_table[i].offset = 0;
+            file_table[i].readable = 0;
+            file_table[i].writable = 0;
+            return &file_table[i];
+        }
+    }
+    return 0;
+}
+void file_get(struct file *f) {
+    if (f && f->ref > 0) f->ref++;
+}
+
+void file_put(struct file *f) {
+    if (f && f->ref > 0) {
+        f->ref--;
+        if (f->ref == 0 && f->ip) {
+            inode_put(f->ip);
+            f->ip = 0;
+        }
+    }
+}
+
+// ---------------- 目录操作 ----------------
+// 在目录 dp 中寻找名字为 name 的项，返回对应的 ino
+static uint32_t dir_lookup(struct inode *dp, char *name, uint32_t *offset_out) {
+    if (dp->disk_inode.type != 2) return 0; // 不是目录
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+
+    for (uint32_t off = 0; off < dp->disk_inode.size; off += sizeof(struct disk_dirent_v1)) {
+        uint32_t bno = dp->disk_inode.direct[off / 512]; // 目录只有前8个直接块（4KB）
+        if (bno == 0) continue; // 空块
+        b = bread_meta(bno);
+        de = (struct disk_dirent_v1 *)(b->data + (off % 512));
+        if (de->ino != 0 && strncmp(de->name, name, 28) == 0) {
+            if (offset_out) *offset_out = off;
+            return de->ino;
+        }
+    }
+    return 0;
+}
+
+// 在目录 dp 中写入一条记录
+int dir_link(struct inode *dp, char *name, uint32_t ino) {
+    if (dp->disk_inode.type != 2) return -ENOTDIR;
+
+    // 目录 size 必须先验证再遍历：下面的 off / 512 直接索引 direct[8]，size
+    // 超过 4096 时索引会取到 8..，越界读相邻内存；非对齐 size 还会让扩容索引
+    // direct[size/512] 错位，覆盖已有的 direct[0]，丢掉 "." / ".."。
+    // 合法区间：512 的整数倍且不超过 8 块。已满 4096 仍允许复用已有空槽，
+    // 只是不允许再扩容。
+    uint32_t dsize = dp->disk_inode.size;
+    if (dsize == 0 || dsize % FS_BLOCK_SIZE != 0 || dsize > 8 * FS_BLOCK_SIZE)
+        return -EINVAL;
+
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+
+    // 1) 先在现有目录块里找空槽位（ino == 0 的 dirent）
+    for (uint32_t off = 0; off < dsize; off += sizeof(struct disk_dirent_v1)) {
+        uint32_t bno = dp->disk_inode.direct[off / 512];
+        if (bno == 0) continue;
+        b = bread_meta(bno);
+        de = (struct disk_dirent_v1 *)(b->data + (off % 512));
+        if (de->ino == 0) {
+            de->ino = ino;
+            strncpy(de->name, name, 28);
+            b->dirty = 1;
+            if (bwrite(b) != 0) panic("dir_link 写空槽失败");
+            return 0;                 // 只动了数据块，inode 未变，无需写回
+        }
+    }
+
+    // 2) 没有空槽 → 扩容到新块（size 已保证对齐，索引必落在 0..7）
+    if (dsize / FS_BLOCK_SIZE >= 8) return -ENOSPC;          // V1 目录上限 8 块
+
+    uint32_t new_bno = block_alloc();
+    if (new_bno == 0) return -ENOSPC;  // 分配失败：此时还没修改任何状态，调用方可安全回滚
+
+    b = bread_meta(new_bno);
+    for (int i = 0; i < 512; i++) b->data[i] = 0;   // 清空新块
+    de = (struct disk_dirent_v1 *)b->data;
+    de->ino = ino;
+    strncpy(de->name, name, 28);
+    b->dirty = 1;
+    if (bwrite(b) != 0) panic("dir_link 扩容写失败");
+
+    // 3) 更新父目录 inode 并立即持久化——这是 A 指出的丢失点：
+    //    以前只改了内存里的 direct[]/size，重启后目录扩容整个消失。
+    dp->disk_inode.direct[dsize / FS_BLOCK_SIZE] = new_bno;
+    dp->disk_inode.size = dsize + FS_BLOCK_SIZE;
+    iupdate(dp);
+    return 0;
+}
+// 成功：返回目标 inode（ref +1，调用者须 put）；
+//      若 iparent 非空，同时返回父目录（ref +1，调用者须 put）。
+// 失败：返回 0，且 *iparent 置 0（不返回任何需要调用者管理的引用）。
+// 支持绝对路径（"/a/b"）与相对 start 的路径；"."、".." 按目录语义解析。
+// start 为 0 时按根目录解析（namei 即此语义）。
+struct inode* namei_at(struct inode *start, char *path,
+                       struct inode **iparent, char *name) {
+    struct inode *dp = path_parent(start, path, name);   // 返回持有引用的父目录
+    if (!dp) {
+        if (iparent) *iparent = 0;
+        return 0;
+    }
+    uint32_t ino = dir_lookup(dp, name, 0);
+    if (ino == 0) {
+        inode_put(dp);
+        if (iparent) *iparent = 0;            // 查不到时不交付父目录引用，防误 put
+        return 0;
+    }
+
+    struct inode *ip = inode_by_ino(ino);     // ref +1
+    if (ip && iparent) *iparent = dp;         // 父目录引用转交调用者
+    else inode_put(dp);
+    if (!ip && iparent) *iparent = 0;
+    return ip;
+}
+
+struct inode* namei(char *path, struct inode **iparent, char *name) {
+    return namei_at(0, path, iparent, name);
+}
+// ---------------- 文件创建 create ----------------
+struct inode* create(char *path, uint16_t type) {
+    char name[28];
+    struct inode *dp = path_parent(0, path, name);   // 父目录，持有引用
+    if (!dp) return 0;                               // 非法路径 / 中间目录不存在
+
+    if (dir_lookup(dp, name, 0) != 0) {              // 已存在
+        inode_put(dp);
+        return 0;
+    }
+
+    uint32_t ino = inode_alloc();
+    if (ino == 0) {                                  // inode 耗尽
+        inode_put(dp);
+        return 0;
+    }
+
+    struct inode *ip = inode_by_ino(ino);            // 到手 ref == 1
+    if (!ip) {
+        inode_release(ino);                          // 缓存槽满：回滚磁盘 inode，避免永久泄漏
+        inode_put(dp);
+        return 0;
+    }
+    ip->disk_inode.type = type;
+    ip->disk_inode.nlink = 1;
+    ip->disk_inode.size = 0;
+    for (int i = 0; i < 8; i++) ip->disk_inode.direct[i] = 0;
+    ip->disk_inode.indirect = 0;
+    iupdate(ip);                                     // 持久化新 inode
+
+    int r = dir_link(dp, name, ino);
+    if (r != 0) {
+        // 失败回滚：把刚占用的 inode 标记为空闲并写回，下次 inode_alloc 可再分配。
+        // 注意 dir_link 在 block_alloc 失败时不改任何状态，所以这里不需要回滚目录。
+        ip->disk_inode.type = 0;
+        ip->disk_inode.nlink = 0;
+        iupdate(ip);
+        inode_put(ip);                               // ref 归零，槽位回收
+        inode_put(dp);
+        return 0;
+    }
+
+    inode_put(dp);    // 父目录引用用完即还
+    return ip;    // 引用所有权：调用者 put 一次即完全释放，不再需要额外 inode_get
+}
+// ---------------- 目录的创建与删除 ----------------
+// 创建目录：分配目录 inode -> 分配首块并预置 "." / ".." -> 链入父目录。
+// 任意一步失败都回滚已分配的资源（inode / 数据块），不留半成品。
+int fs_mkdir(char *path) {
+    char name[28];
+    struct inode *dp;
+    struct inode *ip;
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+    uint32_t ino, bno;
+    int r;
+
+    dp = path_parent(0, path, name);         // 父目录，持有引用
+    if (!dp) return -EINVAL;
+    // "." / ".." 是目录内部条目，不允许作为新建名
+    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) {
+        inode_put(dp);
+        return -EINVAL;
+    }
+
+    if (dir_lookup(dp, name, 0) != 0) {      // 已存在
+        inode_put(dp);
+        return -EEXIST;
+    }
+
+    ino = inode_alloc();
+    if (ino == 0) {                          // inode 耗尽
+        inode_put(dp);
+        return -ENOSPC;
+    }
+
+    ip = inode_by_ino(ino);                  // 到手 ref == 1
+    if (!ip) {
+        inode_release(ino);                  // 缓存槽满：回滚磁盘 inode
+        inode_put(dp);
+        return -ENOSPC;
+    }
+    ip->disk_inode.type = 2;
+    ip->disk_inode.nlink = 1;
+    ip->disk_inode.size = 0;
+    for (int i = 0; i < 8; i++) ip->disk_inode.direct[i] = 0;
+    ip->disk_inode.indirect = 0;
+
+    // 首块：slot0="." slot1=".."，其余清零。size 记 512（占满整块），
+    // 与 mkfs 根目录、dir_link 扩容保持同一约定，扩容索引才不会错位。
+    bno = block_alloc();
+    if (bno == 0) {
+        ip->disk_inode.type = 0;             // 回滚：归还 inode
+        ip->disk_inode.nlink = 0;
+        iupdate(ip);
+        inode_put(ip);
+        inode_put(dp);
+        return -ENOSPC;
+    }
+    b = bread_meta(bno);
+    for (int i = 0; i < 512; i++) b->data[i] = 0;
+    de = (struct disk_dirent_v1 *)b->data;
+    de[0].ino = ino;
+    strncpy(de[0].name, ".", 28);
+    de[1].ino = dp->ino;                     // ".." 指向真实父目录（可能是非根目录）
+    strncpy(de[1].name, "..", 28);
+    b->dirty = 1;
+    if (bwrite(b) != 0) panic("fs_mkdir 写首块失败");
+
+    ip->disk_inode.direct[0] = bno;
+    ip->disk_inode.size = 512;
+    iupdate(ip);
+
+    r = dir_link(dp, name, ino);
+    if (r != 0) {
+        block_free(bno);                     // 回滚：归还首块
+        ip->disk_inode.type = 0;
+        ip->disk_inode.nlink = 0;
+        ip->disk_inode.size = 0;
+        ip->disk_inode.direct[0] = 0;
+        iupdate(ip);
+        inode_put(ip);
+        inode_put(dp);
+        return r;
+    }
+
+    inode_put(ip);                           // 成功：调用方不持有引用
+    inode_put(dp);
+    return 0;
+}
+
+// 删除文件或空目录。
+// 顺序刻意：先清 dirent（名字立即消失）-> 回收数据块 -> 重置 inode。
+// 中途崩溃只"泄漏"块，绝不留指向已释放 inode 的悬空目录项。
+int fs_unlink(char *path) {
+    char name[28];
+    struct inode *dp = 0;
+    struct inode *ip;
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+    uint32_t off, i, j;
+    int r = 0;
+
+    dp = path_parent(0, path, name);         // 父目录，持有引用
+    if (!dp) return -EINVAL;
+    if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) {
+        inode_put(dp);
+        return -EINVAL;                      // 不允许删 "." / ".."
+    }
+
+    uint32_t tino = dir_lookup(dp, name, 0);
+    if (tino == 0) {
+        inode_put(dp);
+        return -ENOENT;
+    }
+    ip = inode_by_ino(tino);                 // ref +1
+    if (!ip) {
+        inode_put(dp);
+        return -ENOENT;
+    }
+
+    // 根目录保护（先判，比 EBUSY 更准确）
+    if (ip->ino == 1) {
+        r = -EPERM;
+        goto out;
+    }
+
+    // 引用保护：namei 带回的这一份引用属于本函数自己，ref > 1 说明还有
+    // 打开的 file、进程 cwd 或其他 inode 持有者。此时释放数据块或重置
+    // inode 会让这些持有者指向已释放对象，必须拒绝。
+    if (ip->ref > 1) {
+        r = -EBUSY;
+        goto out;
+    }
+
+    // 目录为空的判定：扫全部 8 个直接块（首块跳过 "." / ".."）。
+    // 不能只扫 direct[0]：dir_link 支持目录扩容到 direct[1..7]，
+    // 只扫首块会把"首块已空、扩容块仍有项"的目录误判为空。
+    if (ip->disk_inode.type == 2) {
+        for (i = 0; i < 8; i++) {
+            if (ip->disk_inode.direct[i] == 0) continue;
+            b = bread_meta(ip->disk_inode.direct[i]);
+            de = (struct disk_dirent_v1 *)b->data;
+            for (j = (i == 0) ? 2 : 0; j < 512 / sizeof(struct disk_dirent_v1); j++) {
+                if (de[j].ino != 0) {
+                    r = -ENOTEMPTY;
+                    goto out;
+                }
+            }
+        }
+    }
+
+    // 1) 清除父目录中的 dirent
+    if (dir_lookup(dp, name, &off) == 0) {
+        r = -ENOENT;                         // 理论不可达：namei 刚刚找到
+        goto out;
+    }
+    b = bread_meta(dp->disk_inode.direct[off / 512]);
+    de = (struct disk_dirent_v1 *)(b->data + (off % 512));
+    de->ino = 0;
+    de->name[0] = 0;
+    b->dirty = 1;
+    if (bwrite(b) != 0) panic("fs_unlink 写 dirent 失败");
+
+    // 2) 回收全部直接块（目录与文件都最多 8 块）
+    for (i = 0; i < 8; i++)
+        if (ip->disk_inode.direct[i] != 0) block_free(ip->disk_inode.direct[i]);
+
+    // 3) 重置 inode 为空闲，代际号 +1 标记一次回收
+    ip->disk_inode.type = 0;
+    ip->disk_inode.nlink = 0;
+    ip->disk_inode.size = 0;
+    for (i = 0; i < 8; i++) ip->disk_inode.direct[i] = 0;
+    ip->disk_inode.indirect = 0;
+    ip->disk_inode.generation++;
+    iupdate(ip);
+
+out:
+    inode_put(ip);
+    if (dp) inode_put(dp);
+    return r;
+}
+// 辅助函数：根据 inode 和逻辑块号，找到真实的物理块号
+// 逻辑块号：文件内的第几个 512 字节块 (从 0 开始)
+static uint32_t bmap(struct inode *ip, uint32_t bn) {
+    if (bn < 8) {
+        // 直接块 (0 ~ 7)
+        return ip->disk_inode.direct[bn];
+    }
+    // 本阶段我们只支持最多 8 个直接块 (4KB)，暂不支持间接块
+    return 0;
+}
+
+// 读取文件。返回实际读取字节数；0 表示已到文件末尾；
+// 负值表示错误（-EINVAL 参数非法，-EIO 读盘失败）。
+int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n) {
+    if (!ip || !dst) return -EINVAL;             // 空指针
+    if (n == 0) return 0;
+    if (offset >= ip->disk_inode.size) return 0;  // 读越界视为 EOF
+    if (n > ip->disk_inode.size - offset) {
+        n = (uint32_t)(ip->disk_inode.size - offset); // 截断到文件末尾
+    }
+
+    uint32_t total = 0;
+    uint8_t *buf = (uint8_t *)dst;
+
+    while (total < n) {
+        uint32_t bn = (uint32_t)(offset / 512);       // 逻辑块号
+        uint32_t off_in_block = (uint32_t)(offset % 512); // 块内偏移
+        uint32_t to_read = 512 - off_in_block;        // 这一块还能读多少
+        if (to_read > n - total) to_read = n - total;
+
+        uint32_t bno = bmap(ip, bn);
+        if (bno == 0) {
+            // 如果文件中间有空洞（没分配块），默认填 0
+            for (uint32_t i = 0; i < to_read; i++) buf[total + i] = 0;
+        } else {
+            struct buf *b = bread(bno);
+            if (!b) return total > 0 ? (int)total : -EIO;
+            uint8_t *src = &b->data[off_in_block];
+            for (uint32_t i = 0; i < to_read; i++) buf[total + i] = src[i];
+        }
+
+        total += to_read;
+        offset += to_read;
+    }
+    return (int)total;
+}
+
+// 写入文件。返回实际写入字节数；0 < r < n 表示中途磁盘满；
+// 负值表示错误（-EINVAL 参数非法，-EIO 读盘失败，-EFBIG 超出 4KB 上限）。
+int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
+    if (!ip || !src) return -EINVAL;                 // 空指针
+    if (n == 0) return 0;
+    // 边界用减法写法，避免 offset + n 在 uint64 上回绕
+    if (offset > 8u * 512u) return -EFBIG;
+    if (n > (uint32_t)(8u * 512u - offset)) return -EFBIG;
+
+    uint32_t total = 0;
+    uint8_t *buf = (uint8_t *)src;
+    int ip_dirty = 0;        // direct[] 或 size 有变动，循环结束后统一 iupdate
+    int io_err = 0;          // 读盘失败：先持久化已写成功的部分，再返回 -EIO
+
+    while (total < n) {
+        uint32_t bn = (uint32_t)(offset / 512);
+        uint32_t off_in_block = (uint32_t)(offset % 512);
+        uint32_t to_write = 512 - off_in_block;
+        if (to_write > n - total) to_write = n - total;
+
+        uint32_t bno = bmap(ip, bn);
+        int just_alloc = 0;
+        struct buf *b;
+
+        if (bno == 0) {
+            bno = block_alloc();
+            if (bno == 0) break;               // 磁盘满：就此止步，返回已写字节数
+            ip->disk_inode.direct[bn] = bno;
+            ip_dirty = 1;
+            just_alloc = 1;
+            b = bread(bno);                    // 清空新块
+            if (!b) {
+                // 本块还没有任何数据，回滚分配，避免位图标记占用却无人引用
+                block_free(bno);
+                ip->disk_inode.direct[bn] = 0;
+                io_err = 1;
+                break;
+            }
+            for (int i = 0; i < 512; i++) b->data[i] = 0;
+            b->dirty = 1;
+            if (bwrite(b) != 0) panic("fs_write 清空新块写失败");
+        }
+
+        b = bread(bno);
+        if (!b) {
+            if (just_alloc) {
+                block_free(bno);
+                ip->disk_inode.direct[bn] = 0;
+            }
+            io_err = 1;
+            break;
+        }
+        uint8_t *dst = &b->data[off_in_block];
+        for (uint32_t i = 0; i < to_write; i++) dst[i] = buf[total + i];
+        b->dirty = 1;
+        if (bwrite(b) != 0) panic("fs_write 写块失败");
+
+        total += to_write;
+        offset += to_write;
+
+        if (offset > ip->disk_inode.size) {
+            ip->disk_inode.size = (uint32_t)offset;
+            ip_dirty = 1;
+        }
+    }
+
+    // 只要 inode 有变动就必须落盘：否则新分配的 direct[] 只留在内存，而块
+    // 位图已标记占用，造成块泄漏；此前成功写入的部分也会因 size 未更新而
+    // 对后续读端不可见。
+    if (ip_dirty) iupdate(ip);
+    if (io_err) return total > 0 ? (int)total : -EIO;
+    return (int)total;                         // 0 < total < n 表示中途磁盘满；
+                                               // total == 0 且 n > 0 表示第一块就分配失败
+}
+
+// ---------------- 文件对象接口（供 B 的 FD 层与 exec 使用） ----------------
+// file_alloc 得到的是空对象（ip=0）；这组接口补齐
+// "路径 -> 打开的文件 -> 带位移读写 -> 关闭回收" 的完整生命周期。
+struct file* fs_open(char *path, int writable) {
+    char name[28];
+    struct inode *ip = namei(path, 0, name);
+    if (!ip) return 0;
+    if (ip->disk_inode.type != 1) {      // 只开普通文件，目录走目录接口
+        inode_put(ip);
+        return 0;
+    }
+    struct file *f = file_alloc();
+    if (!f) { inode_put(ip); return 0; }
+    f->ip = ip;                          // namei 带回的 ref 转交给 file 对象
+    f->offset = 0;
+    f->readable = 1;
+    f->writable = writable ? 1 : 0;
+    return f;
+}
+
+// 带创建语义的打开（等价 O_CREAT）：路径不存在则先创建普通文件再打开。
+// 其余语义与 fs_open 相同：只打开普通文件，目录返回 0。
+// 父目录不存在、inode 或数据块耗尽时返回 0（不会留下半成品）。
+struct file* fs_open_create(char *path, int writable) {
+    char name[28];
+    struct inode *ip = namei(path, 0, name);
+    if (!ip) {
+        ip = create(path, 1);
+        if (!ip) return 0;
+    }
+    if (ip->disk_inode.type != 1) {      // 目录不能当文件打开
+        inode_put(ip);
+        return 0;
+    }
+    struct file *f = file_alloc();
+    if (!f) { inode_put(ip); return 0; }
+    f->ip = ip;
+    f->offset = 0;
+    f->readable = 1;
+    f->writable = writable ? 1 : 0;
+    return f;
+}
+
+void fs_close(struct file *f) {
+    file_put(f);                         // ref->0 时自动 inode_put(f->ip)
+}
+
+int fs_fread(struct file *f, void *dst, uint32_t n) {
+    if (!f || !f->readable) return -EBADF;
+    int r = fs_read(f->ip, f->offset, dst, n);
+    if (r > 0) f->offset += (uint32_t)r;
+    return r;
+}
+
+int fs_fwrite(struct file *f, void *src, uint32_t n) {
+    if (!f || !f->writable) return -EBADF;
+    int r = fs_write(f->ip, f->offset, src, n);
+    if (r > 0) f->offset += (uint32_t)r;
+    return r;
+}
+
+int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n) {
+    if (!f) return -EBADF;
+    return fs_read(f->ip, offset, dst, n);   // 不推进 f->offset
+}
+
+int fs_isdir(struct inode *ip) {
+    return ip && ip->disk_inode.type == 2;
+}
+
+// 回调风格目录遍历。跳过 "." / ".." 和空槽（ino==0）。
+int fs_dir_foreach(struct inode *dp,
+                   int (*cb)(const char *name, uint32_t ino, void *ctx),
+                   void *ctx) {
+    if (!dp || dp->disk_inode.type != 2) return -ENOTDIR;
+    if (!cb) return -EINVAL;
+
+    struct buf *b;
+    struct disk_dirent_v1 *de;
+
+    for (uint32_t off = 0; off < dp->disk_inode.size; off += sizeof(struct disk_dirent_v1)) {
+        uint32_t bno = dp->disk_inode.direct[off / 512];
+        if (bno == 0) continue;   // 该块未分配
+        // 目录内容属文件数据路径：读失败走可恢复的 -EIO（契约一致）。
+        // 不能用 bread_meta（失败即 panic），否则声明的 -EIO 是死代码。
+        b = bread(bno);
+        if (!b) return -EIO;
+        de = (struct disk_dirent_v1 *)(b->data + (off % 512));
+        if (de->ino == 0) continue;   // 空槽
+        // 跳过 "." 和 ".."
+        if (de->name[0] == '.' && (de->name[1] == '\0' || (de->name[1] == '.' && de->name[2] == '\0')))
+            continue;
+        int rc = cb(de->name, de->ino, ctx);
+        if (rc != 0) return rc;   // 回调要求提前终止
+    }
+    return 0;
+}
+// 把内存 inode 的 disk_inode（64B）写回磁盘 inode 区
+// 提取自 inode_alloc/create/fs_write 中重复出现的三段相同的写回逻辑
+static void iupdate(struct inode *ip) {
+    uint32_t offset = ip->ino * 64;
+    uint32_t bno = FS_INODE_START + (offset / 512);
+    struct buf *b = bread_meta(bno);
+    uint8_t *dst = &b->data[offset % 512];
+    uint8_t *src = (uint8_t *)&(ip->disk_inode);
+    for (int j = 0; j < 64; j++) dst[j] = src[j];
+    b->dirty = 1;
+    if (bwrite(b) != 0) panic("iupdate 写失败");
+}
+
+// 解析 path 的父目录，把最后一个分量写入 name（调用者缓冲区至少 28 字节）。
+// start 为 0 或以 '/' 开头时从根开始；否则从 start 开始（供 cwd 相对路径使用）。
+// 支持 "." 与 ".."（根目录的 ".." 仍为根），支持连续的 '/'。
+// 成功返回持有引用（ref +1）的父目录 inode，调用者必须 inode_put；
+// 失败返回 0，且不留下任何需要调用者释放的引用。
+static struct inode* path_parent(struct inode *start, char *path, char *name) {
+    if (!path || !name) return 0;
+
+    struct inode *cur;
+    if (path[0] == '/') cur = fs_root();
+    else cur = start ? start : fs_root();
+    if (!cur) return 0;
+    inode_get(cur);                      // 统一持有一份引用，便于逐级 inode_put
+
+    char *p = path;
+    while (*p == '/') p++;               // 跳过前导 '/'
+    if (*p == 0) { inode_put(cur); return 0; }   // 空路径（"" 或 "/"）
+
+    for (;;) {
+        char comp[28];
+        int i = 0;
+        while (p[i] && p[i] != '/') {
+            if (i >= 27) { inode_put(cur); return 0; }   // 单份量超过 27 字符
+            comp[i] = p[i];
+            i++;
+        }
+        comp[i] = 0;
+
+        char *rest = p + i;
+        while (*rest == '/') rest++;
+        if (i == 0) { inode_put(cur); return 0; }
+
+        if (cur->disk_inode.type != 2) { inode_put(cur); return 0; }  // 中间分量不是目录
+
+        if (*rest == 0) {                // 最后一个分量：cur 即父目录
+            for (int k = 0; k <= i; k++) name[k] = comp[k];
+            return cur;
+        }
+
+        uint32_t nino;
+        if (comp[0] == '.' && comp[1] == 0) {
+            nino = cur->ino;             // "." 指向自身
+        } else if (comp[0] == '.' && comp[1] == '.' && comp[2] == 0) {
+            nino = 1;                    // 兜底：根目录的 ".." 是自身
+            if (cur->disk_inode.direct[0] != 0) {
+                struct buf *b = bread(cur->disk_inode.direct[0]);
+                if (!b) { inode_put(cur); return 0; }
+                struct disk_dirent_v1 *de = (struct disk_dirent_v1 *)b->data;
+                if (de[1].ino != 0 && de[1].name[0] == '.' && de[1].name[1] == '.')
+                    nino = de[1].ino;
+            }
+        } else {
+            nino = dir_lookup(cur, comp, 0);
+            if (nino == 0) { inode_put(cur); return 0; }
+        }
+
+        struct inode *next = inode_by_ino(nino);
+        if (!next) { inode_put(cur); return 0; }
+        inode_put(cur);                  // 释放上一级
+        cur = next;
+        p = rest;
+    }
+}

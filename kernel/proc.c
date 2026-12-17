@@ -5,6 +5,9 @@
 #include <kernel/uaccess.h>
 #include <kernel/runqueue.h>
 #include <uapi/errno.h>
+#ifdef B_C_FS
+#include <kernel/fs.h>
+#endif
 
 #include "proc_internal.h"
 #include "sync_internal.h"
@@ -901,6 +904,164 @@ static bool proc_has_c_resources(const struct proc *p)
     return false;
 }
 
+#ifdef B_C_FS
+/*
+ * C owns the inode/file objects; B owns the references stored in each PCB.
+ * Detach under table_lock, but always perform put operations after dropping
+ * it because the last inode_put may write inode metadata to the disk.
+ */
+static void proc_detach_c_resources_locked(struct proc *p,
+                                           struct inode **cwd_out,
+                                           struct file *fds_out[NOFILE])
+{
+    *cwd_out = p->cwd;
+    p->cwd = NULL;
+    for (size_t fd = 0; fd < NOFILE; fd++) {
+        fds_out[fd] = p->fds[fd];
+        p->fds[fd] = NULL;
+    }
+}
+
+static void proc_put_c_resources(struct inode *cwd,
+                                 struct file *fds[NOFILE])
+{
+    for (size_t fd = 0; fd < NOFILE; fd++) {
+        if (fds[fd] != NULL)
+            file_put(fds[fd]);
+    }
+    if (cwd != NULL)
+        inode_put(cwd);
+}
+
+/* Attach the root directory to an unpublished process as an owned ref. */
+int proc_init_cwd(struct proc *p)
+{
+    require_initialized();
+    if (p == NULL)
+        return -EINVAL;
+
+    uint64_t irq_flags = arch_irq_save();
+    spin_lock(&table_lock);
+    size_t i = slot_index(p);
+    if (i == NPROC || p->state != EMBRYO || p == current_proc ||
+        p->cwd != NULL) {
+        spin_unlock(&table_lock);
+        arch_irq_restore(irq_flags);
+        return -EINVAL;
+    }
+    spin_unlock(&table_lock);
+
+    struct inode *root = fs_root(); /* borrowed permanent root reference */
+    if (root == NULL || root->ref <= 0) {
+        arch_irq_restore(irq_flags);
+        return -EIO;
+    }
+    if (root->ref == INT32_MAX) {
+        arch_irq_restore(irq_flags);
+        return -EOVERFLOW;
+    }
+    inode_get(root);
+
+    spin_lock(&table_lock);
+    if (p->state != EMBRYO || p->cwd != NULL || slot_index(p) != i) {
+        spin_unlock(&table_lock);
+        inode_put(root);
+        arch_irq_restore(irq_flags);
+        return -EBUSY;
+    }
+    p->cwd = root;
+    spin_unlock(&table_lock);
+    arch_irq_restore(irq_flags);
+    return 0;
+}
+
+/*
+ * Snapshot and validate all parent references before taking any of them.
+ * On the single-hart V1 kernel proc_fork has SIE disabled throughout, so the
+ * parent cannot close or replace an FD between this snapshot and the gets.
+ */
+static int proc_clone_c_resources(struct proc *parent, struct proc *child)
+{
+    struct inode *cwd;
+    struct file *fds[NOFILE];
+
+    spin_lock(&table_lock);
+    if (parent != current_proc || parent->state != RUNNING ||
+        child->state != EMBRYO || child->cwd != NULL) {
+        spin_unlock(&table_lock);
+        return -EINVAL;
+    }
+    cwd = parent->cwd;
+    for (size_t fd = 0; fd < NOFILE; fd++)
+        fds[fd] = parent->fds[fd];
+    spin_unlock(&table_lock);
+
+    if (cwd != NULL && (cwd->ref <= 0 || cwd->ref == INT32_MAX))
+        return -EOVERFLOW;
+
+    /* Multiple descriptors may refer to the same shared file object. */
+    for (size_t fd = 0; fd < NOFILE; fd++) {
+        if (fds[fd] == NULL)
+            continue;
+        if (fds[fd]->ref <= 0 || fds[fd]->ip == NULL ||
+            fds[fd]->ip->ref <= 0)
+            return -EIO;
+        bool first = true;
+        for (size_t prior = 0; prior < fd; prior++) {
+            if (fds[prior] == fds[fd]) {
+                first = false;
+                break;
+            }
+        }
+        if (!first)
+            continue;
+        unsigned refs = 0;
+        for (size_t other = fd; other < NOFILE; other++)
+            if (fds[other] == fds[fd])
+                refs++;
+        if ((uint32_t)fds[fd]->ref < refs)
+            return -EIO;
+        if ((uint32_t)fds[fd]->ref > (uint32_t)INT32_MAX - refs)
+            return -EOVERFLOW;
+    }
+
+    /* All possible errors were checked above; the following gets cannot fail. */
+    if (cwd != NULL) {
+        inode_get(cwd);
+        child->cwd = cwd;
+    }
+    for (size_t fd = 0; fd < NOFILE; fd++) {
+        if (fds[fd] == NULL)
+            continue;
+        file_get(fds[fd]);
+        child->fds[fd] = fds[fd];
+    }
+    return 0;
+}
+
+/*
+ * Construction rollback for an unpublished EMBRYO (Fork child or INIT).
+ * Detach under table_lock, then perform file/inode puts after dropping it;
+ * the final inode_put may write metadata through the buffer cache.
+ */
+void proc_drop_c_resources(struct proc *p)
+{
+    if (p == NULL)
+        panic("proc_drop_c_resources: null process");
+
+    struct inode *cwd;
+    struct file *fds[NOFILE];
+    spin_lock(&table_lock);
+    size_t i = slot_index(p);
+    if (i == NPROC || p->state != EMBRYO || p == current_proc ||
+        stacks[i].busy || stacks[i].ever_dispatched)
+        panic("proc_drop_c_resources: process is not an unpublished EMBRYO");
+    proc_detach_c_resources_locked(p, &cwd, fds);
+    spin_unlock(&table_lock);
+    proc_put_c_resources(cwd, fds);
+}
+#endif /* B_C_FS */
+
 static void proc_copy_name(char dst[16], const char src[16])
 {
     size_t i = 0;
@@ -928,11 +1089,7 @@ static _Noreturn void fork_first_user_return(struct proc *child)
     arch_user_return(child);
 }
 
-/*
- * Fork is deliberately limited to processes without C-owned cwd/FD objects.
- * The C file layer has not yet published a reference-duplication contract.
- * A owns as_clone(); B owns PCB, stack, parent and scheduler publication.
- */
+/* A owns as_clone(); B owns PCB, stack, parent, FD/cwd refs and publication. */
 int proc_fork(void)
 {
     require_initialized();
@@ -948,11 +1105,13 @@ int proc_fork(void)
         arch_irq_restore(irq_flags);
         return -EINVAL;
     }
+#ifndef B_C_FS
     if (proc_has_c_resources(parent)) {
         spin_unlock(&table_lock);
         arch_irq_restore(irq_flags);
         return -ENOTSUP;
     }
+#endif
     struct aspace *parent_as = parent->aspace;
     struct trapframe *parent_tf = parent->trapframe;
     spin_unlock(&table_lock);
@@ -1025,9 +1184,25 @@ int proc_fork(void)
         panic("proc_fork: invalid child PID");
     }
 
+#ifdef B_C_FS
+    result = proc_clone_c_resources(parent, child);
+    if (result != 0) {
+        (void)proc_unbind_aspace(child);
+        proc_release_slot(child);
+        arch_irq_restore(irq_flags);
+        return result;
+    }
+#endif
+#ifdef BC03_RV64_TEST
+    bc03_rv64_after_fork(parent, child);
+#endif
+
     /* Publish only after the clone, return value, parent and context are ready. */
     result = proc_publish_runnable(child);
     if (result != 0) {
+#ifdef B_C_FS
+        proc_drop_c_resources(child);
+#endif
         (void)proc_unbind_aspace(child);
         proc_release_slot(child);
         arch_irq_restore(irq_flags);
@@ -1158,6 +1333,9 @@ int proc_wait(uint64_t user_status)
             spin_unlock(&table_lock);
             spin_unlock(&wait_lock);
             arch_irq_restore(irq_flags);
+#ifdef BC03_RV64_TEST
+            bc03_rv64_after_wait(pid, status);
+#endif
             return pid;
         }
 
@@ -1170,9 +1348,9 @@ int proc_wait(uint64_t user_status)
 /*
  * Called only by the scheduler continuation, after arch_context_switch has
  * moved execution off the exiting process's kernel stack. The ZOMBIE PCB is
- * retained for a future proc_wait; only B/A-owned execution resources are
- * reclaimed here. FD/cwd references remain attached until C supplies its
- * close/put API; proc_wait refuses final PCB reclamation while they remain.
+ * retained for a future proc_wait. B/A execution resources and, in B_C_FS
+ * builds, C-owned FD/cwd references are reclaimed here. File/inode puts run
+ * only after detaching the PCB fields and dropping table_lock.
  */
 void proc_scheduler_reap_exited(void)
 {
@@ -1194,6 +1372,15 @@ void proc_scheduler_reap_exited(void)
     void *stack = stacks[i].base;
     struct aspace *as = p->aspace;
     struct trapframe *tf = p->trapframe;
+#ifdef BC03_RV64_TEST
+    pid_t reaped_pid = p->pid;
+    bool orphan_reclaimed = false;
+#endif
+#ifdef B_C_FS
+    struct inode *cwd;
+    struct file *fds[NOFILE];
+    proc_detach_c_resources_locked(p, &cwd, fds);
+#endif
     stacks[i].base = NULL;
     p->kstack = NULL;
     p->aspace = NULL;
@@ -1208,11 +1395,16 @@ void proc_scheduler_reap_exited(void)
         as_destroy(as);
     }
     page_free(stack);
+#ifdef B_C_FS
+    /* We are now on the scheduler stack and hold no process-table lock. */
+    proc_put_c_resources(cwd, fds);
+#endif
 
     spin_lock(&table_lock);
     if (exiting_proc != p || p->state != ZOMBIE ||
         stacks[i].base != NULL || p->kstack != NULL ||
-        p->aspace != NULL || p->trapframe != NULL)
+        p->aspace != NULL || p->trapframe != NULL ||
+        proc_has_c_resources(p))
         panic("proc_scheduler_reap_exited: reservation changed");
     stacks[i].busy = false;
     stacks[i].first_entry = NULL;
@@ -1223,14 +1415,20 @@ void proc_scheduler_reap_exited(void)
     exiting_proc = NULL;
 
     /*
-     * A child whose parent exited has nobody left to Wait for it.  Reclaim
-     * its PCB now only when B/A execution resources and all C-owned refs are
-     * already gone.  Otherwise retain the orphan ZOMBIE for C integration.
+     * A child whose parent exited has nobody left to Wait for it. Reclaim
+     * its PCB only after B/A execution resources and every owned cwd/FD ref
+     * are gone; otherwise retain the orphan ZOMBIE for a later safe cleanup.
      */
     if (orphan_reap[i] && !wait_reaping[i] && !proc_has_c_resources(p)) {
         proc_finish_zombie_locked(p, i);
+#ifdef BC03_RV64_TEST
+        orphan_reclaimed = true;
+#endif
     }
     spin_unlock(&table_lock);
+#ifdef BC03_RV64_TEST
+    bc03_rv64_after_reap(reaped_pid, orphan_reclaimed);
+#endif
 }
 
 _Noreturn void proc_exit(int32_t status)

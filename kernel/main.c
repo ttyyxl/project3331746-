@@ -5,6 +5,13 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
+#if defined(B_C_FS) || defined(B_C_FS_PROBE)
+#include <kernel/fs.h>
+#endif
+
+#ifdef BC_FS_REGRESSION
+void bc_fs_regression_run(void);
+#endif
 
 #ifdef H2_BOOT
 #include <kernel/proc.h>
@@ -103,8 +110,23 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     if (disk_status == 0) {
         binit();
         uart_puts("HB1: block and buffer cache ready\n");
+#if defined(B_C_FS) || defined(B_C_FS_PROBE)
+        if (fs_init() != 0)
+            panic("B/C FS: fs_init rejected disk image");
+        struct inode *root = fs_root();
+        if (root == NULL || !fs_isdir(root))
+            panic("B/C FS: root inode initialization failed");
+        uart_puts("B/C FS: root inode loaded from disk PASS\n");
+#ifdef BC_FS_REGRESSION
+        bc_fs_regression_run();
+#endif
+#endif
     } else {
+#if defined(B_C_FS) || defined(B_C_FS_PROBE)
+        panic("B/C FS: block device initialization failed");
+#else
         uart_puts("HB1: block device unavailable\n");
+#endif
     }
     uart_puts("Page allocator initialized\n");
 
