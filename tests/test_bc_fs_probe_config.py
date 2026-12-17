@@ -14,7 +14,7 @@ class BCFsProbeConfigTests(unittest.TestCase):
         self.assertIn("-DB_C_FS_PROBE", makefile)
         self.assertIn("-drive file=base.img,if=none,format=raw,id=hd0", makefile)
         self.assertIn("-device virtio-blk-device,drive=hd0", makefile)
-        self.assertIn("fs_init();", main)
+        self.assertIn("if (fs_init() != 0)", main)
         self.assertIn("fs_root()", main)
         self.assertIn("fs_isdir(root)", main)
 
