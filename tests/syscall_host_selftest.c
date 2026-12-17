@@ -229,6 +229,7 @@ int main(void)
     syscall_dispatch(&mem);
     require((int64_t)mem.a0 == -EFAULT,
             "SYS_MEMINFO propagates copyout fault");
+
     struct trapframe ps;
     fill_trapframe(&ps, SYS_PS);
     ps.a0 = 4096;
@@ -238,6 +239,41 @@ int main(void)
     ps.a0 = 0;
     syscall_dispatch(&ps);
     require((int64_t)ps.a0 == -EFAULT && !pages, "PS fault releases scratch");
+    ps.a0 = UINT64_C(0xdeadbeef);
+    ps.a1 = 0;
+    syscall_dispatch(&ps);
+    require(ps.a0 == 0 && !pages,
+            "zero-capacity PS does not allocate or touch user memory");
+
+    current_proc = NULL;
+    fill_trapframe(&mem, SYS_MEMINFO);
+    mem.a0 = 8192;
+    syscall_dispatch(&mem);
+    require((int64_t)mem.a0 == -EINVAL,
+            "SYS_MEMINFO rejects missing current process");
+    fill_trapframe(&ps, SYS_PS);
+    ps.a0 = 4096;
+    ps.a1 = 1;
+    syscall_dispatch(&ps);
+    require((int64_t)ps.a0 == -EINVAL && !pages,
+            "SYS_PS rejects missing current process before allocation");
+
+    current_proc = &fake_proc;
+    struct aspace *saved_aspace = fake_proc.aspace;
+    fake_proc.aspace = NULL;
+    fill_trapframe(&mem, SYS_MEMINFO);
+    mem.a0 = 8192;
+    syscall_dispatch(&mem);
+    require((int64_t)mem.a0 == -EINVAL,
+            "SYS_MEMINFO rejects process without address space");
+    fill_trapframe(&ps, SYS_PS);
+    ps.a0 = 4096;
+    ps.a1 = 1;
+    syscall_dispatch(&ps);
+    require((int64_t)ps.a0 == -EINVAL && !pages,
+            "SYS_PS rejects process without address space before allocation");
+    fake_proc.aspace = saved_aspace;
+
     current_proc = NULL;
     dispatch_and_check(SYS_UPTIME, UINT64_C(0x123456789abcdef0));
 

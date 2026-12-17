@@ -130,6 +130,7 @@ int main(void)
             "parent starts RUNNING");
 
     size_t ready_before = 0;
+    struct proc *selected = NULL;
     require(proc_ready_count(&ready_before) == 0 && ready_before == 0,
             "ready queue initially empty");
 
@@ -229,6 +230,46 @@ int main(void)
     require(proc_wait(0) == -ECHILD,
             "wait with no remaining children returns ECHILD");
 
+    /*
+     * A zombie retained by C-owned resources must not make wait() fail while
+     * a sibling is still live and can later exit normally.
+     */
+    pid_t resource_child_pid = proc_fork();
+    require(resource_child_pid > 0, "create child retained by C resources");
+    exit_selected_child(parent, resource_child_pid, 31);
+    struct proc *resource_child = proc_lookup_pid(resource_child_pid);
+    require(resource_child != NULL && resource_child->state == ZOMBIE,
+            "resource child is a fully reaped zombie");
+    resource_child->fds[0] = (struct file *)(uintptr_t)1;
+
+    pid_t live_sibling_pid = proc_fork();
+    require(live_sibling_pid > 0, "create live sibling beside blocked zombie");
+    handoff(wait_until_child_exits);
+    require(parent->state == SLEEPING && proc_current() == NULL,
+            "wait sleeps instead of failing while another child is live");
+
+    require(proc_schedule_dispatch(&selected) == 0 &&
+            selected != NULL && selected->pid == live_sibling_pid &&
+            selected->state == RUNNING,
+            "scheduler runs live sibling while resource zombie is retained");
+    exit_status_to_use = 32;
+    handoff(exit_current);
+    proc_scheduler_reap_exited();
+    require(parent->state == RUNNABLE,
+            "live sibling exit wakes parent waiting beside resource zombie");
+    require(proc_schedule_dispatch(&selected) == 0 && selected == parent,
+            "parent resumes after live sibling exits");
+    require(proc_wait(0) == live_sibling_pid,
+            "wait reaps the live sibling despite earlier blocked zombie");
+    require(proc_lookup_pid(resource_child_pid) == resource_child &&
+            resource_child->state == ZOMBIE,
+            "C-owned resource zombie remains retained");
+    require(proc_wait(0) == -ENOTSUP,
+            "wait reports ENOTSUP when only resource-blocked zombies remain");
+    resource_child->fds[0] = NULL;
+    require(proc_wait(0) == resource_child_pid && proc_wait(0) == -ECHILD,
+            "wait reaps retained zombie after its C resource is released");
+
     /* Parent calls Wait before child exits: verify sleep and exit wakeup. */
     pid_t blocking_child_pid = proc_fork();
     require(blocking_child_pid > 0, "create child for blocking wait");
@@ -238,7 +279,6 @@ int main(void)
             parent->state == SLEEPING && proc_current() == NULL,
             "wait blocks parent while its child is still alive");
 
-    struct proc *selected = NULL;
     require(proc_schedule_dispatch(&selected) == 0 &&
             selected == child && child->state == RUNNING,
             "scheduler runs child while parent sleeps");

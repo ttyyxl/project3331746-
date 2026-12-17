@@ -1082,6 +1082,7 @@ int proc_wait(uint64_t user_status)
         }
 
         bool has_child = false;
+        bool has_pending_child = false;
         bool blocked_by_c_resources = false;
         struct proc *zombie = NULL;
         size_t zombie_index = NPROC;
@@ -1093,8 +1094,11 @@ int proc_wait(uint64_t user_status)
             if (child->state != ZOMBIE || wait_reaping[i] ||
                 stacks[i].busy || stacks[i].base != NULL ||
                 child->kstack != NULL || child->aspace != NULL ||
-                child->trapframe != NULL)
+                child->trapframe != NULL) {
+                /* A live or not-yet-reaped child can still satisfy wait(). */
+                has_pending_child = true;
                 continue;
+            }
             if (proc_has_c_resources(child)) {
                 blocked_by_c_resources = true;
                 continue;
@@ -1111,7 +1115,13 @@ int proc_wait(uint64_t user_status)
             return -ECHILD;
         }
 
-        if (zombie == NULL && blocked_by_c_resources) {
+        /*
+         * A C-owned resource blocks only that particular zombie.  Do not
+         * fail wait() while another child can still exit and be reaped.
+         * Return ENOTSUP only when every remaining child is terminal but
+         * blocked on a C resource reference.
+         */
+        if (zombie == NULL && blocked_by_c_resources && !has_pending_child) {
             spin_unlock(&table_lock);
             spin_unlock(&wait_lock);
             arch_irq_restore(irq_flags);
