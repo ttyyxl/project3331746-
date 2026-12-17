@@ -10,6 +10,9 @@
 #include <kernel/syscall.h>
 #include <uapi/errno.h>
 
+#ifdef B_C_FS
+#include <kernel/fs.h>
+#endif
 #include "proc_internal.h"
 
 extern const unsigned char init_elf_start[], init_elf_end[];
@@ -71,10 +74,24 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
     as = NULL;
 
     error = proc_prepare_first_run(p, arch_user_return);
+#ifdef B_C_FS
+    if (error == 0) {
+        error = proc_init_cwd(p);
+        if (error == 0)
+            uart_puts("B/C FS: init cwd reference attached PASS\n");
+    }
+#endif
+#ifdef BC03_RV64_TEST
+    if (error == 0)
+        bc03_rv64_prepare_init(p);
+#endif
     if (error == 0)
         error = proc_publish_runnable(p);
 
     if (error != 0) {
+#ifdef B_C_FS
+        proc_drop_c_resources(p);
+#endif
         if (proc_unbind_aspace(p) != 0)
             panic("init rollback unbind");
         goto release;

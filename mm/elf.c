@@ -119,8 +119,14 @@ static int parse_load_segments(const uint8_t *image, size_t length,
         uint64_t align = read_u64(ph + 48);
 
         if (filesz > memsz ||
-            !file_region_valid(offset, filesz, length) ||
-            vaddr < AS_USER_MIN || vaddr > USER_IMAGE_LIMIT ||
+            !file_region_valid(offset, filesz, length))
+            return -ENOEXEC;
+
+        /* Empty segments still require valid file bounds. */
+        if (memsz == 0)
+            continue;
+
+        if (vaddr < AS_USER_MIN || vaddr > USER_IMAGE_LIMIT ||
             memsz > USER_IMAGE_LIMIT - vaddr ||
             flags == 0 || (flags & ~(ELF_PF_R | ELF_PF_W | ELF_PF_X)) != 0 ||
             ((flags & ELF_PF_W) && !(flags & ELF_PF_R)) ||
@@ -132,9 +138,6 @@ static int parse_load_segments(const uint8_t *image, size_t length,
             ((align & (align - 1)) != 0 ||
              vaddr % align != offset % align))
             return -ENOEXEC;
-
-        if (memsz == 0)
-            continue;
 
         uint64_t end = vaddr + memsz;
         uint64_t page_start = page_down(vaddr);

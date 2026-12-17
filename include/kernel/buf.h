@@ -13,7 +13,11 @@ struct buf {
 };
 
 struct buf* bread(uint32_t bno);
-void bwrite(struct buf* b);
+int bwrite(struct buf* b);
+// 测试注入开关（默认 0，正常构建不受影响）
+extern int buf_bwrite_force_fail;
+extern int buf_read_force_fail;
+
 void binit(void);
 
 #endif

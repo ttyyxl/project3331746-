@@ -73,3 +73,4 @@ docs/evidence/P3_02_USER_BOOT/integration.patch -whitespace
 "docs/devlog/成员C第2阶段第4次上传过程记录.md" -text -whitespace
 "docs/devlog/成员C第2阶段第5次上传过程记录.md" -text -whitespace
 "docs/devlog/成员C第2阶段第6次上传过程记录.md" -text -whitespace
+docs/evidence/BC2_MAIN_INTEGRATION/** -text -whitespace

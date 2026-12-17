@@ -31,6 +31,12 @@ static uint64_t outer_irq_flags;
 static void (*host_idle_wait_hook)(void);
 static unsigned host_idle_wait_calls;
 
+/* Exposed to filesystem reference stubs to assert puts never run under locks. */
+bool host_spinlocks_held(void)
+{
+    return locks_held != 0;
+}
+
 _Noreturn void panic(const char *msg)
 {
     fprintf(stderr, "PANIC: %s\n", msg);

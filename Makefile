@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := h2-fork h2-fork-fault h2-user normal phase3 exec-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
+VALID_MODES := h2-fork h2-fork-fault h2-user normal phase3 exec-probe bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -106,16 +106,34 @@ ifeq ($(MODE),h2-fork-fault)
 CFLAGS += -DH2_CHILD_FAULT
 endif
 
-# normal and phase3 share A's H2_BOOT production path; exec-probe remains isolated.
-ifneq ($(filter normal phase3 exec-probe,$(MODE)),)
+ifneq ($(filter normal phase3 exec-probe bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
 CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections
 SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
 SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
 HEADERS += $(wildcard kernel/*.h)
 SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
 SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
+ifeq ($(MODE),bc-fs-probe)
+CFLAGS += -DB_C_FS_PROBE -DB_C_FS
+SOURCES += kernel/fs.c
+endif
+ifeq ($(MODE),bc-fs-lifecycle)
+CFLAGS += -DB_C_FS
+SOURCES += kernel/fs.c
+endif
+ifeq ($(MODE),bc-fs-lifecycle-rv64)
+CFLAGS += -DB_C_FS -DBC03_RV64_TEST
+SOURCES += kernel/fs.c tests/bc03_rv64.c
+endif
+ifeq ($(MODE),bc-fs-regression)
+CFLAGS += -DB_C_FS -DBC_FS_REGRESSION
+SOURCES += kernel/fs.c tests/bc_fs_regression.c
+endif
 INIT_ELF := $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c
+ifeq ($(MODE),bc-fs-lifecycle-rv64)
+INIT_USER_SOURCE := tests/bc03_rv64_init.c
+endif
 INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
 INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include
 CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
@@ -139,6 +157,12 @@ SOURCES += tests/init_loader.c
 endif
 endif
 
+# The regression suite mutates its disk image. Run it on a disposable copy.
+RUN_DISK_IMAGE := base.img
+ifeq ($(MODE),bc-fs-regression)
+RUN_DISK_IMAGE := $(BUILD)/fs-regression.img
+endif
+
 .DEFAULT_GOAL := all
 .PHONY: all run clean
 all: $(KERNEL)
@@ -151,7 +175,15 @@ $(KERNEL): include/kernel/asm_offsets.h $(SOURCES) $(HEADERS) arch/riscv/kernel.
 	$(CC) $(CFLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map $(SOURCES) -o $@
 
 run: $(KERNEL)
+ifneq ($(filter bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
+	test -f base.img || python3 tools/mkfs/mkfs.py
+ifeq ($(MODE),bc-fs-regression)
+	cp base.img $(RUN_DISK_IMAGE)
+endif
+	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel $(KERNEL) -global virtio-mmio.force-legacy=false -drive file=$(RUN_DISK_IMAGE),if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0
+else
 	qemu-system-riscv64 -machine virt -bios default -m 128M -smp 1 -nographic -kernel $(KERNEL)
+endif
 
 clean:
 	rm -f $(KERNEL) $(BUILD)/kernel.map
