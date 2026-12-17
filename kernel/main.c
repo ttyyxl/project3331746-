@@ -140,6 +140,24 @@ static int stop_cb(const char *name, uint32_t ino, void *ctx) {
     (void)name; (void)ino; (void)ctx;
     return 1;
 }
+// 测试专用：按 fs 的 CRC 口径（整块 512 字节，末 4 字节按 0）重算并写回
+// 超级块 CRC，使被篡改的字段在 CRC 层面"合法"，从而单独验证字段校验本身。
+static void test_sb_fixup_crc(struct buf *sb) {
+    uint8_t *p = sb->data;
+    for (int i = 0; i < 4; i++) p[FS_SB_CRC_OFFSET + i] = 0;
+    uint32_t crc = 0xFFFFFFFFu;
+    for (int i = 0; i < FS_BLOCK_SIZE; i++) {
+        crc ^= p[i];
+        for (int k = 0; k < 8; k++)
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+    }
+    crc ^= 0xFFFFFFFFu;
+    p[FS_SB_CRC_OFFSET]     = (uint8_t)(crc);
+    p[FS_SB_CRC_OFFSET + 1] = (uint8_t)(crc >> 8);
+    p[FS_SB_CRC_OFFSET + 2] = (uint8_t)(crc >> 16);
+    p[FS_SB_CRC_OFFSET + 3] = (uint8_t)(crc >> 24);
+    sb->dirty = 1;
+}
 #endif
 void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 {
@@ -788,30 +806,126 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         }
     }
 
-    // C03 加固：目录 size 非整块对齐时扩容必须拒绝，且不得写坏 direct[0]
+    // C06 复核补强：超级块 version / inode_blocks / bitmap_blocks 非法必须拒绝。
+    // 每次篡改后重算 CRC，确保拒绝原因来自字段校验而不是 CRC 失配。
+    {
+        struct buf *sb = bread(FS_SB_BLOCK);
+        if (sb) {
+            struct fs_superblock *sp = (struct fs_superblock *)sb->data;
+            uint32_t o_v = sp->version, o_ib = sp->inode_blocks, o_bb = sp->bitmap_blocks;
+
+            sp->version = 99u; test_sb_fixup_crc(sb); bwrite(sb);
+            int rv = fs_init();
+            sb = bread(FS_SB_BLOCK);
+            sp = (struct fs_superblock *)sb->data;
+            sp->version = o_v;
+            sp->inode_blocks = 999u; test_sb_fixup_crc(sb); bwrite(sb);
+            int ri = fs_init();
+            sb = bread(FS_SB_BLOCK);
+            sp = (struct fs_superblock *)sb->data;
+            sp->inode_blocks = o_ib;
+            sp->bitmap_blocks = 999u; test_sb_fixup_crc(sb); bwrite(sb);
+            int rb = fs_init();
+            sb = bread(FS_SB_BLOCK);
+            sp = (struct fs_superblock *)sb->data;
+            sp->bitmap_blocks = o_bb; test_sb_fixup_crc(sb); bwrite(sb);
+
+            if (rv == -EINVAL && ri == -EINVAL && rb == -EINVAL && fs_init() == 0)
+                uart_puts("PASS: 超块 version/inode_blocks/bitmap_blocks 校验\n");
+            else {
+                uart_puts("FAIL: 超块字段校验 rv=");
+                print_dec((unsigned int)(-rv));
+                uart_puts(" ri=");
+                print_dec((unsigned int)(-ri));
+                uart_puts(" rb=");
+                print_dec((unsigned int)(-rb));
+                uart_puts("\n");
+            }
+        }
+    }
+
+    // C03 加固：目录 size 非法（非对齐 / 超 8 块）必须在遍历前拒绝；
+    // 合法 4096 已满时禁止扩容，但仍允许复用已有空槽。
     {
         if (fs_mkdir("/dmu") == 0) {
             struct inode *dp = namei("/dmu", 0, name_buf);
             if (dp) {
+                uint32_t b0 = dp->disk_inode.direct[0];
+                uint32_t save = dp->disk_inode.size;
                 char nm[4];
-                for (int i = 0; i < 14; i++) {            // 填满首块剩余 14 槽
+
+                // (1) 非对齐：遍历前拒绝
+                dp->disk_inode.size = FS_BLOCK_SIZE + 32;
+                int r1 = dir_link(dp, "zz", 1234);
+                // (2) 超限：遍历前拒绝，不得越界读 direct[8..]
+                dp->disk_inode.size = 9 * FS_BLOCK_SIZE;
+                int r2 = dir_link(dp, "zz", 1234);
+                dp->disk_inode.size = save;
+
+                // (3) 填满首块后合法 4096：禁止继续扩容
+                for (int i = 0; i < 14; i++) {
                     nm[0] = 'z';
                     nm[1] = (char)('a' + i);
                     nm[2] = 0;
                     dir_link(dp, nm, 900u + (uint32_t)i);
                 }
-                uint32_t save = dp->disk_inode.size;
-                uint32_t b0 = dp->disk_inode.direct[0];
-                dp->disk_inode.size = FS_BLOCK_SIZE + 32;  // 非对齐
-                int rr = dir_link(dp, "zz", 1234);
-                dp->disk_inode.size = save;                // 立刻恢复，不落盘
-                if (rr == -ENOSPC && dp->disk_inode.direct[0] == b0)
-                    uart_puts("PASS: 目录 size 非对齐扩容已拒绝\n");
-                else uart_puts("FAIL: 目录 size 非对齐未拒绝\n");
-                test_clear_dir_entries(dp, 1);             // 清掉填充项保留 . / ..
+                dp->disk_inode.size = 8 * FS_BLOCK_SIZE;
+                int r3 = dir_link(dp, "zz", 1234);
+                dp->disk_inode.size = save;
+
+                // (4) 清出空槽后合法 4096：允许复用空槽
+                test_clear_dir_entries(dp, 1);
+                dp->disk_inode.size = 8 * FS_BLOCK_SIZE;
+                int r4 = dir_link(dp, "zz", 1234);
+                dp->disk_inode.size = save;
+
+                if (r1 == -EINVAL && r2 == -EINVAL && r3 == -ENOSPC && r4 == 0 &&
+                    dp->disk_inode.direct[0] == b0)
+                    uart_puts("PASS: 目录 size 校验与 4096 复用空槽\n");
+                else {
+                    uart_puts("FAIL: 目录 size 校验 r1=");
+                    print_dec((unsigned int)(-r1));
+                    uart_puts(" r2=");
+                    print_dec((unsigned int)(-r2));
+                    uart_puts(" r3=");
+                    print_dec((unsigned int)(-r3));
+                    uart_puts(" r4=");
+                    print_dec((unsigned int)r4);
+                    uart_puts("\n");
+                }
+                test_clear_dir_entries(dp, 1);             // 清掉 "zz"
                 inode_put(dp);
             }
             fs_unlink("/dmu");
+        }
+    }
+
+    // C04 加固：写盘中途读失败必须返回 -EIO，且不得推进 size / 遗留新块
+    {
+        struct inode *wf = create("/wfail", 1);
+        if (wf) {
+            for (int i = 0; i < 512; i++) wbuf[i] = (uint8_t)i;
+            int wr0 = fs_write(wf, 0, wbuf, 512);        // 先写满一块（正常路径）
+            uint32_t sz_ok = wf->disk_inode.size;
+            uint32_t bno0 = wf->disk_inode.direct[0];
+            buf_read_force_fail = 1;
+            int wr = fs_write(wf, 0, wbuf, 512);         // 读盘失败
+            buf_read_force_fail = 0;
+            int ok = (wr0 == 512 && sz_ok == 512 && bno0 != 0 &&
+                      wr == -EIO && wf->disk_inode.size == 512 &&
+                      wf->disk_inode.direct[1] == 0);
+            if (ok) uart_puts("PASS: 写失败返回 -EIO 且不推进 size/不新分配\n");
+            else {
+                uart_puts("FAIL: 写失败处理 wr0=");
+                print_dec((unsigned int)wr0);
+                uart_puts(" wr=");
+                print_dec((unsigned int)(-wr));
+                uart_puts(" size=");
+                print_dec((unsigned int)wf->disk_inode.size);
+                uart_puts("\n");
+            }
+            inode_put(wf);
+            fs_unlink("/wfail");
         }
     }
 
