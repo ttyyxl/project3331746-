@@ -92,6 +92,9 @@ int fs_init(void) {
         s->inode_start  != FS_INODE_START  ||
         s->bitmap_start != FS_BITMAP_START ||
         s->data_start   != FS_DATA_START)   return -EINVAL;
+    if (s->version       != FS_VERSION_V1    ||
+        s->inode_blocks  != FS_INODE_BLOCKS  ||
+        s->bitmap_blocks != FS_BITMAP_BLOCKS) return -EINVAL;
 
     // 2) CRC32：覆盖整块 512 字节，校验时最后 4 字节按 0 参与计算
     uint8_t *p = sb->data;
@@ -108,10 +111,20 @@ int fs_init(void) {
     for (int i = 0; i < 4; i++) p[FS_SB_CRC_OFFSET + i] = saved[i];
     if (got != want) return -EINVAL;
 
-    // 3) 根目录 inode：必须是目录，且首个直接块落在数据区
+    // 3) 根目录 inode：必须是目录，size 必须整块对齐且在 1..8 块之间，
+    //    且首个直接块落在数据区。
+    //    size 校验不可省：dir_link 扩容时用 direct[size/512] 定位新槽位，
+    //    size 为 0 或非 512 倍数会让索引错位，把新块写进 direct[0]，
+    //    覆盖掉根目录首块的 "." / ".."（静默毁盘，直到下次 fs_init 才暴露）。
     root_inode = inode_by_ino(1);
     if (!root_inode) return -EIO;
     if (root_inode->disk_inode.type != 2) {
+        root_inode = 0;
+        return -EINVAL;
+    }
+    uint32_t rsize = root_inode->disk_inode.size;
+    if (rsize < FS_BLOCK_SIZE || rsize > 8 * FS_BLOCK_SIZE ||
+        rsize % FS_BLOCK_SIZE != 0) {
         root_inode = 0;
         return -EINVAL;
     }
@@ -320,7 +333,12 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
     }
 
     // 2) 没有空槽 → 扩容到新块
-    if (dp->disk_inode.size >= 8 * 512) return -ENOSPC;    // V1 目录上限 4KB
+    //    扩容索引是 direct[size / FS_BLOCK_SIZE]，所以 size 必须整块对齐且
+    //    不足 8 块。非对齐时（脏镜像 / 内存被改坏）直接拒绝，绝不能按
+    //    截断后的索引去写，否则会覆盖已有的 direct[0]，丢掉 "." / ".."。
+    uint32_t dsize = dp->disk_inode.size;
+    if (dsize % FS_BLOCK_SIZE != 0 || dsize / FS_BLOCK_SIZE >= 8)
+        return -ENOSPC;                                     // V1 目录上限 8 块
 
     uint32_t new_bno = block_alloc();
     if (new_bno == 0) return -ENOSPC;  // 分配失败：此时还没修改任何状态，调用方可安全回滚
@@ -335,8 +353,8 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
 
     // 3) 更新父目录 inode 并立即持久化——这是 A 指出的丢失点：
     //    以前只改了内存里的 direct[]/size，重启后目录扩容整个消失。
-    dp->disk_inode.direct[dp->disk_inode.size / 512] = new_bno;
-    dp->disk_inode.size += 512;
+    dp->disk_inode.direct[dsize / FS_BLOCK_SIZE] = new_bno;
+    dp->disk_inode.size = dsize + FS_BLOCK_SIZE;
     iupdate(dp);
     return 0;
 }
@@ -715,7 +733,9 @@ int fs_dir_foreach(struct inode *dp,
     for (uint32_t off = 0; off < dp->disk_inode.size; off += sizeof(struct disk_dirent_v1)) {
         uint32_t bno = dp->disk_inode.direct[off / 512];
         if (bno == 0) continue;   // 该块未分配
-        b = bread_meta(bno);
+        // 目录内容属文件数据路径：读失败走可恢复的 -EIO（契约一致）。
+        // 不能用 bread_meta（失败即 panic），否则声明的 -EIO 是死代码。
+        b = bread(bno);
         if (!b) return -EIO;
         de = (struct disk_dirent_v1 *)(b->data + (off % 512));
         if (de->ino == 0) continue;   // 空槽

@@ -706,6 +706,34 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         }
     }
 
+    // C06 复核补强：version / inode_blocks / bitmap_blocks 非法必须拒绝
+    {
+        struct buf *sb = bread(FS_SB_BLOCK);
+        if (sb) {
+            struct fs_superblock *s = (struct fs_superblock *)sb->data;
+            uint32_t o_v = s->version, o_ib = s->inode_blocks, o_bb = s->bitmap_blocks;
+
+            s->version = 99u; sb->dirty = 1; bwrite(sb);
+            if (fs_init() == -EINVAL) uart_puts("PASS: version 非法拒绝初始化\n");
+            else uart_puts("FAIL: version 未拒绝\n");
+
+            sb = bread(FS_SB_BLOCK); s = (struct fs_superblock *)sb->data;
+            s->version = o_v; s->inode_blocks = 999u; sb->dirty = 1; bwrite(sb);
+            if (fs_init() == -EINVAL) uart_puts("PASS: inode_blocks 非法拒绝初始化\n");
+            else uart_puts("FAIL: inode_blocks 未拒绝\n");
+
+            sb = bread(FS_SB_BLOCK); s = (struct fs_superblock *)sb->data;
+            s->inode_blocks = o_ib; s->bitmap_blocks = 999u; sb->dirty = 1; bwrite(sb);
+            if (fs_init() == -EINVAL) uart_puts("PASS: bitmap_blocks 非法拒绝初始化\n");
+            else uart_puts("FAIL: bitmap_blocks 未拒绝\n");
+
+            sb = bread(FS_SB_BLOCK); s = (struct fs_superblock *)sb->data;
+            s->bitmap_blocks = o_bb; sb->dirty = 1; bwrite(sb);
+            if (fs_init() != 0) uart_puts("FAIL: 超级块恢复后 fs_init\n");
+            else uart_puts("PASS: 超级块恢复后 fs_init 成功\n");
+        }
+    }
+
     // C06：根 inode 类型非法时必须拒绝初始化
     {
         uint32_t ioff = 1 * 64;
