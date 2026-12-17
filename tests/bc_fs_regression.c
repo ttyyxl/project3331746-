@@ -1065,12 +1065,181 @@ void bc_fs_regression_run(void)
         }
     }
 
+    // —— 末尾 / 契约（A 复审要求：普通文件路径带末尾 / 的查找/打开/创建/删除
+    //    必须全部失败，且失败后原文件与引用保持不变）——
+    {
+        char nb[28];
+        struct inode *tf = create("/ts.txt", 1);
+        if (!tf) {
+            uart_puts("FAIL: /ts.txt 前置创建失败\n");
+        } else {
+            for (int i = 0; i < 32; i++) wbuf[i] = (uint8_t)(0xA0 + i);
+            int okw = (fs_write(tf, 0, wbuf, 32) == 32);
+            uint32_t tino = tf->ino;
+            uint32_t tsize = tf->disk_inode.size;
+            uint32_t tnlink = tf->disk_inode.nlink;
+            inode_put(tf);
+            if (!okw) {
+                uart_puts("FAIL: /ts.txt 前置写入失败\n");
+            } else {
+                if (namei("/ts.txt/", 0, nb) == 0)
+                    uart_puts("PASS: 末尾/查找普通文件被拒\n");
+                else
+                    uart_puts("FAIL: 末尾/查找普通文件未拒\n");
+                if (fs_open("/ts.txt/", 0) == 0)
+                    uart_puts("PASS: 末尾/打开普通文件被拒\n");
+                else
+                    uart_puts("FAIL: 末尾/打开普通文件未拒\n");
+                if (fs_open_create("/ts.txt/", 1) == 0 &&
+                    fs_open_create("/tsnew/", 1) == 0 &&
+                    namei("/tsnew", 0, nb) == 0)
+                    uart_puts("PASS: 末尾/创建被拒且无残留\n");
+                else
+                    uart_puts("FAIL: 末尾/创建残留或未拒\n");
+                if (fs_unlink("/ts.txt/") != 0)
+                    uart_puts("PASS: 末尾/删除普通文件被拒\n");
+                else
+                    uart_puts("FAIL: 末尾/删除普通文件未拒\n");
+                struct inode *rf2 = namei("/ts.txt", 0, nb);
+                int intact = (rf2 != 0) && (rf2->ino == tino) &&
+                             (rf2->disk_inode.size == tsize) &&
+                             (rf2->disk_inode.nlink == tnlink);
+                if (intact) {
+                    for (int i = 0; i < 32; i++) rbuf[i] = 0;
+                    intact = (fs_read(rf2, 0, rbuf, 32) == 32);
+                    for (int i = 0; intact && i < 32; i++)
+                        if (rbuf[i] != (uint8_t)(0xA0 + i)) intact = 0;
+                }
+                if (rf2) inode_put(rf2);
+                if (intact)
+                    uart_puts("PASS: 拒绝后原文件与引用不变\n");
+                else
+                    uart_puts("FAIL: 拒绝后原文件状态变化\n");
+                int pc = 0;
+                if (fs_mkdir("/tsd") == 0) {
+                    struct inode *di = namei("/tsd/", 0, nb);
+                    pc = (di != 0) && (di->disk_inode.type == 2);
+                    if (di) inode_put(di);
+                    pc = pc && (fs_unlink("/tsd") == 0);
+                }
+                if (pc && fs_mkdir("/tsd2/") == 0)
+                    pc = (fs_unlink("/tsd2") == 0);
+                if (pc)
+                    uart_puts("PASS: 目录末尾/正向对照成立\n");
+                else
+                    uart_puts("FAIL: 目录末尾/正向对照失败\n");
+            }
+            fs_unlink("/ts.txt");
+        }
+    }
+
+    // —— 定点读失败注入一：新块分配成功后读失败（位图/direct 回滚）——
+    {
+        struct inode *wf = create("/wf1.txt", 1);
+        if (!wf) {
+            uart_puts("FAIL: /wf1.txt 前置创建失败\n");
+        } else {
+            for (int i = 0; i < 100; i++) wbuf[i] = (uint8_t)i;
+            int okw = (fs_write(wf, 0, wbuf, 100) == 100);
+            uint32_t b_new = block_alloc_peek();
+            if (!okw || b_new == 0) {
+                uart_puts("FAIL: /wf1 前置写入失败或无空闲块\n");
+            } else {
+                buf_read_fail_block = (int)b_new;
+                int r = fs_write(wf, 512, wbuf, 600);   // 全部落在新块上
+                buf_read_fail_block = 0;
+                if (r == -EIO && wf->disk_inode.direct[1] == 0 &&
+                    fs_bitmap_test(b_new) == 0)
+                    uart_puts("PASS: 新块读失败位图/direct回滚\n");
+                else
+                    uart_puts("FAIL: 新块读失败未回滚\n");
+                int sc = (wf->disk_inode.size == 100);
+                for (int i = 0; i < 100; i++) rbuf[i] = 0xFF;
+                sc = sc && (fs_read(wf, 0, rbuf, 100) == 100);
+                for (int i = 0; sc && i < 100; i++)
+                    if (rbuf[i] != (uint8_t)i) sc = 0;
+                if (sc)
+                    uart_puts("PASS: 失败写后size与内容不变\n");
+                else
+                    uart_puts("FAIL: 失败写改动了size或内容\n");
+                inode_put(wf);
+                fs_unlink("/wf1.txt");
+            }
+        }
+    }
+
+    // —— 定点读失败注入二：跨块写前块成功、后块失败（部分写语义+重载持久化）——
+    {
+        struct inode *wf2 = create("/wf2.txt", 1);
+        if (!wf2) {
+            uart_puts("FAIL: /wf2.txt 前置创建失败\n");
+        } else {
+            for (int i = 0; i < 200; i++) wbuf[i] = (uint8_t)(0x30 + i);
+            int okw = (fs_write(wf2, 0, wbuf, 200) == 200);
+            uint32_t b_new = block_alloc_peek();
+            if (!okw || b_new == 0) {
+                uart_puts("FAIL: /wf2 前置写入失败或无空闲块\n");
+            } else {
+                for (int i = 0; i < 800; i++) wbuf[i] = (uint8_t)(0x60 + i);
+                buf_read_fail_block = (int)b_new;
+                // 块0 写 100..511 共 412 字节成功；块1（新块）读失败
+                int r = fs_write(wf2, 100, wbuf, 800);
+                buf_read_fail_block = 0;
+                if (r == 412)
+                    uart_puts("PASS: 跨块失败返回字节数412\n");
+                else
+                    uart_puts("FAIL: 跨块失败返回字节数错误\n");
+                if (wf2->disk_inode.direct[1] == 0 &&
+                    fs_bitmap_test(b_new) == 0 &&
+                    wf2->disk_inode.size == 512)
+                    uart_puts("PASS: 跨块失败size/direct已持久化一致\n");
+                else
+                    uart_puts("FAIL: 跨块失败size/direct持久化不一致\n");
+                inode_put(wf2);
+                // 重载：冷缓存 + 重新初始化，从盘上重读状态
+                binit();
+                int ri = fs_init();
+                if (ri != 0) {
+                    uart_puts("FAIL: 重载 fs_init 失败\n");
+                } else {
+                    char nb2[28];
+                    struct inode *rf3 = namei("/wf2.txt", 0, nb2);
+                    int ok3 = (rf3 != 0) && (rf3->disk_inode.size == 512) &&
+                              (rf3->disk_inode.direct[1] == 0) &&
+                              (fs_bitmap_test(b_new) == 0);
+                    if (ok3) {
+                        for (int i = 0; i < 512; i++) rbuf[i] = 0;
+                        ok3 = (fs_read(rf3, 0, rbuf, 512) == 512);
+                        for (int i = 0; ok3 && i < 512; i++) {
+                            uint8_t want =
+                                (i < 100) ? (uint8_t)(0x30 + i)
+                                          : (uint8_t)(0x60 + (i - 100));
+                            if (rbuf[i] != want) ok3 = 0;
+                        }
+                    }
+                    if (rf3) inode_put(rf3);
+                    if (ok3)
+                        uart_puts("PASS: 重载后内容与持久化部分写一致\n");
+                    else
+                        uart_puts("FAIL: 重载后内容与持久化不一致\n");
+                    fs_unlink("/wf2.txt");
+                }
+            }
+        }
+    }
+
     /*
      * The original C suite has 89 PASS print sites, of which two are
      * mutually exclusive success alternatives (first-run / repeat-run).
      * Therefore a complete successful execution emits exactly 87 PASS
-     * records. Require all 87 and zero FAIL records; skipped tests cannot
-     * silently produce a successful result.
+     * records. This supplement adds 11 fixed assertions: trailing-slash
+     * contract x6 (lookup/open/create/unlink rejected, original file and
+     * references unchanged, directory positive control), new-block read
+     * failure rollback x2, cross-block partial write x3 (returned byte
+     * count, size/direct persistence, reloaded content). A complete
+     * successful execution now emits exactly 98 PASS records. Require all
+     * 98 and zero FAIL records; skipped tests cannot silently produce a
+     * successful result.
      */
 #undef uart_puts
     uart_puts("B/C FS regression summary: PASS=");
@@ -1079,8 +1248,8 @@ void bc_fs_regression_run(void)
     print_dec(bc_fs_fail_count);
     uart_puts("\n");
 
-    if (bc_fs_fail_count != 0 || bc_fs_pass_count != 87)
+    if (bc_fs_fail_count != 0 || bc_fs_pass_count != 98)
         panic("B/C FS regression failed or incomplete");
 
-    uart_puts("B/C FS regression: ALL 87 ASSERTIONS PASSED\n");
+    uart_puts("B/C FS regression: ALL 98 ASSERTIONS PASSED\n");
 }

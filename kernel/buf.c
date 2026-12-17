@@ -11,6 +11,12 @@ int buf_bwrite_force_fail = 0;
 // 测试注入开关：强制 bread 返回 0，用于验证数据路径的 -EIO 语义。
 int buf_read_force_fail = 0;
 
+// 测试注入开关：bread(块号 == buf_read_fail_block) 强制返回 0（0 = 关闭）。
+// 定点注入单个块的读失败，用于证明全局开关无法隔离的两条路径：
+// 1) fs_write 新块 block_alloc 成功后读该块失败 → 位图/direct 回滚；
+// 2) 跨块写前块成功、后块（新块）失败 → 部分写返回字节数与持久化语义。
+int buf_read_fail_block = 0;
+
 void binit(void) {
     for (int i = 0; i < NBUF; i++) {
         bcache[i].valid = 0;
@@ -25,6 +31,9 @@ void binit(void) {
 //   文件数据路径向上返回 -EIO。
 struct buf* bread(uint32_t bno) {
     if (buf_read_force_fail) return 0;   // 测试注入：模拟读盘失败
+    if (buf_read_fail_block != 0 &&
+        bno == (uint32_t)buf_read_fail_block)   // 定点注入：仅指定块号读失败
+        return 0;
 
     struct buf *b;
     // 1. 命中缓存
