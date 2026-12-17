@@ -10,6 +10,11 @@ _Static_assert(sizeof(long) == 8, "init requires LP64");
 #define B02_CHILD_COUNT 3
 #define B02_PS_CAPACITY (B02_CHILD_COUNT + 1)
 
+/* V1 procinfo_v1 state values from the frozen B-owned process-state mapping. */
+#define B09_PROC_STATE_RUNNABLE 2U
+#define B09_PROC_STATE_RUNNING 3U
+#define B09_PROC_STATE_ZOMBIE 5U
+
 /* BSS must be zeroed by the production ELF loader before main(). */
 static volatile uint64_t marker;
 
@@ -20,6 +25,46 @@ static volatile uint64_t marker;
  * checks the process snapshot and reaps children by returned PID rather than
  * assuming a particular exit order.
  */
+
+static bool process_name_is_init(const char name[16])
+{
+    static const char expected[] = "init";
+
+    for (size_t i = 0; i < sizeof(expected); ++i) {
+        if (name[i] != expected[i])
+            return false;
+    }
+    for (size_t i = sizeof(expected); i < 16; ++i) {
+        if (name[i] != '\0')
+            return false;
+    }
+    return true;
+}
+
+/*
+ * B-owned SYS_PS fields must describe a live published process consistently.
+ * user_bytes is intentionally not interpreted here: its value depends on
+ * A's address-space accounting interface, which is not part of this package.
+ */
+static bool valid_process_record(const struct procinfo_v1 *entry)
+{
+    return entry != NULL &&
+           entry->version == UAPI_VERSION &&
+           entry->pid > 0 &&
+           entry->state >= B09_PROC_STATE_RUNNABLE &&
+           entry->state <= B09_PROC_STATE_ZOMBIE &&
+           process_name_is_init(entry->name);
+}
+
+static bool valid_init_running_record(const struct procinfo_v1 *entry,
+                                      pid_t init_pid)
+{
+    return valid_process_record(entry) &&
+           entry->pid == init_pid &&
+           entry->ppid == 0 &&
+           entry->state == B09_PROC_STATE_RUNNING &&
+           entry->context_switches > 0;
+}
 
 /*
  * Reap all children created by this batch that have not already
@@ -120,6 +165,9 @@ static int run_process_batch(pid_t parent_pid,
 
             for (ssize_t j = 0; j < child_count; ++j) {
                 if (snapshot[j].pid == child_pid &&
+                    valid_process_record(&snapshot[j]) &&
+                    snapshot[j].state == B09_PROC_STATE_RUNNING &&
+                    snapshot[j].user_ticks > 0 &&
                     snapshot[j].context_switches >= 2)
                     was_preempted = true;
             }
@@ -172,7 +220,7 @@ static int run_process_batch(pid_t parent_pid,
         }
 
         if (snapshot[i].pid == parent_pid) {
-            if (snapshot[i].ppid != 0) {
+            if (!valid_init_running_record(&snapshot[i], parent_pid)) {
                 failure = 5;
                 goto fail;
             }
@@ -188,6 +236,7 @@ static int run_process_batch(pid_t parent_pid,
                 continue;
 
             if (snapshot[i].ppid != parent_pid ||
+                !valid_process_record(&snapshot[i]) ||
                 found_children[j]) {
                 failure = 6;
                 goto fail;
@@ -266,8 +315,7 @@ static int run_process_batch(pid_t parent_pid,
     count = ps(snapshot, 8);
 
     if (count != 1 ||
-        snapshot[0].version != UAPI_VERSION ||
-        snapshot[0].pid != parent_pid) {
+        !valid_init_running_record(&snapshot[0], parent_pid)) {
         failure = 14;
         goto fail;
     }
@@ -398,7 +446,8 @@ static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
         }
 
         if (snapshot[i].pid == parent_pid) {
-            if (snapshot[i].ppid != 0 || found_parent) {
+            if (!valid_init_running_record(&snapshot[i], parent_pid) ||
+                found_parent) {
                 failure = 5;
                 goto fail;
             }
@@ -411,7 +460,9 @@ static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
             if (snapshot[i].pid != children[j])
                 continue;
 
-            if (snapshot[i].ppid != parent_pid || found_children[j]) {
+            if (snapshot[i].ppid != parent_pid ||
+                !valid_process_record(&snapshot[i]) ||
+                found_children[j]) {
                 failure = 6;
                 goto fail;
             }
@@ -488,8 +539,8 @@ static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
     }
 
     count = ps(snapshot, B03_PROCESS_CAPACITY);
-    if (count != 1 || snapshot[0].version != UAPI_VERSION ||
-        snapshot[0].pid != parent_pid) {
+    if (count != 1 ||
+        !valid_init_running_record(&snapshot[0], parent_pid)) {
         failure = 15;
         goto fail;
     }
@@ -561,10 +612,12 @@ static int run_orphan_reap_probe(pid_t parent_pid)
             return 4;
 
         if (snapshot[i].pid == parent_pid) {
-            if (snapshot[i].ppid != 0 || found_parent)
+            if (!valid_init_running_record(&snapshot[i], parent_pid) ||
+                found_parent)
                 return 5;
             found_parent = true;
-        } else if (snapshot[i].ppid == 0 && orphan_pid == 0) {
+        } else if (snapshot[i].ppid == 0 && orphan_pid == 0 &&
+                   valid_process_record(&snapshot[i])) {
             orphan_pid = snapshot[i].pid;
         } else {
             return 6;
@@ -579,8 +632,8 @@ static int run_orphan_reap_probe(pid_t parent_pid)
         return 8;
 
     count = ps(snapshot, 4);
-    if (count != 1 || snapshot[0].version != UAPI_VERSION ||
-        snapshot[0].pid != parent_pid || snapshot[0].ppid != 0)
+    if (count != 1 ||
+        !valid_init_running_record(&snapshot[0], parent_pid))
         return 9;
 
     return 0;
@@ -726,7 +779,8 @@ int main(void)
 
     struct procinfo_v1 entries[4];
     ssize_t count = ps(entries, 4);
-    if (count != 1)
+    if (count != 1 ||
+        !valid_init_running_record(&entries[0], self))
         return 24;
 
     bool found_self = false;

@@ -170,6 +170,40 @@ class UserSyscallRuntimeTests(unittest.TestCase):
                 self.assertIn(token, init)
         self.assertEqual(init.count("run_orphan_reap_probe("), 2)
 
+    def test_production_init_validates_process_snapshot_accounting(self):
+        init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")
+        for token in (
+            "static bool process_name_is_init",
+            "static bool valid_process_record",
+            "static bool valid_init_running_record",
+            "entry->state >= B09_PROC_STATE_RUNNABLE",
+            "entry->state <= B09_PROC_STATE_ZOMBIE",
+            "entry->context_switches > 0",
+            "snapshot[j].user_ticks > 0",
+            "snapshot[j].context_switches >= 2",
+            "process_name_is_init(entry->name)",
+            "valid_init_running_record(&entries[0], self)",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, init)
+
+        self.assertNotIn("user_bytes >", init)
+
+    def test_production_init_emits_b09_b10_acceptance_markers(self):
+        trace = (ROOT / "kernel" / "init.c").read_text(encoding="utf-8")
+        self.assertIn(
+            "P3-03-B09: process snapshot accounting PASS\\n", trace
+        )
+        self.assertIn(
+            "P3-03-B09: process snapshot accounting FAIL\\n", trace
+        )
+        self.assertIn(
+            "P3-03-B10: B-owned production runtime closure PASS\\n", trace
+        )
+        self.assertIn(
+            "P3-03-B10: B-owned production runtime closure FAIL\\n", trace
+        )
+
     def test_makefile_builds_and_checks_both_elfs(self):
         self.assertIn("$(OUT)/init.elf $(OUT)/syscall_probe.elf", self.makefile)
         self.assertIn("$(OUT)/ulib.o", self.makefile)

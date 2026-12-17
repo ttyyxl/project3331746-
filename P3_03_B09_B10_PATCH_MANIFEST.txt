@@ -1,0 +1,48 @@
+LitheOS B Phase 3 / P3-03-B09 + P3-03-B10
+Base commit: 502b335ee7f9e1e5ef3ecd888244e2d44a689d3b
+Package type: incremental overlay; not a full repository archive
+
+Purpose:
+- Close B-owned SYS_PS process snapshot runtime validation.
+- Validate process version, PID, PPID, state, process name, user_ticks,
+  and context_switches through the production embedded INIT.
+- Verify forked children preserve the INIT process name and expose a valid
+  published process state in SYS_PS snapshots.
+- Add a Host test that compiles the current production kernel/proc.c and
+  kernel/runqueue.c and exercises the real proc_snapshot() serializer.
+- Preserve B01, B02, B03, B07, and B08 behavior; add B09 and B10 markers.
+
+Modified existing files:
+  kernel/init.c
+  user/init.c
+  tests/test_user_syscall_runtime.py
+
+Added test files:
+  tests/proc_snapshot_host_selftest.c
+  tests/test_proc_snapshot_host.py
+
+Added documentation:
+  P3_03_B09_B10_APPLY_AND_ACCEPTANCE.md
+  P3_03_B09_B10_PATCH_MANIFEST.txt
+  P3_03_B09_B10_README.txt
+  P3_03_B09_B10_SOURCE.patch
+  docs/phase3/P3_03_B09_B10_PROCESS_SNAPSHOT_CLOSURE.md
+
+Ownership boundaries:
+- No changes to A-owned arch/, mm/ or address-space production code.
+- No changes to C-owned filesystem, inode/file, FD/cwd or disk code.
+- No changes to kernel/proc.c or B08 WAIT implementation.
+- No changes to kernel/proc_internal.h or kernel/sync_internal.h.
+- No changes to frozen UAPI syscall numbers or structure layouts.
+
+Explicitly deferred:
+- procinfo_v1.user_bytes actual accounting source (A dependency).
+- C-owned FD/cwd reference duplication and final release.
+- Production disk SYS_EXEC and SYS_FSSTAT (C filesystem dependencies).
+
+Acceptance:
+- Focused proc_snapshot Host test.
+- User syscall runtime source-contract tests.
+- Full Python unittest suite.
+- GCC 10.2.0 MODE=phase3 forced build and ELF inspection.
+- QEMU 6.2.0 production INIT with B09 and B10 PASS markers.
