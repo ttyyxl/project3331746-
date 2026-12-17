@@ -114,13 +114,19 @@ int fs_isdir(struct inode *ip);  /* 目录返 1，供 chdir 判定，不要跨�
 | `fs_read` / `fs_write` 新增 `-EINVAL` / `-EIO` | syscall 层需把负值映射为用户可见错误，不能当作"读到 0 字节" |
 | 测试需 `make MODE=fs` | 默认 `make` 不再跑测试（正式镜像干净），验证用 `make MODE=fs && make MODE=fs run` |
 
-## 7. 尚未完成（按对 B 的影响排序）
+## 7. 剩余未完成项
 
-- **>4KB 文件支持**（indirect 块）：`dinode_v1.indirect` 预留未实现——**若 B 的 user ELF 超过 4KB，此项为前置依赖**。
-- **readdir / getdents**：`dir_lookup` 目前是 fs 内部接口，未导出。如果 B 的 sh 要列目录，需要先告诉我。
-- **多级路径解析**：V1 只支持 root 下单级。sh 若要 `cd dir` 后用相对路径，需 C 扩 namei 起点。
-- `fs_open` 无创建语义（无 O_CREAT）；文件创建用 `create(path, type)`（返回 `struct inode*`，不是 file）。
-- `fsstat` 未实现。
+以下为截至 `c4f8577` 的状态（本节随交付更新）：
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| readdir / getdents | ✅ 已完成 | 导出 `fs_dir_foreach(dp, cb, ctx)`，回调风格，跳过 `.`/`..`/空槽 |
+| 多级路径解析 | ✅ 已完成 | `path_parent()` 逐级解析，支持 `/a/b`、`.`、`..`、连续 `/` |
+| `namei_at(start, ...)` | ✅ 已完成 | 便于 B 用进程 cwd 解析相对路径 |
+| `fs_open` 创建语义 | ✅ 已完成 | 新增 `fs_open_create(path, writable)`（等价 O_CREAT），`fs_open` 语义不变 |
+| `fsstat` | ⬜ 未实现 | 仅 B 需要 `df` 类统计时才加，避免引入无调用方的接口 |
+| >4KB 文件（indirect 块） | ⬜ 第二阶段不做 | `dinode_v1.indirect` 已预留；扩容只改 `bmap`，磁盘格式与 mkfs.py 不变 |
+| 日志模块（事务 + 崩溃恢复） | ⬜ 第 3 阶段 | 需先冻结 D7 布局 |
 
 ## 8. 建议联调顺序
 
@@ -163,6 +169,51 @@ C 侧最新文件系统已合入 `dev-C-fs-on-bc2 @ cc41a8`：覆盖 buf.c / fs.
 ### 验收流程注意
 每轮 QEMU 验收前必须重建镜像，否则残留文件会让创建类用例失败：
 
+```
+rm -f base.img && python3 tools/mkfs/mkfs.py
+```
+
 ### 后续（非本阶段必需）
 - indirect 块（>4KB 文件）：BC03 已通过，说明 init ELF 未超 4KB，本阶段不需要
-- 多级路径解析、日志模块（第 3 阶段）
+- 日志模块（第 3 阶段）
+
+## 11. 第二阶段 C 侧交付闭环（2026-12-17）
+
+### 本轮新增能力
+
+| 能力 | 接口 | 关键实现 | 测试 |
+|---|---|---|---|
+| 多级路径 | 现有 `namei` / `create` / `fs_mkdir` / `fs_unlink` 全部支持 `/a/b` | 新增 `path_parent()`：逐级 `dir_lookup`，逐级 `inode_put`，支持 `.`、`..`、连续 `/`；根目录的 `..` 仍为根 | `PASS: 多级路径 绝对/相对/./.. 解析正确`、`PASS: 多级路径删除正确` |
+| cwd 相对路径 | `namei_at(struct inode *start, char *path, struct inode **iparent, char *name)` | `namei()` 等价于 `namei_at(0, ...)`；`start` 非空且路径非绝对时从 start 解析 | 同上（用 `/m1` 作 start 解析 `"f"`） |
+| O_CREAT | `struct file* fs_open_create(char *path, int writable)` | 先 `namei`，不存在再 `create(path, 1)`；只打开普通文件，目录返回 0 | `PASS: open_create 创建/复用/子目录正确` |
+
+**向后兼容**：`fs_open`、`fs_write`、`fs_read`、`fs_unlink` 签名未变；唯一行为变化是"多级路径由拒绝改为支持"，原先断言"多级路径必须失败"的用例已改为"中间目录不存在必须失败"。
+
+### 提交记录
+
+| 分支 | 提交 | 内容 |
+|---|---|---|
+| `dev-C-fs-api` | `34c5527` | A 复核 5 项：超块字段校验、dir_link 遍历前 size 校验、fs_write 单一出口与失败回滚 |
+| | `567e72a` | 多级路径 + `namei_at` |
+| | `c4f8577` | `fs_open_create`（O_CREAT） |
+| `dev-C-fs-on-bc2` | `c4260bd` | 同步 A 复核修复 |
+| | `f28fd85` | 同步多级路径 + `namei_at` |
+| | `27766c6` | 同步 `fs_open_create` |
+
+`dev-C-fs-on-bc2` 的合并方式：以 `dev-B-C-phase2-integration` 为基，覆盖 `kernel/buf.c`、`kernel/fs.c`、`include/kernel/buf.h`、`include/kernel/fs.h`、`include/shared/fs_disk.h` 五个文件，`kernel/main.c` 只改 `fs_init()` 为返回值检查，**Makefile 与 B 的其它文件不动**。
+
+### 验收证据（干净镜像、固定版本）
+
+```
+make MODE=fs                    PASS=87 FAIL=0    ~/logs/ocreat.log
+make MODE=bc-fs-lifecycle-rv64  PASS=10 FAIL=0    ~/logs/bc03-ocreat.log
+  B/C FS: root inode loaded from disk PASS
+  B/C FS: init cwd reference attached PASS
+  Init: user exit status 7
+```
+
+### 操作注意事项
+
+- 每轮 QEMU 验收前必须 `rm -f base.img && python3 tools/mkfs/mkfs.py`，否则残留文件会让创建类用例失败。
+- `make clean` 只清 `build/normal/`，切换模式或改动头文件后要 `rm -rf build/<mode>` 再编。
+- 跨分支 `git checkout origin/<branch> -- <file>` 拉的是远端版本，本地未提交的修改会被覆盖，合并前先确认已提交。
