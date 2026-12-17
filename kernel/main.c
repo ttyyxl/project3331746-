@@ -107,7 +107,8 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         binit();
         uart_puts("HB1: block and buffer cache ready\n");
 #if defined(B_C_FS) || defined(B_C_FS_PROBE)
-        fs_init();
+        if (fs_init() != 0)
+            panic("B/C FS: fs_init rejected disk image");
         struct inode *root = fs_root();
         if (root == NULL || !fs_isdir(root))
             panic("B/C FS: root inode initialization failed");
