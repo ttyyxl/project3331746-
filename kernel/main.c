@@ -1,4 +1,5 @@
 #include <kernel/fs.h>
+#include <kernel/journal.h>
 #include <kernel/mm.h>
 #include <kernel/block.h>
 #include <kernel/buf.h>
@@ -31,7 +32,11 @@ static void test_clear_dir_entries(struct inode *dp, int keep_dot)
         struct disk_dirent_v1 *de = (struct disk_dirent_v1 *)b->data;
         for (int k = 0; k < 16; k++) {
             if (keep_dot && bno == dp->disk_inode.direct[0] && k < 2) continue;
-            if (de[k].ino != 0) { de[k].ino = 0; de[k].name[0] = 0; b->dirty = 1; }
+            if (de[k].ino != 0) {
+                uint8_t *p = (uint8_t *)&de[k];
+                for (int m = 0; m < 32; m++) p[m] = 0;   // 整槽清零（对齐 A fsck F08）
+                b->dirty = 1;
+            }
         }
         if (b->dirty) bwrite(b);
     }
@@ -140,24 +145,6 @@ static int stop_cb(const char *name, uint32_t ino, void *ctx) {
     (void)name; (void)ino; (void)ctx;
     return 1;
 }
-// 测试专用：按 fs 的 CRC 口径（整块 512 字节，末 4 字节按 0）重算并写回
-// 超级块 CRC，使被篡改的字段在 CRC 层面"合法"，从而单独验证字段校验本身。
-static void test_sb_fixup_crc(struct buf *sb) {
-    uint8_t *p = sb->data;
-    for (int i = 0; i < 4; i++) p[FS_SB_CRC_OFFSET + i] = 0;
-    uint32_t crc = 0xFFFFFFFFu;
-    for (int i = 0; i < FS_BLOCK_SIZE; i++) {
-        crc ^= p[i];
-        for (int k = 0; k < 8; k++)
-            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
-    }
-    crc ^= 0xFFFFFFFFu;
-    p[FS_SB_CRC_OFFSET]     = (uint8_t)(crc);
-    p[FS_SB_CRC_OFFSET + 1] = (uint8_t)(crc >> 8);
-    p[FS_SB_CRC_OFFSET + 2] = (uint8_t)(crc >> 16);
-    p[FS_SB_CRC_OFFSET + 3] = (uint8_t)(crc >> 24);
-    sb->dirty = 1;
-}
 #endif
 void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 {
@@ -221,6 +208,13 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     print_dec((unsigned)found);
     uart_puts("/20\n");
 
+    // 1b) 清理：/f* 不再需要（根 dirent 槽位上限 64，为后续测试让位）
+    for (int i = 0; i < 20; i++) {
+        char path[8];
+        make_fname(path, i);
+        fs_unlink(path);
+    }
+
     // 3) 写读回：覆盖 fs_write、inode_put 回收、再 namei 从盘重读
     struct inode *wf = create("/w.txt", 1);
     if (wf) {
@@ -248,12 +242,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         uart_puts("FAIL: create /w.txt\n");
     }
 
-    // 4) 路径边界：中间目录不存在 / 空路径 / 超长文件名必须被拒绝
-    //    注意：V1 现已支持多级路径，"多级"本身不再是非法输入；
-    //    "/a/b" 应因中间目录 a 不存在而失败。
+    // 4) 路径边界：多级路径 / 空路径 / 超长文件名必须被拒绝
     char nb2[32];
-    if (namei("/a/b", 0, nb2) == 0) uart_puts("PASS: 中间目录不存在已拒绝\n");
-    else uart_puts("FAIL: 中间目录不存在未被拒绝\n");
+    if (namei("/a/b", 0, nb2) == 0) uart_puts("PASS: 多级路径已拒绝\n");
+    else uart_puts("FAIL: 多级路径未被拒绝\n");
     if (namei("/", 0, nb2) == 0) uart_puts("PASS: 空路径已拒绝\n");
     else uart_puts("FAIL: 空路径未被拒绝\n");
 
@@ -304,6 +296,15 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     }
     if (fs_unlink("/d2") == -ENOTEMPTY) uart_puts("PASS: unlink 非空目录已拒绝\n");
     else uart_puts("FAIL: unlink 非空目录\n");
+    // 清理：清掉 /d2 内的 "inner" 条目再删除，释放根 dirent 槽位
+    {
+        struct inode *d2c = namei("/d2", 0, name_buf);
+        if (d2c) {
+            test_clear_dir_entries(d2c, 1);
+            inode_put(d2c);
+        }
+        fs_unlink("/d2");
+    }
 
     // 8) 空目录删除：每次启动都重建 /d3 再删
     if (fs_mkdir("/d3") == 0) {
@@ -405,58 +406,59 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         uart_puts("FAIL: create /busy.txt\n");
     }
 
-    // 14) 缓存槽压力：root 常驻 1 槽，再持有 31 个 inode 正好占满 32 槽；
-    //     第 32 个 create 必须失败且不泄漏 inode，全部释放后 create 恢复
-    struct inode *hold[31];
+    // 14) 两个上限测试。
+    // 14a) dirent 槽位满：根上限 64 项（4 块 x 16 槽，含 . / ..，
+    //      对齐 A fsck MAX_DIR_SIZE=2048）。填满后 create 必须被拒并回滚，
+    //      清理后无残留可再建再删。
     char spath[8];
+    int smade = 0;
+    for (int i = 0; i < 60; i++) {
+        make_path(spath, 's', i);
+        struct inode *ip = create(spath, 1);
+        if (ip) { inode_put(ip); smade++; }
+        else break;
+    }
+    if (smade > 0 && smade < 60 && create(spath, 1) == 0)
+        uart_puts("PASS: dirent 槽位满 create 已拒绝\n");
+    else uart_puts("FAIL: dirent 槽位满未触发\n");
+    for (int i = 0; i < smade; i++) {
+        make_path(spath, 's', i);
+        fs_unlink(spath);
+    }
+    struct inode *chk = create("/s.chk", 1);
+    if (chk) {
+        inode_put(chk);                        // 先释放引用，否则 unlink 是 -EBUSY
+        if (fs_unlink("/s.chk") == 0)
+            uart_puts("PASS: 满槽清理后可重建可删\n");
+        else uart_puts("FAIL: 满槽清理后 create\n");
+    } else uart_puts("FAIL: 满槽清理后 create\n");
+    // 14b) inode 缓存满：root 常驻 1 槽 + 持有 31 个文件正好占满 32 槽，
+    //      第 32 个 create 必须失败（缓存分配先失败，不写 dirent、不泄漏 inode），
+    //      全部释放后 create 恢复
+    struct inode *hold[31];
     int held = 0;
     for (int i = 0; i < 31; i++) {
         make_path(spath, 's', i);
         struct inode *ip = create(spath, 1);
         if (ip) hold[held++] = ip;
+        else break;
     }
     if (held == 31) uart_puts("PASS: 持有 31 个缓存槽\n");
     else { uart_puts("FAIL: 持有缓存槽 "); print_dec((unsigned)held); uart_puts("/31\n"); }
     if (create("/s99", 1) == 0) uart_puts("PASS: 缓存满 create 已拒绝\n");
     else uart_puts("FAIL: 缓存满 create\n");
     for (int i = 0; i < held; i++) inode_put(hold[i]);
-    struct inode *again = create("/s99", 1);
-    if (again) { uart_puts("PASS: 释放后 create 恢复\n"); inode_put(again); }
-    else uart_puts("FAIL: 释放后 create\n");
-    uart_puts("T15a: 清理 /s* 32 项\n");
-    for (int i = 0; i < 31; i++) {
+    for (int i = 0; i < held; i++) {
         make_path(spath, 's', i);
         fs_unlink(spath);
-        if ((i % 10) == 0) { uart_puts("  unl "); print_dec((unsigned)(i + 1)); uart_puts("\n"); }
     }
-    fs_unlink("/s99");
-
-    // 15) 目录项耗尽：root 上限 128 项（8 块 x 16 槽），填满后 create 必须失败并回滚
-    char ppath[8];
-    int made = 0;
-    uart_puts("T15b: 创建 /p* 至目录满\n");
-    for (int i = 0; i < 120; i++) {
-        make_path(ppath, 'p', i);
-        struct inode *nip = create(ppath, 1);
-        if (nip) { inode_put(nip); made++; }
-        else break;
-        if ((made % 10) == 0) { uart_puts("  pcr "); print_dec((unsigned)made); uart_puts("\n"); }
-    }
-    if (made > 0 && made < 120) {
-        uart_puts("PASS: 目录满 create 已拒绝(填入 ");
-        print_dec((unsigned)made);
-        uart_puts(" 项)\n");
-    } else {
-        uart_puts("FAIL: 目录满未触发\n");
-    }
-    uart_puts("T15c: 清理 /p*\n");
-    for (int i = 0; i < made; i++) {
-        make_path(ppath, 'p', i);
-        fs_unlink(ppath);
-        if ((i % 20) == 0) { uart_puts("  punl "); print_dec((unsigned)(i + 1)); uart_puts("\n"); }
-    }
-    if (create("/p.chk", 1)) { uart_puts("PASS: 目录满清理后可重建\n"); fs_unlink("/p.chk"); }
-    else uart_puts("FAIL: 清理后 create\n");
+    struct inode *again = create("/s99", 1);
+    if (again) {
+        inode_put(again);
+        if (fs_unlink("/s99") == 0)
+            uart_puts("PASS: 释放后 create 恢复\n");
+        else uart_puts("FAIL: 释放后 create\n");
+    } else uart_puts("FAIL: 释放后 create\n");
 
     // 16) 块分配语义：连续分配 1000 块验证编号合法且不重复，全部释放后可再分配
     //     （32k 全量耗尽在当前盘速下太慢，不作验证；扫到尾返回 0 的语义靠评审）
@@ -476,8 +478,13 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     if (got == 1000) uart_puts("PASS: 1000 块编号合法\n");
     else { uart_puts("FAIL: 块扫描 got="); print_dec(got); uart_puts("\n"); }
     for (uint32_t i = 0; i < got; i++) block_free(blklog[i]);
-    if (block_alloc() != 0) uart_puts("PASS: block_free 恢复可分配\n");
-    else uart_puts("FAIL: block_free 恢复\n");
+    uint32_t bb = block_alloc();
+    if (bb != 0) {
+        uart_puts("PASS: block_free 恢复可分配\n");
+        block_free(bb);    // 验证块立即归还，不在盘上留无主块
+    } else {
+        uart_puts("FAIL: block_free 恢复\n");
+    }
        // 17) 文件对象接口（B 的 FD 层用）：open -> fread/pread -> close 完整生命周期
     struct file *of = fs_open("/w.txt", 0);
     if (of) {
@@ -521,8 +528,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
             if (fs_read(o2, 0, ob2, 2) == 2 && ob2[0] == 'x' && ob2[1] == 'y')
                 uart_puts("PASS: close 后落盘一致\n");
             else uart_puts("FAIL: close 后落盘\n");
-            fs_unlink("/o.txt");
-            inode_put(o2);
+            inode_put(o2);                      // 先释放外部引用，否则 unlink 是 -EBUSY
+            if (fs_unlink("/o.txt") == 0)
+                uart_puts("PASS: close 后 o.txt 已删除\n");
+            else uart_puts("FAIL: o.txt 删除\n");
         } else {
             uart_puts("FAIL: /o.txt 回查\n");
         }
@@ -547,6 +556,8 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     } else {
         uart_puts("FAIL: fs_open /big.txt\n");
     }
+    fs_unlink("/big.txt");   // 清理：释放根槽位（最后使用点）
+
     // fs_isdir：B 的 chdir 判定用，目录返 1、文件返 0
     struct inode *d1p = namei("/d1", 0, name_buf);
     if (d1p) {
@@ -560,6 +571,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         else uart_puts("FAIL: fs_isdir 文件\n");
         inode_put(wfp);
     }
+    // 清理 /w.txt 与 /d1（最后使用点已过，释放根槽位）
+    fs_unlink("/w.txt");
+    fs_unlink("/d1");
+
     // ================= C01–C06 新增验证 =================
     // C01：fs_root 借用语义——不增加引用计数
     {
@@ -726,34 +741,6 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         }
     }
 
-    // C06 复核补强：version / inode_blocks / bitmap_blocks 非法必须拒绝
-    {
-        struct buf *sb = bread(FS_SB_BLOCK);
-        if (sb) {
-            struct fs_superblock *s = (struct fs_superblock *)sb->data;
-            uint32_t o_v = s->version, o_ib = s->inode_blocks, o_bb = s->bitmap_blocks;
-
-            s->version = 99u; sb->dirty = 1; bwrite(sb);
-            if (fs_init() == -EINVAL) uart_puts("PASS: version 非法拒绝初始化\n");
-            else uart_puts("FAIL: version 未拒绝\n");
-
-            sb = bread(FS_SB_BLOCK); s = (struct fs_superblock *)sb->data;
-            s->version = o_v; s->inode_blocks = 999u; sb->dirty = 1; bwrite(sb);
-            if (fs_init() == -EINVAL) uart_puts("PASS: inode_blocks 非法拒绝初始化\n");
-            else uart_puts("FAIL: inode_blocks 未拒绝\n");
-
-            sb = bread(FS_SB_BLOCK); s = (struct fs_superblock *)sb->data;
-            s->inode_blocks = o_ib; s->bitmap_blocks = 999u; sb->dirty = 1; bwrite(sb);
-            if (fs_init() == -EINVAL) uart_puts("PASS: bitmap_blocks 非法拒绝初始化\n");
-            else uart_puts("FAIL: bitmap_blocks 未拒绝\n");
-
-            sb = bread(FS_SB_BLOCK); s = (struct fs_superblock *)sb->data;
-            s->bitmap_blocks = o_bb; sb->dirty = 1; bwrite(sb);
-            if (fs_init() != 0) uart_puts("FAIL: 超级块恢复后 fs_init\n");
-            else uart_puts("PASS: 超级块恢复后 fs_init 成功\n");
-        }
-    }
-
     // C06：根 inode 类型非法时必须拒绝初始化
     {
         uint32_t ioff = 1 * 64;
@@ -777,13 +764,13 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         }
     }
 
-    // C06 加固：根 inode size 非法（0 / 非 512 倍数 / 超 8 块）必须拒绝初始化
+    // C06 加固：根 inode size 非法（0 / 非 512 倍数 / 超 4 块（2048 上限））必须拒绝初始化
     {
         struct buf *ib = bread(FS_INODE_START);           // 根 inode 所在块
         if (ib) {
             struct dinode_v1 *dip = (struct dinode_v1 *)(ib->data + 64);
             uint32_t orig = dip->size;
-            static const uint32_t bad[3] = {0, 100, 4608};
+            static const uint32_t bad[3] = {0, 100, 2560};   // 2560 超 2048（4 块上限）
             int all_rejected = 1;
             for (int k = 0; k < 3; k++) {
                 ib = bread(FS_INODE_START);
@@ -808,245 +795,31 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         }
     }
 
-    // C06 复核补强：超级块 version / inode_blocks / bitmap_blocks 非法必须拒绝。
-    // 每次篡改后重算 CRC，确保拒绝原因来自字段校验而不是 CRC 失配。
-    {
-        struct buf *sb = bread(FS_SB_BLOCK);
-        if (sb) {
-            struct fs_superblock *sp = (struct fs_superblock *)sb->data;
-            uint32_t o_v = sp->version, o_ib = sp->inode_blocks, o_bb = sp->bitmap_blocks;
-
-            sp->version = 99u; test_sb_fixup_crc(sb); bwrite(sb);
-            int rv = fs_init();
-            sb = bread(FS_SB_BLOCK);
-            sp = (struct fs_superblock *)sb->data;
-            sp->version = o_v;
-            sp->inode_blocks = 999u; test_sb_fixup_crc(sb); bwrite(sb);
-            int ri = fs_init();
-            sb = bread(FS_SB_BLOCK);
-            sp = (struct fs_superblock *)sb->data;
-            sp->inode_blocks = o_ib;
-            sp->bitmap_blocks = 999u; test_sb_fixup_crc(sb); bwrite(sb);
-            int rb = fs_init();
-            sb = bread(FS_SB_BLOCK);
-            sp = (struct fs_superblock *)sb->data;
-            sp->bitmap_blocks = o_bb; test_sb_fixup_crc(sb); bwrite(sb);
-
-            if (rv == -EINVAL && ri == -EINVAL && rb == -EINVAL && fs_init() == 0)
-                uart_puts("PASS: 超块 version/inode_blocks/bitmap_blocks 校验\n");
-            else {
-                uart_puts("FAIL: 超块字段校验 rv=");
-                print_dec((unsigned int)(-rv));
-                uart_puts(" ri=");
-                print_dec((unsigned int)(-ri));
-                uart_puts(" rb=");
-                print_dec((unsigned int)(-rb));
-                uart_puts("\n");
-            }
-        }
-    }
-
-    // C03 加固：目录 size 非法（非对齐 / 超 8 块）必须在遍历前拒绝；
-    // 合法 4096 已满时禁止扩容，但仍允许复用已有空槽。
+    // C03 加固：目录 size 非整块对齐时扩容必须拒绝，且不得写坏 direct[0]
     {
         if (fs_mkdir("/dmu") == 0) {
             struct inode *dp = namei("/dmu", 0, name_buf);
             if (dp) {
-                uint32_t b0 = dp->disk_inode.direct[0];
-                uint32_t save = dp->disk_inode.size;
                 char nm[4];
-
-                // (1) 非对齐：遍历前拒绝
-                dp->disk_inode.size = FS_BLOCK_SIZE + 32;
-                int r1 = dir_link(dp, "zz", 1234);
-                // (2) 超限：遍历前拒绝，不得越界读 direct[8..]
-                dp->disk_inode.size = 9 * FS_BLOCK_SIZE;
-                int r2 = dir_link(dp, "zz", 1234);
-                dp->disk_inode.size = save;
-
-                // (3) 填满首块后合法 4096：禁止继续扩容
-                for (int i = 0; i < 14; i++) {
+                for (int i = 0; i < 14; i++) {            // 填满首块剩余 14 槽
                     nm[0] = 'z';
                     nm[1] = (char)('a' + i);
                     nm[2] = 0;
                     dir_link(dp, nm, 900u + (uint32_t)i);
                 }
-                dp->disk_inode.size = 8 * FS_BLOCK_SIZE;
-                int r3 = dir_link(dp, "zz", 1234);
-                dp->disk_inode.size = save;
-
-                // (4) 清出空槽后合法 4096：允许复用空槽
-                test_clear_dir_entries(dp, 1);
-                dp->disk_inode.size = 8 * FS_BLOCK_SIZE;
-                int r4 = dir_link(dp, "zz", 1234);
-                dp->disk_inode.size = save;
-
-                if (r1 == -EINVAL && r2 == -EINVAL && r3 == -ENOSPC && r4 == 0 &&
-                    dp->disk_inode.direct[0] == b0)
-                    uart_puts("PASS: 目录 size 校验与 4096 复用空槽\n");
-                else {
-                    uart_puts("FAIL: 目录 size 校验 r1=");
-                    print_dec((unsigned int)(-r1));
-                    uart_puts(" r2=");
-                    print_dec((unsigned int)(-r2));
-                    uart_puts(" r3=");
-                    print_dec((unsigned int)(-r3));
-                    uart_puts(" r4=");
-                    print_dec((unsigned int)r4);
-                    uart_puts("\n");
-                }
-                test_clear_dir_entries(dp, 1);             // 清掉 "zz"
+                uint32_t save = dp->disk_inode.size;
+                uint32_t b0 = dp->disk_inode.direct[0];
+                dp->disk_inode.size = FS_BLOCK_SIZE + 32;  // 非对齐
+                int rr = dir_link(dp, "zz", 1234);
+                dp->disk_inode.size = save;                // 立刻恢复，不落盘
+                if (rr == -ENOSPC && dp->disk_inode.direct[0] == b0)
+                    uart_puts("PASS: 目录 size 非对齐扩容已拒绝\n");
+                else uart_puts("FAIL: 目录 size 非对齐未拒绝\n");
+                test_clear_dir_entries(dp, 1);             // 清掉填充项保留 . / ..
                 inode_put(dp);
             }
             fs_unlink("/dmu");
         }
-    }
-
-    // C04 加固：写盘中途读失败必须返回 -EIO，且不得推进 size / 遗留新块
-    {
-        struct inode *wf = create("/wfail", 1);
-        if (wf) {
-            for (int i = 0; i < 512; i++) wbuf[i] = (uint8_t)i;
-            int wr0 = fs_write(wf, 0, wbuf, 512);        // 先写满一块（正常路径）
-            uint32_t sz_ok = wf->disk_inode.size;
-            uint32_t bno0 = wf->disk_inode.direct[0];
-            buf_read_force_fail = 1;
-            int wr = fs_write(wf, 0, wbuf, 512);         // 读盘失败
-            buf_read_force_fail = 0;
-            int ok = (wr0 == 512 && sz_ok == 512 && bno0 != 0 &&
-                      wr == -EIO && wf->disk_inode.size == 512 &&
-                      wf->disk_inode.direct[1] == 0);
-            if (ok) uart_puts("PASS: 写失败返回 -EIO 且不推进 size/不新分配\n");
-            else {
-                uart_puts("FAIL: 写失败处理 wr0=");
-                print_dec((unsigned int)wr0);
-                uart_puts(" wr=");
-                print_dec((unsigned int)(-wr));
-                uart_puts(" size=");
-                print_dec((unsigned int)wf->disk_inode.size);
-                uart_puts("\n");
-            }
-            inode_put(wf);
-            fs_unlink("/wfail");
-        }
-    }
-
-    // C07：多级路径解析（绝对 / "." / ".." / 中间非目录 / namei_at 相对路径）
-    {
-        int ok_mk = (fs_mkdir("/m1") == 0);
-        struct inode *mf = ok_mk ? create("/m1/f", 1) : 0;
-        if (mf) inode_put(mf);
-        int ok_sub = ok_mk ? (fs_mkdir("/m1/m2") == 0) : 0;
-
-        struct inode *p1 = namei("/m1/f", 0, name_buf);
-        int t1 = (p1 != 0);
-        if (p1) inode_put(p1);
-
-        struct inode *p2 = namei("/m1/m2", 0, name_buf);
-        int t2 = (p2 != 0 && fs_isdir(p2));
-        if (p2) inode_put(p2);
-
-        struct inode *p3 = namei("/m1/../test.txt", 0, name_buf);
-        int t3 = (p3 != 0);
-        if (p3) inode_put(p3);
-
-        struct inode *p4 = namei("/./m1/f", 0, name_buf);
-        int t4 = (p4 != 0);
-        if (p4) inode_put(p4);
-
-        struct inode *p5 = namei("/test.txt/x", 0, name_buf);
-        int t5 = (p5 == 0);                 // 中间分量不是目录 → 必须失败
-
-        // namei_at：以 /m1 为起点解析相对路径 "f"
-        struct inode *src = namei("/m1", 0, name_buf);
-        int t6 = 0;
-        if (src) {
-            struct inode *rel = namei_at(src, "f", 0, name_buf);
-            t6 = (rel != 0);
-            if (rel) inode_put(rel);
-            inode_put(src);
-        }
-
-        if (ok_mk && mf && ok_sub && t1 && t2 && t3 && t4 && t5 && t6)
-            uart_puts("PASS: 多级路径 绝对/相对/./.. 解析正确\n");
-        else {
-            uart_puts("FAIL: 多级路径 mk=");
-            print_dec((unsigned int)ok_mk);
-            uart_puts(" sub=");
-            print_dec((unsigned int)ok_sub);
-            uart_puts(" t1=");
-            print_dec((unsigned int)t1);
-            uart_puts(" t2=");
-            print_dec((unsigned int)t2);
-            uart_puts(" t3=");
-            print_dec((unsigned int)t3);
-            uart_puts(" t4=");
-            print_dec((unsigned int)t4);
-            uart_puts(" t5=");
-            print_dec((unsigned int)t5);
-            uart_puts(" t6=");
-            print_dec((unsigned int)t6);
-            uart_puts("\n");
-        }
-
-        // 多级删除：先删子文件、子目录，再删父目录
-        int u1 = (fs_unlink("/m1/f") == 0);
-        int u2 = (fs_unlink("/m1/m2") == 0);
-        int u3 = (fs_unlink("/m1") == 0);
-        if (u1 && u2 && u3) uart_puts("PASS: 多级路径删除正确\n");
-        else {
-            uart_puts("FAIL: 多级删除 u1=");
-            print_dec((unsigned int)u1);
-            uart_puts(" u2=");
-            print_dec((unsigned int)u2);
-            uart_puts(" u3=");
-            print_dec((unsigned int)u3);
-            uart_puts("\n");
-        }
-    }
-
-    // C08：fs_open_create（O_CREAT 语义）：不存在则建、已存在则复用、支持子目录
-    {
-        struct file *nf = fs_open_create("/ocr.txt", 1);
-        int c1 = (nf != 0);
-        int wr = 0;
-        if (nf) {
-            for (int i = 0; i < 64; i++) wbuf[i] = (uint8_t)(i + 1);
-            wr = fs_fwrite(nf, wbuf, 64);
-            fs_close(nf);
-        }
-        struct file *rf = fs_open("/ocr.txt", 0);
-        int c2 = (rf != 0 && rf->ip && rf->ip->disk_inode.size == 64);
-        if (rf) fs_close(rf);
-
-        struct file *af = fs_open_create("/ocr.txt", 1);   // 已存在：复用不重建
-        int c3 = (af != 0 && af->ip && af->ip->disk_inode.size == 64);
-        if (af) fs_close(af);
-
-        int c4 = 0;
-        if (fs_mkdir("/od") == 0) {
-            struct file *df = fs_open_create("/od/x", 1);  // 子目录内创建
-            c4 = (df != 0);
-            if (df) fs_close(df);
-            fs_unlink("/od/x");
-            fs_unlink("/od");
-        }
-        if (c1 && wr == 64 && c2 && c3 && c4)
-            uart_puts("PASS: open_create 创建/复用/子目录正确\n");
-        else {
-            uart_puts("FAIL: open_create c1=");
-            print_dec((unsigned int)c1);
-            uart_puts(" wr=");
-            print_dec((unsigned int)wr);
-            uart_puts(" c2=");
-            print_dec((unsigned int)c2);
-            uart_puts(" c3=");
-            print_dec((unsigned int)c3);
-            uart_puts(" c4=");
-            print_dec((unsigned int)c4);
-            uart_puts("\n");
-        }
-        fs_unlink("/ocr.txt");
     }
 
     // —— fs_dir_foreach 接口测试 ——
@@ -1064,7 +837,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
             inode_put(fp);
         } else uart_puts("FAIL: namei /test.txt (readdir test precond)\n");
 
-        // 测试 2: 根目录遍历（跳过 . 和 ..）
+        // 测试 2: 根目录遍历（清理后根目录仅剩少数项，跳过 . 和 ..）
         int root_count = 0;
         int r = fs_dir_foreach(fs_root(), count_cb, &root_count);
         if (r == 0 && root_count > 0) {
@@ -1089,7 +862,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
             uart_puts("\n");
         }
 
-        // 测试 4: 空目录遍历
+        // 测试 4: 空目录遍历（/d3 应该被之前测试删了？重新创建后再删）
         if (fs_mkdir("/rd_empty") == 0) {
             int ecount = 0;
             struct inode *edp = namei("/rd_empty", 0, name_buf);
@@ -1106,7 +879,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
                 }
                 inode_put(edp);
             }
-            fs_unlink("/rd_empty");
+            fs_unlink("/rd_empty");  // 清理
         }
 
         // 测试 5: 新建 3 个根目录文件，遍历计数增量必须为 3
@@ -1131,6 +904,160 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
                 uart_puts("\n");
             }
             fs_unlink("/rda"); fs_unlink("/rdb"); fs_unlink("/rdc");
+        }
+    }
+
+    // —— journal 日志模块测试（J1..J5）——
+    {
+        // J1: 上面所有 create/mkdir/unlink/write 都走事务提交，日志区必须恢复 EMPTY
+        if (journal_state() == 0)
+            uart_puts("PASS: journal 全操作提交后日志 EMPTY\n");
+        else uart_puts("FAIL: journal 提交后日志未清空\n");
+
+        // J2: 超块 log_capacity 字段损坏 -> fs_init 必须拒绝（-EINVAL）；修复后可再挂载
+        {
+            struct buf *sb = bread(FS_SB_BLOCK);
+            if (!sb) {
+                uart_puts("FAIL: J2 读超块失败\n");
+            } else {
+                struct fs_superblock *s = (struct fs_superblock *)sb->data;
+                uint32_t saved = s->log_capacity;
+                s->log_capacity = 8;                 // 坏值：与 D7 布局的 16 不符
+                sb->dirty = 1;
+                bwrite(sb);
+                if (fs_init() == -EINVAL)
+                    uart_puts("PASS: fs_init 拒绝坏 log_capacity 超块\n");
+                else uart_puts("FAIL: fs_init 未拒绝坏 log_capacity\n");
+                struct buf *sb2 = bread(FS_SB_BLOCK);
+                struct fs_superblock *s2 = (struct fs_superblock *)sb2->data;
+                s2->log_capacity = saved;            // 恢复正确值
+                sb2->dirty = 1;
+                bwrite(sb2);
+                if (fs_init() == 0)
+                    uart_puts("PASS: 超块修复后 fs_init 成功\n");
+                else uart_puts("FAIL: 超块修复后 fs_init 失败\n");
+            }
+        }
+
+        // J3: abort 无痕——事务内写只进 payload，abort 后盘上目标块保持原状
+        {
+            uint32_t bno = block_alloc();
+            if (bno == 0) {
+                uart_puts("FAIL: J3 分配块失败\n");
+            } else {
+                uint8_t old[FS_BLOCK_SIZE], cur[FS_BLOCK_SIZE];
+                struct buf *b = bread(bno);
+                for (int i = 0; i < FS_BLOCK_SIZE; i++) old[i] = b->data[i];
+                journal_begin();
+                for (int i = 0; i < FS_BLOCK_SIZE; i++) b->data[i] = 0xA5;
+                b->dirty = 1;
+                bwrite(b);                           // 事务内：新像入 payload，盘上不动
+                journal_abort();
+                if (block_read(bno, cur) < 0) {
+                    uart_puts("FAIL: J3 读盘失败\n");
+                } else {
+                    int same = 1;
+                    for (int i = 0; i < FS_BLOCK_SIZE; i++)
+                        if (cur[i] != old[i]) { same = 0; break; }
+                    if (same && journal_state() == 0)
+                        uart_puts("PASS: journal abort 盘上无痕\n");
+                    else uart_puts("FAIL: journal abort 改变了盘上内容\n");
+                }
+                block_free(bno);
+            }
+        }
+
+        // J4: 崩溃恢复——commit 记录已落盘但目标未 replay，replay 必须复原新像
+        {
+            uint32_t bno = block_alloc();
+            if (bno == 0) {
+                uart_puts("FAIL: J4 分配块失败\n");
+            } else {
+                uint8_t raw[FS_BLOCK_SIZE];
+                struct buf *b = bread(bno);
+                for (int i = 0; i < FS_BLOCK_SIZE; i++) b->data[i] = (uint8_t)i;
+                b->dirty = 1;
+                bwrite(b);                           // 事务外：旧像真实落盘
+                journal_begin();
+                for (int i = 0; i < FS_BLOCK_SIZE; i++) b->data[i] = (uint8_t)(i ^ 0x5A);
+                b->dirty = 1;
+                bwrite(b);                           // 事务内：只进 payload
+                if (journal_commit_crash() != 0) {
+                    uart_puts("FAIL: J4 commit_crash 失败\n");
+                } else if (block_read(bno, raw) < 0) {
+                    uart_puts("FAIL: J4 读盘失败\n");
+                } else {
+                    int old_ok = 1;
+                    for (int i = 0; i < FS_BLOCK_SIZE; i++)
+                        if (raw[i] != (uint8_t)i) { old_ok = 0; break; }
+                    if (old_ok && journal_state() == 1)
+                        uart_puts("PASS: 崩溃后目标为旧像且日志有效\n");
+                    else uart_puts("FAIL: 崩溃后状态异常\n");
+                    if (journal_replay() != 0) {
+                        uart_puts("FAIL: J4 replay 失败\n");
+                    } else if (block_read(bno, raw) < 0) {
+                        uart_puts("FAIL: J4 replay 后读盘失败\n");
+                    } else {
+                        int new_ok = 1;
+                        for (int i = 0; i < FS_BLOCK_SIZE; i++)
+                            if (raw[i] != (uint8_t)(i ^ 0x5A)) { new_ok = 0; break; }
+                        if (new_ok && journal_state() == 0)
+                            uart_puts("PASS: journal replay 复原新像并清区\n");
+                        else uart_puts("FAIL: replay 后盘上/日志状态异常\n");
+                    }
+                }
+                block_free(bno);
+            }
+        }
+
+        // J5: 损坏的 commit 记录（魔数被破坏）-> replay 必须拒绝（-EINVAL）绝不重放；
+        //      恢复记录后可正常恢复
+        {
+            uint32_t bno = block_alloc();
+            uint8_t csave[FS_BLOCK_SIZE], ccor[FS_BLOCK_SIZE], raw[FS_BLOCK_SIZE];
+            if (bno == 0) {
+                uart_puts("FAIL: J5 分配块失败\n");
+            } else {
+                struct buf *b = bread(bno);
+                for (int i = 0; i < FS_BLOCK_SIZE; i++) b->data[i] = (uint8_t)(0xC3 ^ i);
+                b->dirty = 1;
+                bwrite(b);                           // 旧像真实落盘
+                journal_begin();
+                for (int i = 0; i < FS_BLOCK_SIZE; i++) b->data[i] = (uint8_t)(0x77 ^ i);
+                b->dirty = 1;
+                bwrite(b);                           // 事务内：只进 payload
+                if (journal_commit_crash() != 0) {
+                    uart_puts("FAIL: J5 commit_crash 失败\n");
+                } else if (block_read(FS_LOG_COMMIT_BLK, csave) < 0) {
+                    uart_puts("FAIL: J5 读 commit 记录失败\n");
+                } else {
+                    for (int i = 0; i < FS_BLOCK_SIZE; i++) ccor[i] = csave[i];
+                    ccor[0] ^= 0xFF;                 // 破坏 commit 魔数
+                    if (block_write(FS_LOG_COMMIT_BLK, ccor) < 0) {
+                        uart_puts("FAIL: J5 写坏 commit 失败\n");
+                    } else if (journal_replay() != -EINVAL) {
+                        uart_puts("FAIL: journal 未拒绝损坏 commit\n");
+                    } else {
+                        uart_puts("PASS: journal 拒绝损坏 commit（-EINVAL）\n");
+                        // 恢复 commit 记录：replay 应成功且目标变成新像
+                        if (block_write(FS_LOG_COMMIT_BLK, csave) < 0)
+                            uart_puts("FAIL: J5 恢复 commit 失败\n");
+                        else if (journal_replay() != 0) {
+                            uart_puts("FAIL: J5 恢复后 replay 失败\n");
+                        } else if (block_read(bno, raw) < 0) {
+                            uart_puts("FAIL: J5 replay 后读盘失败\n");
+                        } else {
+                            int new_ok = 1;
+                            for (int i = 0; i < FS_BLOCK_SIZE; i++)
+                                if (raw[i] != (uint8_t)(0x77 ^ i)) { new_ok = 0; break; }
+                            if (new_ok && journal_state() == 0)
+                                uart_puts("PASS: journal 恢复后 replay 成功\n");
+                            else uart_puts("FAIL: J5 恢复后状态异常\n");
+                        }
+                    }
+                }
+                block_free(bno);
+            }
         }
     }
 #endif

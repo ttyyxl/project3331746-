@@ -2,6 +2,8 @@
 #include "kernel/buf.h"
 #include "kernel/block.h"
 #include "kernel/panic.h"
+#include "kernel/journal.h"
+#include "shared/fs_disk.h"
 
 static struct buf bcache[NBUF];
 
@@ -70,6 +72,14 @@ struct buf* bread(uint32_t bno) {
 // 写回。成功（含无脏数据）返回 0；失败返回负值并保留 dirty。
 int bwrite(struct buf* b) {
     if (b->valid && b->dirty) {
+        // 事务进行中：目标块延迟落盘，新像先记入日志 payload。
+        // commit 记录落盘前崩溃 -> 磁盘仍为事务前状态；
+        // 落盘后崩溃 -> 下次启动 journal_replay 用 payload 复原目标块。
+        // （日志区块 2..19 不经过 bwrite，见 kernel/journal.c。）
+        if (journal_active() && b->bno >= FS_INODE_START) {
+            journal_log(b->bno, b->data);
+            return 0;
+        }
         int r;
         if (buf_bwrite_force_fail) {
             r = -1;   // 测试注入：假装写失败
@@ -83,4 +93,18 @@ int bwrite(struct buf* b) {
         return r;
     }
     return 0;
+}
+
+void bcache_clear_dirty(const uint32_t *bnos, int n) {
+    for (int i = 0; i < NBUF; i++)
+        for (int k = 0; k < n; k++)
+            if (bcache[i].valid && bcache[i].bno == bnos[k])
+                bcache[i].dirty = 0;
+}
+
+void bcache_invalidate(const uint32_t *bnos, int n) {
+    for (int i = 0; i < NBUF; i++)
+        for (int k = 0; k < n; k++)
+            if (bcache[i].valid && bcache[i].bno == bnos[k])
+                bcache[i].valid = 0;
 }
