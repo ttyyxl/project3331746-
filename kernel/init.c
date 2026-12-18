@@ -49,6 +49,11 @@ static _Noreturn void uart_reader_probe(struct proc *p)
 }
 #endif
 
+#ifdef CONSOLE_VERIFY
+#include <kernel/console.h>
+extern _Noreturn void console_verify_probe(struct proc *p);
+#endif
+
 
 static void decimal(int32_t value)
 {
@@ -104,11 +109,13 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
     /* Ownership of the address space has transferred to p. */
     as = NULL;
 
-    #ifdef UART_RX_VERIFY
+    #ifdef CONSOLE_VERIFY
+    error = proc_prepare_first_run(p, console_verify_probe);
+    #elif defined(UART_RX_VERIFY)
     error = proc_prepare_first_run(p, uart_reader_probe);
-#else
+    #else
     error = proc_prepare_first_run(p, arch_user_return);
-#endif
+    #endif
 #ifdef B_C_FS
     if (error == 0) {
         error = proc_init_cwd(p);

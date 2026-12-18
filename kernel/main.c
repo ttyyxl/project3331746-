@@ -108,9 +108,6 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     arch_trap_init();
     kernel_paging_selftest();
     proc_init();
-#ifdef CONFIG_UART_RX
-    uart_rx_init();
-#endif
 #endif
     int disk_status = block_init();
     if (disk_status == 0) {
@@ -171,6 +168,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     uart_puts("Early platform interfaces: OK\n");
 
 #ifdef H2_BOOT
+#ifdef CONFIG_UART_RX
+    /* Console 集成：必须晚于 block_init（其前置要求 sie==0）。 */
+    uart_rx_init();
+#endif
     init_boot_start();
     arch_kernel_vector_restore();
     arch_timer_init(100000);

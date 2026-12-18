@@ -13,7 +13,17 @@ struct inode {
     struct dinode_v1 disk_inode;
 };
 
+// 文件对象类型（对齐契约 V1.0 stat_v1.type）
+enum {
+    FILE_TYPE_NONE = 0,
+    FILE_TYPE_REG = 1,
+    FILE_TYPE_DIR = 2,
+    FILE_TYPE_CONSOLE = 3,
+    FILE_TYPE_PIPE = 4,
+};
+
 struct file {
+    uint32_t type;     // 见 FILE_TYPE_*；CONSOLE 对象 ip=0、offset 不使用
     struct inode *ip;
     uint32_t offset;
     int ref;

@@ -176,6 +176,26 @@ endif
 SOURCES += kernel/uart_rx.c
 endif
 
+# C Console 文件对象与自验探针：file 池（kernel/fs.c）只在 bc-* 模式编译，
+# console.c 必须跟随；CONSOLE_VERIFY=1 额外要求 UART_INPUT=1 与 bc-* 模式。
+# 探针在 init 进程 first-run 上下文运行，通过后回用户态（INIT exit 7）；
+# 喂字节驱动见 tools/console_verify_feed.py。
+ifneq ($(filter bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
+SOURCES += kernel/console.c
+endif
+ifeq ($(CONSOLE_VERIFY),1)
+ifeq ($(UART_INPUT),1)
+ifneq ($(filter bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
+CFLAGS += -DCONSOLE_VERIFY
+SOURCES += kernel/console_verify.c
+else
+$(error CONSOLE_VERIFY requires a B_C_FS mode with fs.c such as bc-fs-probe)
+endif
+else
+$(error CONSOLE_VERIFY requires UART_INPUT=1)
+endif
+endif
+
 # The regression suite mutates its disk image. Run it on a disposable copy.
 RUN_DISK_IMAGE := base.img
 ifeq ($(MODE),bc-fs-regression)

@@ -283,6 +283,7 @@ struct file* file_alloc(void) {
         if (file_table[i].ref == 0) {
             // 每次分配都完整重置，避免复用到上一个文件的残留状态
             file_table[i].ref = 1;
+            file_table[i].type = FILE_TYPE_NONE;
             file_table[i].ip = 0;
             file_table[i].offset = 0;
             file_table[i].readable = 0;
@@ -766,6 +767,7 @@ struct file* fs_open(char *path, int writable) {
     struct file *f = file_alloc();
     if (!f) { inode_put(ip); return 0; }
     f->ip = ip;                          // namei 带回的 ref 转交给 file 对象
+    f->type = FILE_TYPE_REG;
     f->offset = 0;
     f->readable = 1;
     f->writable = writable ? 1 : 0;
@@ -789,6 +791,7 @@ struct file* fs_open_create(char *path, int writable) {
     struct file *f = file_alloc();
     if (!f) { inode_put(ip); return 0; }
     f->ip = ip;
+    f->type = FILE_TYPE_REG;
     f->offset = 0;
     f->readable = 1;
     f->writable = writable ? 1 : 0;
