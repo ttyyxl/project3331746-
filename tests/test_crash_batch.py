@@ -43,7 +43,8 @@ class Batch(unittest.TestCase):
             for i,status in enumerate(['PASS','IO_UNCERTAIN']):
                 folder = d/'r'/'s'/f'cut-{i}'
                 folder.mkdir(parents=True)
-                save(folder/'result.json',dict(status=status))
+                save(folder/'result.json',dict(status=status,scenario='s',cut_index=i,
+                    structural_ok=status=='PASS',semantic_ok=status=='PASS',fsck_exit=0 if status=='PASS' else None))
             cmd = [sys.executable,'tools/crash/report.py','--input',d,'--output',d/'report']
             self.assertEqual(subprocess.call(cmd,timeout=5),2)
             summary = load(d/'report'/'summary.json')

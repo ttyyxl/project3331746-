@@ -1,5 +1,6 @@
 #ifdef B_C_FS_MOUNT
 #include <kernel/fd.h>
+#include <kernel/exec.h>
 #include <kernel/fs.h>
 #include <kernel/uart.h>
 #endif
@@ -166,6 +167,10 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
             if (err) break;
         }
         ssize_t r = writing ? file_write(f, buf, len) : file_read(f, buf, len);
+        if (r > (ssize_t)len) {
+            err = -EIO;
+            break;
+        }
         if (r <= 0) {
             err = r;
             break;
@@ -235,13 +240,105 @@ static int64_t sys_sbrk(int64_t delta)
     return result != 0 ? (int64_t)result : (int64_t)old_brk;
 }
 
+#ifdef B_FS_V1
+/* V1 directories have at most 64 slots. Precheck the requested range
+ * before advancing the shared directory cursor. */
+static int64_t metadata(uint64_t fd, uint64_t dst, uint64_t cap, bool listing)
+{
+    if (listing && !cap) return 0;
+    struct proc *p = proc_current();
+    if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
+    struct file *f = fd_get(p, fd);
+    if (!f) return -EBADF;
+    int64_t rc = -EOVERFLOW;
+    if (listing && cap > SIZE_MAX / sizeof(struct dirent_v1)) goto out;
+    size_t bytes = listing ? cap*sizeof(struct dirent_v1) : sizeof(struct stat_v1);
+    rc = uaccess_check(p->aspace, dst, bytes, U_WRITE);
+    if (rc) goto out;
+    if (!listing) {
+        struct stat_v1 st = {0};
+        rc = file_stat(f, &st);
+        if (!rc) {
+            st.version = UAPI_VERSION;
+            st.reserved = 0;
+            rc = copyout(p->aspace, dst, &st, sizeof(st));
+        }
+    } else {
+        size_t limit = cap < 64 ? cap : 64;
+        struct dirent_v1 *items = page_alloc();
+        if (!items) { rc = -ENOMEM; goto out; }
+        rc = file_getdents(f, items, limit);
+        if (rc > (int64_t)limit) rc = -EIO;
+        for (int64_t i=0; i<rc; ++i) {
+            items[i].reserved = 0;
+            unsigned n = 0;
+            while (n<sizeof(items[i].name) && items[i].name[n]) ++n;
+            if (n==sizeof(items[i].name)) { rc = -EIO; break; }
+            while (n<sizeof(items[i].name)) items[i].name[n++] = 0;
+        }
+        if (rc>0 && copyout(p->aspace,dst,items,rc*sizeof(*items))) {
+            page_free(items);
+            file_put(f);
+            uart_puts("getdents: validated mapping lost\n");
+            proc_fault(1);
+        }
+        page_free(items);
+    }
+out:
+    file_put(f);
+    return rc;
+}
+
+/* The ELF loader consumes contiguous bytes. Serialize one bounded staging
+ * area with a sleeping mutex, never the process or FD table spinlock. */
+static int disk_exec(uint64_t path_ptr, uint64_t argv)
+{
+    static unsigned char image[69632] __attribute__((aligned(8)));
+    static struct mutex lock = {.lk={.name="exec"}, .name="exec"};
+    struct proc *p = proc_current();
+    char path[128];
+    if (!p || !p->cwd || !p->aspace) return -EINVAL;
+    int rc = copyinstr(p->aspace,path,path_ptr,sizeof(path));
+    if (rc || !path[0]) return rc ? rc : -EINVAL;
+    mutex_lock(&lock);
+    struct inode *ip = NULL;
+    rc = fs_exec_open(p->cwd,path,&ip);
+    if (!rc && !ip) rc = -EIO;
+    if (!rc) {
+        size_t n = 0;
+        while (n < sizeof(image)) {
+            size_t chunk = sizeof(image)-n < 2048 ? sizeof(image)-n : 2048;
+            ssize_t got = fs_pread(ip,image+n,chunk,n);
+            if (!got) break;
+            if (got<0 || got>(ssize_t)chunk) { rc = got<0 ? (int)got : -EIO; break; }
+            n += got;
+        }
+        fs_exec_close(ip);
+        if (!rc) rc = n ? proc_exec_image(image,n,argv) : -ENOEXEC;
+    }
+    mutex_unlock(&lock);
+    return rc;
+}
+#endif
+
 /*
  * A's trap layer calls this after a user ecall and is responsible for
  * tf->epc += 4.  The dispatcher only writes tf->a0; it must not modify epc.
  * On a successful exec, the new program's register/entry state must not be
  * overwritten by this dispatcher.
  */
+#ifdef B_WORKLOAD
+#include "workload.h"
+static void dispatch_inner(struct trapframe *tf);
 void syscall_dispatch(struct trapframe *tf)
+{
+    if (!tf) panic("missing syscall frame");
+    b_observe(tf, dispatch_inner);
+}
+static void dispatch_inner(struct trapframe *tf)
+#else
+void syscall_dispatch(struct trapframe *tf)
+#endif
 {
     const uint64_t enosys = (uint64_t)(int64_t)-ENOSYS;
 
@@ -276,6 +373,12 @@ void syscall_dispatch(struct trapframe *tf)
             if (result == 1)
                 return;
             tf->a0 = (uint64_t)(int64_t)result;
+        }
+#elif defined(B_FS_V1)
+        {
+            int rc = disk_exec(tf->a0, tf->a1);
+            if (!rc) return;
+            tf->a0 = (uint64_t)(int64_t)rc;
         }
 #else
         /* Production disk-path exec awaits C's filesystem adapter. */
@@ -370,12 +473,12 @@ void syscall_dispatch(struct trapframe *tf)
 #endif
         break;
     case SYS_FSTAT:
-        /* 18: fstat - TODO: v0.2 */
-        tf->a0 = enosys;
-        break;
     case SYS_GETDENTS:
-        /* 19: getdents - TODO: v0.2 */
+#ifdef B_FS_V1
+        tf->a0 = metadata(tf->a0, tf->a1, tf->a2, tf->a7 == SYS_GETDENTS);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_MEMINFO:
         tf->a0 = (uint64_t)sys_meminfo(tf->a0);

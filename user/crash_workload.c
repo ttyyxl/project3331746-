@@ -40,7 +40,7 @@ int main(int argc, char **argv)
     int fd = create_file();
     if (fd < 0)
         return 1;
-    char bytes[511];
+    static char bytes[511];
     for (unsigned i = 0; i < sizeof(bytes); ++i)
         bytes[i] = 'a';
     int length = append ? 511 : 3;

@@ -85,9 +85,10 @@ int main(int argc, char **argv)
     if (same(cmd, "ps")) {
         static struct procinfo_v1 rows[32];
         ssize_t n = ps(rows, 32);
-        if (n < 0 || text("PID NAME\n")) return 1;
+        if (n < 0 || text("PID TICKS SWITCHES NAME\n")) return 1;
         for (ssize_t i = 0; i < n; ++i)
-            if (number(rows[i].pid) || text(" ") || text(rows[i].name) ||
+            if (number(rows[i].pid) || text(" ") || number(rows[i].user_ticks) ||
+                text(" ") || number(rows[i].context_switches) || text(" ") || text(rows[i].name) ||
                 text("\n")) return 1;
         return 0;
     }

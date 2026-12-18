@@ -1,5 +1,11 @@
+#ifdef B_WORKLOAD
+#include "workload.h"
+#endif
 #ifdef B_C_FS_MOUNT
 #include <kernel/fd.h>
+#ifdef B_FS_V1
+#include <kernel/fs.h>
+#endif
 #endif
 #include <kernel/mm.h>
 #include <stddef.h>
@@ -66,6 +72,10 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
     if (error != 0)
         goto release;
 
+#ifdef B_WORKLOAD
+    error = b_install_args(as);
+    if (error) goto release;
+#endif
     error = proc_bind_aspace(p, as);
     if (error != 0)
         goto release;
@@ -76,6 +86,17 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
     error = proc_prepare_first_run(p, arch_user_return);
 #ifdef B_C_FS_MOUNT
     if (!error) error = proc_init_cwd(p);
+#ifdef B_FS_V1
+    for (int i=0; !error && i<3; ++i) {
+        struct file *f = NULL;
+        error = file_new_console(i ? O_WRONLY : O_RDONLY, &f);
+        if (!error) {
+            int slot = fd_install(p, f);
+            if (slot < 0 && f) file_put(f);
+            if (slot != i) error = slot < 0 ? slot : -EIO;
+        }
+    }
+#endif
 #endif
     if (error == 0)
         error = proc_publish_runnable(p);
@@ -101,6 +122,32 @@ release:
 
 void init_boot_start(void)
 {
+#ifdef B_PROBE
+    extern void b_probe_configure(void);
+    b_probe_configure();
+#endif
+#ifdef B_WORKLOAD
+    if (!b_scenario()) panic("missing workload configuration");
+#endif
+#ifdef B_FS_V1
+    int mounted = fs_mount();
+    if (mounted) {
+#ifdef B_WORKLOAD
+        b_finish(mounted);
+#endif
+        panic("V1 mount failed");
+    }
+#endif
+#ifdef B_WORKLOAD
+    if (b_recovery_only()) {
+#ifdef B_FS_V1
+        b_finish(0);
+#else
+        b_finish(-ENOSYS);
+#endif
+        return;
+    }
+#endif
 #ifdef H2_INIT_PROBE
     extern void init_loader_selftest(void);
     init_loader_selftest();
@@ -153,6 +200,13 @@ void init_process_exit_trace(int32_t status)
     if (p == NULL || p != boot_init || p->pid != 1)
         return;
 
+#ifdef B_WORKLOAD
+    /* Delay TRACE_END until FD/cwd teardown and scheduler reap. */
+    return;
+#endif
+#ifdef B_FS_V1
+    panic("disk init exited");
+#endif
     if (status == 7) {
         /* P3-02 and all B production INIT checks are prerequisites for PASS. */
         uart_puts("P3-02: init exit status=7; user syscall probe PASS\n");

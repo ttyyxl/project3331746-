@@ -6,7 +6,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from core import boot, check, load, parse, prefixes, save, sha
+from core import verify_disk, boot, check, load, parse, prefixes, save, sha
 
 STATUSES = 'PASS STRUCT_FAIL SEMANTIC_FAIL RECOVERY_FAIL TIMEOUT TRACE_INVALID ENV_ERROR IO_UNCERTAIN'.split()
 
@@ -54,12 +54,17 @@ def sample(folder, image, digest, expected, m, k, count):
         result['status']='TRACE_INVALID'
         events,writes = boot(folder,kernel,disk,m['mode'],m['scenario'],m['workload_sha256'],
                              'recovery-only',m['run_id'])
+        verify_disk(folder/'input.img',writes,disk)
         result['status']='RECOVERY_FAIL'
         end = recovery(events)
         check(end['result']==0,'recovery failed')
+        check(events[1]['commit_state'] in ('valid','empty') and
+              end['replayed_blocks']==sum(e.get('phase')=='RECOVERY_HOME' for e in events),
+              'recovery counters')
         result.update(recovery_writes=len(writes),replayed_blocks=end['replayed_blocks'],
                       trace_sha256=sha(folder/'trace.txt'),expected_sha256=sha(folder/'expect.json'))
         result['status']='ENV_ERROR'
+        before_check = sha(disk)
         cmd = [sys.executable,m['fsck'],'--image',str(disk),'--expect',str(folder/'expect.json'),
                '--json',str(folder/'fsck.json')]
         save(folder/'checker.json',cmd)
@@ -67,9 +72,17 @@ def sample(folder, image, digest, expected, m, k, count):
             code = sp.call(cmd, stdout=log, stderr=sp.STDOUT,timeout=max(0,120-time.monotonic()+start))
         result['fsck_exit']=code
         report = load(folder/'fsck.json')
-        check(report.get('image_sha256')==sha(disk),'fsck image mismatch')
+        check(report.get('image_sha256')==sha(disk)==before_check,'fsck image mismatch')
+        if code==0:
+            check(report.get('schema')==report.get('disk_version')==1 and
+                  report.get('structural_checked') is True and report.get('needs_recovery') is False
+                  and not report.get('errors'),'incomplete fsck')
         result.update(structural_ok=report.get('structural_ok'), semantic_ok=report.get('semantic_ok'),
                       status=verdict(code,report))
+        if 'parent_sha256' in m:
+            result['idempotent'] = sha(disk)==m['parent_sha256']
+            if not result['idempotent'] and result['status']=='PASS':
+                result.update(status='SEMANTIC_FAIL',detail='second recovery diverged')
     except (TimeoutError,sp.TimeoutExpired):
         result['status']='TIMEOUT'
     except (OSError,sp.CalledProcessError) as e:
@@ -84,6 +97,8 @@ def sample(folder, image, digest, expected, m, k, count):
         if (folder/'manifest.json').exists():
             launch = load(folder/'manifest.json')
             result.update(recovery_boot_id=launch['boot_id'], recovery_exit=launch['qemu_exit'])
+        if time.monotonic()-start > 120:
+            result['status']='TIMEOUT'
         result.update(duration_ms=int(1000*(time.monotonic()-start)),
                       artifact_paths={f.name:str(f) for f in folder.iterdir()})
         save(folder/'result.json',result)
@@ -150,15 +165,23 @@ def main(second=False):
                     check(sha(parent/'trace.txt')==r['trace_sha256'] and
                           sha(parent/'expect.json')==r['expected_sha256'],'parent changed')
                     prefixes(parent/'input.img',parent/'trace.txt',sub/'cuts',r['input_image_sha256'])
-                    statuses.extend(execute(sub/'results',sub/'cuts',m,
+                    final = r['recovered_image_sha256']
+                    check(sha(parent/'recovered.img')==final and
+                          load(sub/'cuts'/'cuts.json')['images'][-1]==final,'recovered disk changed')
+                    child = dict(m,parent_sha256=final,original_cut=k,parent_status=r['status'])
+                    statuses.extend(execute(sub/'results',sub/'cuts',child,
                                     [load(parent/'expect.json')]*(r['recovery_writes']+1)))
                 except (ValueError,KeyError,OSError) as e:
                     sub.mkdir(exist_ok=True)
                     save(sub/'blocked.json',dict(cut=k,detail=str(e)))
                     statuses.append('TRACE_INVALID')
-            save(a.out/'second.json',dict(original=m['requested'],blocked=statuses.count('TRACE_INVALID')
-                 if not list(a.out.rglob('result.json')) else len(list(a.out.rglob('blocked.json'))),
-                 executed=len(list(a.out.rglob('result.json')))))
+            participating = list(a.out.glob('original-*/results/manifest.json'))
+            results = [load(f) for f in a.out.rglob('result.json')]
+            save(a.out/'second.json',dict(original=m['requested'],participating=len(participating),
+                 blocked=len(list(a.out.rglob('blocked.json'))),
+                 prefixes=sum(load(f)['requested'] for f in participating),
+                 executed=sum(r['recovery_boot_id'] is not None for r in results),
+                 results=len(results),matched=sum(r.get('idempotent') is True for r in results)))
         else:
             m = load(a.cuts/'capture.json')
             info = load(a.cuts/'cuts.json')
@@ -166,6 +189,8 @@ def main(second=False):
             check(sha(a.cuts/'trace.txt')==info['trace_sha256']==m['trace_sha256'],'trace changed')
             check(sha(a.expect)==m['expected_sha256'],'oracle changed')
             events,_ = parse(a.cuts/'trace.txt',(m['run_id'],m['boot_id']))
+            check(info['images'][0]==m['base_image_sha256'] and
+                  info['images'][-1]==m['final_sha256'],'prefix endpoints')
             m.update(kernel=str(a.kernel.resolve()),fsck=str(a.fsck.resolve()))
             expectations = oracle(events,load(a.expect)['allowed_states'],m['mode'])
             statuses = execute(a.out,a.cuts,m,expectations)

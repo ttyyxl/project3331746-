@@ -1,0 +1,217 @@
++ head -1 /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
++ riscv64-unknown-elf-gcc --version
+riscv64-unknown-elf-gcc () 10.2.0
+Copyright (C) 2020 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
++ qemu-system-riscv64 --version
+QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)
+Copyright (c) 2003-2021 Fabrice Bellard and the QEMU Project developers
++ python3 --version
+Python 3.10.12
++ cat /proc/loadavg
+1.07 0.82 0.42 2/620 13
++ bash docs/phase4/third/check.sh
++ mkdir -p build/b4
++ flags='-DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11'
++ cc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -O2 -flto -ffunction-sections -Wl,--gc-sections -fsanitize=undefined -fno-sanitize-recover=all tests/b4_consumer.c kernel/fd.c kernel/workload.c -o build/b4/consumer
++ timeout 10 build/b4/consumer
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/init.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/init.c -o build/b4/init.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/exec.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/exec.c -o build/b4/exec.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/proc.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/proc.c -o build/b4/proc.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/fd.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/fd.c -o build/b4/fd.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/pipe_file.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/pipe_file.c -o build/b4/pipe_file.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/syscall.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/syscall.c -o build/b4/syscall.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/workload.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/workload.c -o build/b4/workload.c.o
++ riscv64-unknown-elf-nm -u build/b4/exec.c.o build/b4/fd.c.o build/b4/init.c.o build/b4/pipe_file.c.o build/b4/proc.c.o build/b4/syscall.c.o build/b4/workload.c.o
+
+build/b4/exec.c.o:
+                 U as_destroy
+                 U as_load_elf
+                 U as_trapframe
+                 U b_scenario
+                 U copyin
+                 U copyinstr
+                 U copyout
+                 U page_alloc
+                 U page_free
+                 U panic
+                 U proc_aspace
+                 U proc_current
+                 U proc_exec_commit
+                 U proc_trapframe
+
+build/b4/fd.c.o:
+                 U file_get
+                 U file_put
+                 U fs_lookup_dir
+                 U inode_get
+                 U inode_put
+                 U spin_lock
+                 U spin_unlock
+
+build/b4/init.c.o:
+                 U arch_user_return
+                 U as_destroy
+                 U as_load_elf
+                 U b_finish
+                 U b_install_args
+                 U b_recovery_only
+                 U b_scenario
+                 U fd_install
+                 U fd_rollback
+                 U file_new_console
+                 U file_put
+                 U init_elf_end
+                 U init_elf_start
+                 U panic
+                 U proc_bind_aspace
+                 U proc_current
+                 U proc_init_cwd
+                 U proc_prepare_first_run
+                 U proc_publish_runnable
+                 U proc_release_slot
+                 U proc_reserve_slot
+                 U proc_unbind_aspace
+                 U uart_putc
+                 U uart_puts
+
+build/b4/pipe_file.c.o:
+                 U file_new_pipe
+                 U file_put
+                 U pipe_core_create
+                 U pipe_end_close
+
+build/b4/proc.c.o:
+                 U arch_context_switch
+                 U arch_irq_restore
+                 U arch_irq_save
+                 U arch_user_return
+                 U as_clone
+                 U as_destroy
+                 U as_trapframe
+                 U b_finish
+                 U copyout
+                 U fd_detach
+                 U fd_inherit
+                 U fd_release
+                 U fd_rollback
+                 U page_alloc
+                 U page_free
+                 U panic
+                 U runqueue_contains
+                 U runqueue_count
+                 U runqueue_init
+                 U runqueue_pop
+                 U runqueue_push
+                 U runqueue_remove
+                 U runqueue_validate
+                 U spin_assert_schedulable
+                 U spin_holding
+                 U spin_init
+                 U spin_lock
+                 U spin_unlock
+                 U spin_unlock_pair_for_sched
+                 U uart_puts
+
+build/b4/syscall.c.o:
+                 U as_resize_heap
+                 U b_observe
+                 U copyin
+                 U copyinstr
+                 U copyout
+                 U fd_cancel_pair
+                 U fd_check_capacity
+                 U fd_close
+                 U fd_dup
+                 U fd_get
+                 U fd_install
+                 U fd_publish_pair
+                 U fd_reserve_pair
+                 U file_getdents
+                 U file_put
+                 U file_read
+                 U file_stat
+                 U file_write
+                 U fs_exec_close
+                 U fs_exec_open
+                 U fs_mkdir
+                 U fs_open
+                 U fs_pread
+                 U fs_stats
+                 U fs_unlink
+                 U init_process_exit_trace
+                 U mem_stats
+                 U mutex_lock
+                 U mutex_unlock
+                 U page_alloc
+                 U page_free
+                 U panic
+                 U pipe_create
+                 U proc_aspace
+                 U proc_chdir
+                 U proc_current
+                 U proc_exec_image
+                 U proc_exit
+                 U proc_fault
+                 U proc_fork
+                 U proc_pid
+                 U proc_sleep_ticks
+                 U proc_snapshot
+                 U proc_uptime_ticks
+                 U proc_wait
+                 U uaccess_check
+                 U uart_puts
+
+build/b4/workload.c.o:
++ bash docs/phase4/check.sh
++ make b4-consumer
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DINIT_ELF_PATH='"build/normal/init.elf"' -Itests/b_contract -DB_FS_V1 -DB_C_FS_MOUNT -c kernel/syscall.c -o build/b4/syscall.o
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DINIT_ELF_PATH='"build/normal/init.elf"' -Itests/b_contract -c kernel/fd.c -o build/b4/fd.o
++ for pattern in 'test_crash*.py' test_b_closure.py test_b_syscall_adapters.py test_foreground.py
++ timeout 90 python3 -B -m unittest discover -s tests -p 'test_crash*.py' -v
+test_damage (test_crash.Capture) ... ok
+test_raw_is_not_v1 (test_crash.Capture) ... ok
+test_real (test_crash.Capture) ... ok
+test_checker (test_crash_batch.Batch) ... ok
+test_commit_prefix (test_crash_batch.Batch) ... ok
+test_missing_counted (test_crash_batch.Batch) ... {'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 2, 'IO_UNCERTAIN': 1}
+FAIL
+test_recovery_only (test_crash_batch.Batch) ... ok
+test_timeout_retained (test_crash_batch.Batch) ... ok
+test_second_crash_uses_cut (test_crash_recovery.RecoveryPrefixes) ... ok
+test_changed_cut (test_crash_third.Third) ... ok
+test_corrupt_result (test_crash_third.Third) ... ok
+test_six_specs (test_crash_third.Third) ... ok
+test_untraced (test_crash_third.Third) ... ok
+
+======================================================================
+FAIL: test_missing_counted (test_crash_batch.Batch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_batch.py", line 51, in test_missing_counted
+    self.assertEqual(summary['counts']['ENV_ERROR'],1)
+AssertionError: 2 != 1
+
+----------------------------------------------------------------------
+Ran 13 tests in 1.382s
+
+FAILED (failures=1)
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 2, 'IO_UNCERTAIN': 0}
+1

@@ -1,0 +1,165 @@
++ mkdir -p build/b4
++ flags='-DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11'
++ cc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -O2 -flto -ffunction-sections -Wl,--gc-sections -fsanitize=undefined -fno-sanitize-recover=all tests/b4_consumer.c kernel/fd.c kernel/workload.c -o build/b4/consumer
++ timeout 10 build/b4/consumer
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/init.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/init.c -o build/b4/init.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/exec.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/exec.c -o build/b4/exec.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/proc.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/proc.c -o build/b4/proc.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/fd.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/fd.c -o build/b4/fd.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/pipe_file.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/pipe_file.c -o build/b4/pipe_file.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/syscall.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/syscall.c -o build/b4/syscall.c.o
++ for src in kernel/{init,exec,proc,fd,pipe_file,syscall,workload}.c
+++ basename kernel/workload.c
++ riscv64-unknown-elf-gcc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -march=rv64ima -mabi=lp64 -mcmodel=medany -DB_WORKLOAD -DB_PHASE3 -DH2_BOOT -O2 -ffreestanding -c kernel/workload.c -o build/b4/workload.c.o
++ riscv64-unknown-elf-nm -u build/b4/exec.c.o build/b4/fd.c.o build/b4/init.c.o build/b4/pipe_file.c.o build/b4/proc.c.o build/b4/syscall.c.o build/b4/workload.c.o
+
+build/b4/exec.c.o:
+                 U as_destroy
+                 U as_load_elf
+                 U as_trapframe
+                 U b_scenario
+                 U copyin
+                 U copyinstr
+                 U copyout
+                 U page_alloc
+                 U page_free
+                 U panic
+                 U proc_aspace
+                 U proc_current
+                 U proc_exec_commit
+                 U proc_trapframe
+
+build/b4/fd.c.o:
+                 U file_get
+                 U file_put
+                 U fs_lookup_dir
+                 U inode_get
+                 U inode_put
+                 U spin_lock
+                 U spin_unlock
+
+build/b4/init.c.o:
+                 U arch_user_return
+                 U as_destroy
+                 U as_load_elf
+                 U b_finish
+                 U b_install_args
+                 U b_recovery_only
+                 U b_scenario
+                 U fd_install
+                 U fd_rollback
+                 U file_new_console
+                 U file_put
+                 U init_elf_end
+                 U init_elf_start
+                 U panic
+                 U proc_bind_aspace
+                 U proc_current
+                 U proc_init_cwd
+                 U proc_prepare_first_run
+                 U proc_publish_runnable
+                 U proc_release_slot
+                 U proc_reserve_slot
+                 U proc_unbind_aspace
+                 U uart_putc
+                 U uart_puts
+
+build/b4/pipe_file.c.o:
+                 U file_new_pipe
+                 U file_put
+                 U pipe_core_create
+                 U pipe_end_close
+
+build/b4/proc.c.o:
+                 U arch_context_switch
+                 U arch_irq_restore
+                 U arch_irq_save
+                 U arch_user_return
+                 U as_clone
+                 U as_destroy
+                 U as_trapframe
+                 U copyout
+                 U fd_detach
+                 U fd_inherit
+                 U fd_release
+                 U fd_rollback
+                 U page_alloc
+                 U page_free
+                 U panic
+                 U runqueue_contains
+                 U runqueue_count
+                 U runqueue_init
+                 U runqueue_pop
+                 U runqueue_push
+                 U runqueue_remove
+                 U runqueue_validate
+                 U spin_assert_schedulable
+                 U spin_holding
+                 U spin_init
+                 U spin_lock
+                 U spin_unlock
+                 U spin_unlock_pair_for_sched
+                 U uart_puts
+
+build/b4/syscall.c.o:
+                 U as_resize_heap
+                 U b_observe
+                 U copyin
+                 U copyinstr
+                 U copyout
+                 U fd_cancel_pair
+                 U fd_check_capacity
+                 U fd_close
+                 U fd_dup
+                 U fd_get
+                 U fd_install
+                 U fd_publish_pair
+                 U fd_reserve_pair
+                 U file_getdents
+                 U file_put
+                 U file_read
+                 U file_stat
+                 U file_write
+                 U fs_exec_close
+                 U fs_exec_open
+                 U fs_mkdir
+                 U fs_open
+                 U fs_pread
+                 U fs_stats
+                 U fs_unlink
+                 U init_process_exit_trace
+                 U mem_stats
+                 U mutex_lock
+                 U mutex_unlock
+                 U page_alloc
+                 U page_free
+                 U panic
+                 U pipe_create
+                 U proc_aspace
+                 U proc_chdir
+                 U proc_current
+                 U proc_exec_image
+                 U proc_exit
+                 U proc_fault
+                 U proc_fork
+                 U proc_pid
+                 U proc_sleep_ticks
+                 U proc_snapshot
+                 U proc_uptime_ticks
+                 U proc_wait
+                 U uaccess_check
+                 U uart_puts
+
+build/b4/workload.c.o:

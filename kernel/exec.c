@@ -193,3 +193,19 @@ out_scratch:
     page_free(scratch);
     return result;
 }
+
+#ifdef B_WORKLOAD
+#include "workload.h"
+int b_install_args(struct aspace *as)
+{
+    char strings[32];
+    for (unsigned i=0; i<9; ++i) strings[i] = "workload"[i];
+    const char *scenario = b_scenario();
+    if (!scenario) return -EINVAL;
+    size_t n = bounded_strlen(scenario, sizeof(strings)-9);
+    if (n == sizeof(strings)-9) return -EINVAL;
+    for (size_t i=0; i<=n; ++i) strings[9+i] = scenario[i];
+    uint64_t argv[3] = {0,9,0};
+    return install_argv(as, argv, strings, 2);
+}
+#endif

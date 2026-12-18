@@ -14,6 +14,7 @@ try:
           receipt['manifest_sha256']==sha(a.trace.parent/'manifest.json'), 'capture changed')
     m.update(receipt)
     prefixes(a.base,a.trace,a.out,m['base_image_sha256'],m['disk_version'])
+    check(load(a.out/'cuts.json')['images'][-1]==receipt['final_sha256'],'final prefix')
     from core import save
     save(a.out/"capture.json",m)
 except OSError as exc:

@@ -1,0 +1,26 @@
++ mkdir -p build/b4
++ flags='-DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11'
++ cc -DB_C_FS_MOUNT -DB_FS_V1 -Itests/b_contract -Iinclude -Wall -Wextra -Werror -std=c11 -ffunction-sections -Wl,--gc-sections -fsanitize=undefined -fno-sanitize-recover=all tests/b4_consumer.c kernel/fd.c kernel/workload.c -o build/b4/consumer
+/usr/bin/ld: /tmp/cctfgEGw.o: in function `sys_pipe':
+b4_consumer.c:(.text.sys_pipe+0x156): undefined reference to `pipe_create'
+/usr/bin/ld: /tmp/cctfgEGw.o: in function `sys_ps':
+b4_consumer.c:(.text.sys_ps+0xed): undefined reference to `proc_snapshot'
+/usr/bin/ld: /tmp/cctfgEGw.o: in function `sys_meminfo':
+b4_consumer.c:(.text.sys_meminfo+0x37): undefined reference to `proc_aspace'
+/usr/bin/ld: b4_consumer.c:(.text.sys_meminfo+0x51): undefined reference to `mem_stats'
+/usr/bin/ld: b4_consumer.c:(.text.sys_meminfo+0x5d): undefined reference to `proc_aspace'
+/usr/bin/ld: /tmp/cctfgEGw.o: in function `sys_sbrk':
+b4_consumer.c:(.text.sys_sbrk+0x40): undefined reference to `proc_aspace'
+/usr/bin/ld: b4_consumer.c:(.text.sys_sbrk+0x73): undefined reference to `as_resize_heap'
+/usr/bin/ld: /tmp/cctfgEGw.o: in function `syscall_dispatch':
+b4_consumer.c:(.text.syscall_dispatch+0x46): undefined reference to `panic'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0xe1): undefined reference to `proc_fork'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x1b6): undefined reference to `proc_exit'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x221): undefined reference to `proc_wait'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x475): undefined reference to `proc_pid'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x54b): undefined reference to `proc_sleep_ticks'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x691): undefined reference to `proc_uptime_ticks'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x10cd): undefined reference to `fs_mkdir'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x114c): undefined reference to `fs_unlink'
+/usr/bin/ld: b4_consumer.c:(.text.syscall_dispatch+0x19c2): undefined reference to `fs_stats'
+collect2: error: ld returned 1 exit status

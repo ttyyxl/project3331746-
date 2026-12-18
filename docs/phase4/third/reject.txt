@@ -1,0 +1,49 @@
++ out=build/b43negative
++ mkdir build/b43negative
++ PYTHONPATH=tools/crash
++ python3 -B - build/b43negative
+raw prefix 0 TRACE_INVALID 0 version
+raw prefix 6 TRACE_INVALID 0 version
+raw prefix 12 TRACE_INVALID 0 version
++ python3 -B tools/crash/recovery_again.py --run build/b43negative --out build/b43negative/second
++ test 1 = 1
++ python3 -B tools/crash/report.py --input build/b43negative --output build/b43negative/report
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 3, 'ENV_ERROR': 0, 'IO_UNCERTAIN': 0}
++ test 1 = 1
++ cat build/b43negative/second/second.json build/b43negative/report/summary.json
+{
+  "original": 3,
+  "participating": 0,
+  "blocked": 3,
+  "prefixes": 0,
+  "executed": 0,
+  "results": 0,
+  "matched": 0
+}
+{
+  "counts": {
+    "PASS": 0,
+    "STRUCT_FAIL": 0,
+    "SEMANTIC_FAIL": 0,
+    "RECOVERY_FAIL": 0,
+    "TIMEOUT": 0,
+    "TRACE_INVALID": 3,
+    "ENV_ERROR": 0,
+    "IO_UNCERTAIN": 0
+  },
+  "total": 3,
+  "blocked_parents": 3,
+  "blocked_records": [
+    "second/original-0/blocked.json",
+    "second/original-1/blocked.json",
+    "second/original-2/blocked.json"
+  ],
+  "original": 3,
+  "participating": 0,
+  "second_prefixes": 0,
+  "boots": 3,
+  "compared": 0,
+  "matched": 0,
+  "denominator": 3
+}
+0

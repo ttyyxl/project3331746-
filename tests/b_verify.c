@@ -161,3 +161,18 @@ void b_after_reap(int role, pid_t pid, int32_t status)
     uart_puts("B verify: mutex pipe and post-reap PASS\n");
     uart_puts("P3-03-B10: B-owned production runtime closure PASS\n");
 }
+
+#ifdef __riscv
+/* Scheduler stack, after a real idle interrupt and after both reaps. */
+void b_idle_resumed(void)
+{
+    static bool reported;
+    if (phase != DONE || reported)
+        return;
+    struct procinfo_v1 row;
+    CHECK(!proc_current() && !proc_snapshot(&row, 1));
+    CHECK(!proc_ready_validate() && page_free_count() == b_initial_pages);
+    reported = true;
+    uart_puts("B4 COMPLETE idle-resumed live=0 pages=baseline\n");
+}
+#endif

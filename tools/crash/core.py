@@ -34,6 +34,12 @@ def check(condition, detail):
         raise ValueError(detail)
 
 
+def unique(pairs):
+    obj = dict(pairs)
+    check(len(obj)==len(pairs),'duplicate key')
+    return obj
+
+
 def parse(path, identity=None, disk_version=1):
     events, writes = [], []
     with path.open('rb') as stream:
@@ -42,7 +48,12 @@ def parse(path, identity=None, disk_version=1):
                 check(PREFIX not in line, 'interleaved trace')
                 continue
             check(line.endswith(b'\n') and len(line.rstrip(b'\r\n')) <= 1536, 'framing')
-            e = json.loads(line[len(PREFIX):])
+            e = json.loads(line[len(PREFIX):],object_pairs_hook=unique)
+            for key in ('schema','seq','write_index','length','txn_id','op_id','after_write_index',
+                        'event_count','success_write_count','replayed_blocks','reserve','fence_index',
+                        'disk_version','trace_version','result','return_value'):
+                if key in e:
+                    check(type(e[key]) is int and (key in ('result','return_value') or e[key]>=0),key)
             kind = e['event']
             ids = e['run_id'], e['boot_id']
             identity = identity or ids
@@ -71,6 +82,8 @@ def parse(path, identity=None, disk_version=1):
             else:
                 check(kind in ('MODEL_FENCE FLUSH_OK OP_BEGIN OP_END TX_BEGIN TX_COMMITTED '
                                'TX_ABORT TX_CLEAN RECOVERY_BEGIN RECOVERY_END').split(), kind)
+                if kind in ('MODEL_FENCE','FLUSH_OK'):
+                    check(e['fence_index']>0,'fence')
                 if kind in ('MODEL_FENCE','FLUSH_OK','OP_END','TX_COMMITTED','TX_CLEAN','RECOVERY_END'):
                     check(e['after_write_index'] == len(writes), 'write boundary')
     check(events and events[-1]['event'] == 'TRACE_END', 'incomplete')
@@ -149,3 +162,72 @@ def boot(folder, kernel, image, mode, scenario, workload, action, run):
     events, writes = parse(trace,(run,bid),manifest['disk_version'])
     check(p.returncode in (0,-15), 'qemu exit')
     return events, writes
+
+
+def verify_disk(base, writes, final):
+    """INT19 applies to both normal and recovery-only boots, after QEMU exit."""
+    image = bytearray(base.read_bytes())
+    check(len(image)==SIZE and final.stat().st_size==SIZE, 'image length')
+    for block, data in writes:
+        image[512*block:512*(block+1)] = data
+    check(hashlib.sha256(image).hexdigest()==sha(final), 'untraced disk change')
+
+
+def validate_ops(events, workload, mode):
+    """Fixed scenarios currently issue one transaction per mutation."""
+    specs = workload['operations']
+    current = tx = None
+    completed = commits = last_tx = 0
+    marker = fenced = False
+    for e in events:
+        kind = e['event']
+        if kind=='OP_BEGIN':
+            check(current is None and completed<len(specs),'nested or extra operation')
+            current = specs[completed]
+            check(e['op_id']==current['op_id'] and e['op']==current['op'] and
+                  e['path']==current['path'] and e['length']==len(current['data'].encode()),
+                  'operation arguments')
+            commits = 0
+        elif kind=='TX_BEGIN':
+            check(current and tx is None and e['op_id']==current['op_id'] and
+                  1<=e['reserve']<=16,'transaction owner')
+            tx = e['txn_id']
+            check(tx>last_tx,'transaction reuse')
+            last_tx = tx
+            marker = fenced = False
+        elif kind in ('MODEL_FENCE','FLUSH_OK') and marker:
+            fenced = True
+        elif kind in ('TX_COMMITTED','TX_CLEAN','TX_ABORT'):
+            check(tx is not None and tx==e['txn_id'],'transaction id')
+            if kind=='TX_COMMITTED':
+                check(mode!='log' or (marker and fenced),'missing commit fence')
+                commits += 1
+            else:
+                check(kind!='TX_ABORT','aborted workload')
+                check(mode!='log' or commits==1,'clean without commit')
+                tx = None
+        elif kind=='WRITE_OK':
+            check(current is not None,'write outside operation')
+            if mode=='log':
+                check(tx is not None and e['txn_id']==tx and
+                      e['phase'] in ('LOG_PAYLOAD','LOG_DESC','LOG_COMMIT','HOME_INSTALL','LOG_CLEAR'),
+                      'unbound journal write')
+                if e['phase']=='LOG_COMMIT':
+                    check(not marker and e['block']==2,'invalid commit marker')
+                    marker = True
+                elif e['phase']=='LOG_CLEAR':
+                    check(e['block']==2 and commits==1,'premature clear')
+                elif e['phase']=='HOME_INSTALL':
+                    check(commits==1 and e['block']>=20,'premature install')
+                else:
+                    check(not marker and e['block']!=2,'unexpected log write')
+            else:
+                check(e['phase']=='DIRECT_HOME','unexpected journal write')
+        elif kind=='OP_END':
+            check(current and e['op_id']==current['op_id'] and tx is None,'operation end')
+            check(mode!='log' or commits==1,'transaction count per operation')
+            ret = e['return_value']
+            check(0<=ret<16 if current['op']=='create' else ret==current['return_value'],'return')
+            completed += 1
+            current = None
+    check(current is None and completed==len(specs)>0,'incomplete operations')

@@ -12,7 +12,19 @@ ifeq ($(MODE):$(B_VERIFY),phase3:1)
 BUILD := build/phase3-verify
 endif
 ifeq ($(B_FS_V1),1)
+ifneq ($(MODE):$(B_VERIFY),phase3:)
+$(error B_FS_V1 requires MODE=phase3 without B_VERIFY)
+endif
 BUILD := $(BUILD)-v1
+endif
+ifneq ($(B_WORKLOAD),)
+ifneq ($(MODE):$(B_VERIFY),phase3:)
+$(error B_WORKLOAD requires MODE=phase3 without B_VERIFY)
+endif
+ifeq ($(filter create overwrite append mkdir unlink reuse runtime,$(B_WORKLOAD)),)
+$(error Unknown B_WORKLOAD)
+endif
+BUILD := $(BUILD)-workload-$(B_WORKLOAD)
 endif
 KERNEL := $(BUILD)/kernel.elf
 
@@ -125,7 +137,7 @@ ifeq ($(MODE),phase3)
 CFLAGS += -DB_PHASE3
 ifeq ($(B_FS_V1),1)
 CFLAGS += -DB_FS_V1 -DB_C_FS_MOUNT
-SOURCES += kernel/fd.c $(V1_PROVIDER_SOURCES)
+SOURCES += kernel/fd.c kernel/pipe_file.c $(V1_PROVIDER_SOURCES)
 endif
 ifeq ($(B_VERIFY),1)
 CFLAGS += -DB_VERIFY
@@ -135,6 +147,18 @@ endif
 SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
 INIT_ELF := $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c
+ifeq ($(B_FS_V1),1)
+INIT_USER_SOURCE := user/disk_boot.c
+endif
+ifneq ($(B_WORKLOAD),)
+CFLAGS += -DB_WORKLOAD
+INIT_USER_SOURCE := user/crash_workload.c
+SOURCES += kernel/workload.c
+ifneq ($(B_WORKLOAD),runtime)
+CFLAGS += -DB_PROBE -DB_SCENARIO='"$(B_WORKLOAD)"'
+SOURCES += tests/b_workload_probe.c
+endif
+endif
 ifeq ($(MODE):$(B_VERIFY),phase3:1)
 INIT_USER_SOURCE += user/shell.c tests/shell_guest.c
 INIT_USER_FLAGS_EXTRA := -DB_VERIFY
@@ -191,7 +215,7 @@ report:
 b4-consumer:
 	@mkdir -p build/b4
 	$(CC) $(CFLAGS) -Itests/b_contract -DB_FS_V1 -DB_C_FS_MOUNT -c kernel/syscall.c -o build/b4/syscall.o
-	$(CC) $(CFLAGS) -Itests/b_contract -c kernel/fd.c -o build/b4/fd.o
+	$(CC) $(CFLAGS) -Itests/b_contract -DB_FS_V1 -DB_C_FS_MOUNT -c kernel/fd.c -o build/b4/fd.o
 
 .PHONY: crash-workload
 crash-workload:

@@ -129,9 +129,16 @@ int fd_close(struct proc *p, int fd)
 int proc_init_cwd(struct proc *p)
 {
     if (!p || p->state != EMBRYO || p->cwd) return -EINVAL;
+#ifdef B_FS_V1
+    struct inode *root = NULL;
+    int rc = fs_lookup_dir(NULL, "/", &root);
+    if (rc) return rc;
+    if (!root) return -EIO;
+#else
     struct inode *root = fs_root();
     if (!root || !fs_isdir(root)) return -EIO;
     inode_get(root);
+#endif
     p->cwd = root;
     return 0;
 }
@@ -144,6 +151,12 @@ int proc_chdir(struct proc *p, char *path)
         component = path[i] == '/' ? 0 : component + 1;
         if (i >= 127 || component > 27) return -ENAMETOOLONG;
     }
+#ifdef B_FS_V1
+    struct inode *next = NULL;
+    int rc = fs_lookup_dir(p->cwd, path, &next);
+    if (rc) return rc;
+    if (!next) return -EIO;
+#else
     char *end = path;
     while (*end == '/') ++end;
     char name[28];
@@ -154,6 +167,7 @@ int proc_chdir(struct proc *p, char *path)
         inode_put(next);
         return -ENOTDIR;
     }
+#endif
     struct inode *old = p->cwd;
     p->cwd = next;
     inode_put(old);

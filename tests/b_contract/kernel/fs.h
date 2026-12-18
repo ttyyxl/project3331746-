@@ -23,6 +23,14 @@ int pipe_create(struct file **read_end, struct file **write_end);
 int file_new_pipe(struct pipe *p, bool write_end, struct file **out);
 int fs_isdir(struct inode *ip);                   // B 的 chdir 判目录用，避免跨模块直读 disk_inode
 #ifdef B_FS_V1
+int fs_mount(void);
+int fs_lookup_dir(struct inode *, const char *, struct inode **);
+int file_stat(struct file *, struct stat_v1 *);
+ssize_t file_getdents(struct file *, struct dirent_v1 *, size_t);
+int file_new_console(uint32_t, struct file **);
+int fs_exec_open(struct inode *,const char *,struct inode **);
+ssize_t fs_pread(struct inode *,void *,size_t,uint64_t);
+void fs_exec_close(struct inode *);
 int fs_open(struct inode *, const char *, uint32_t, struct file **);
 int fs_mkdir(struct inode *, const char *);
 int fs_unlink(struct inode *, const char *);

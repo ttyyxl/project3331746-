@@ -1,0 +1,5 @@
++ python3 -B tools/crash/capture.py --base build/zero.img --workload tests/workloads/block-probe.json --kernel build/a4/build/block-write-trace/kernel.elf --out build/b43probe
+capture writes 12
++ python3 -B tools/crash/rebuild.py --base build/zero.img --trace build/b43probe/trace.txt --all --out build/b43cuts
++ cmp build/b43cuts/cut-12.img build/b43probe/disk.img
+0

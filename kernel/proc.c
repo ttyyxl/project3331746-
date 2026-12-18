@@ -1262,7 +1262,12 @@ void proc_scheduler_reap_exited(void)
      * already gone.  Otherwise retain the orphan ZOMBIE for C integration.
      */
 #if defined(B_PHASE3) && defined(__riscv) && !defined(B_VERIFY)
-    bool initial = p->pid == 1 && !p->parent && p->exit_status == 7;
+    bool initial = p->pid == 1 && !p->parent;
+#ifdef B_WORKLOAD
+    int32_t workload_status = p->exit_status;
+#else
+    initial = initial && p->exit_status == 7;
+#endif
 #endif
     bool auto_reap = orphan_reap[i];
 #ifdef B_PHASE3
@@ -1289,6 +1294,11 @@ void proc_scheduler_reap_exited(void)
         extern void uart_puts(const char *);
         if (proc_lookup_pid(1))
             panic("INIT retained");
+#ifdef B_WORKLOAD
+        extern void b_finish(int);
+        b_finish(workload_status);
+        uart_puts("B4 workload retired\n");
+#endif
         uart_puts("Phase3: INIT retired\n");
     }
 #endif
@@ -1426,6 +1436,10 @@ _Noreturn void proc_scheduler_start(void)
         int result = proc_schedule_dispatch(&next);
         if (result == -EAGAIN) {
             proc_scheduler_idle_wait();
+#if defined(B_VERIFY) && defined(__riscv)
+            extern void b_idle_resumed(void);
+            b_idle_resumed();
+#endif
             continue;
         }
         if (result != 0 || next == NULL)
