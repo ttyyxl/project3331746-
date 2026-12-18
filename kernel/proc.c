@@ -1,3 +1,6 @@
+#ifdef B_C_FS_MOUNT
+#include <kernel/fd.h>
+#endif
 #include <kernel/proc.h>
 #include <kernel/arch.h>
 #include <kernel/panic.h>
@@ -945,8 +948,7 @@ static _Noreturn void fork_first_user_return(struct proc *child)
 }
 
 /*
- * Fork is deliberately limited to processes without C-owned cwd/FD objects.
- * The C file layer has not yet published a reference-duplication contract.
+ * Mounted builds inherit file resources before publishing the child.
  * A owns as_clone(); B owns PCB, stack, parent and scheduler publication.
  */
 int proc_fork(void)
@@ -964,11 +966,13 @@ int proc_fork(void)
         arch_irq_restore(irq_flags);
         return -EINVAL;
     }
+#ifndef B_C_FS_MOUNT
     if (proc_has_c_resources(parent)) {
         spin_unlock(&table_lock);
         arch_irq_restore(irq_flags);
         return -ENOTSUP;
     }
+#endif
     struct aspace *parent_as = parent->aspace;
     struct trapframe *parent_tf = parent->trapframe;
     spin_unlock(&table_lock);
@@ -1042,8 +1046,14 @@ int proc_fork(void)
     }
 
     /* Publish only after the clone, return value, parent and context are ready. */
-    result = proc_publish_runnable(child);
+#ifdef B_C_FS_MOUNT
+    result = fd_inherit(parent, child);
+#endif
+    if (!result) result = proc_publish_runnable(child);
     if (result != 0) {
+#ifdef B_C_FS_MOUNT
+        fd_rollback(child);
+#endif
         (void)proc_unbind_aspace(child);
         proc_release_slot(child);
         arch_irq_restore(irq_flags);
@@ -1196,9 +1206,8 @@ int proc_wait(uint64_t user_status)
 /*
  * Called only by the scheduler continuation, after arch_context_switch has
  * moved execution off the exiting process's kernel stack. The ZOMBIE PCB is
- * retained for a future proc_wait; only B/A-owned execution resources are
- * reclaimed here. FD/cwd references remain attached until C supplies its
- * close/put API; proc_wait refuses final PCB reclamation while they remain.
+ * retained for a future proc_wait. In mounted builds proc_exit already
+ * detached files under fd_lock and released them before becoming ZOMBIE.
  */
 void proc_scheduler_reap_exited(void)
 {
@@ -1234,7 +1243,6 @@ void proc_scheduler_reap_exited(void)
         as_destroy(as);
     }
     page_free(stack);
-
     spin_lock(&table_lock);
     if (exiting_proc != p || p->state != ZOMBIE ||
         stacks[i].base != NULL || p->kstack != NULL ||
@@ -1295,6 +1303,16 @@ _Noreturn void proc_exit(int32_t status)
 
     if (!scheduler_started)
         panic("proc_exit: scheduler not started");
+#ifdef B_C_FS_MOUNT
+    // Last put may sleep. Keep a RUNNING owner and no process locks.
+    if (!current_proc || current_proc->state != RUNNING)
+        panic("exit without current process");
+    struct fd_resources owned;
+    fd_detach(current_proc, &owned);
+    arch_irq_restore(irq_flags);
+    fd_release(&owned);
+    (void)arch_irq_save();
+#endif
 
     /*
      * Match proc_wait's condition-lock order: wait_lock -> table_lock.
@@ -1317,13 +1335,24 @@ _Noreturn void proc_exit(int32_t status)
     if (held_mutexes[i])
         panic("exit while owning mutex");
 #endif
-    /* Orphan descendants; their final PCB cleanup is deferred to safe reaping. */
+    // A live init owns both runnable and already-zombie descendants.
+    // The bootstrap tests can terminate PID 1; only then use auto-reap.
+    struct proc *adopter = NULL;
+#ifdef B_PHASE3
+    for (size_t j = 0; j < NPROC; ++j) {
+        struct proc *p = &proc_table[j];
+        if (p != old && p->pid == 1 &&
+            (p->state == RUNNABLE || p->state == SLEEPING || p->state == RUNNING))
+            adopter = p;
+    }
+#endif
     for (size_t child_index = 0; child_index < NPROC; child_index++) {
         struct proc *child = &proc_table[child_index];
         if (child->state == UNUSED || child->parent != old)
             continue;
-        child->parent = NULL;
-        orphan_reap[child_index] = true;
+        child->parent = adopter;
+        orphan_reap[child_index] = adopter == NULL;
+        if (adopter) continue;
         if (child->state == ZOMBIE && !stacks[child_index].busy &&
             stacks[child_index].base == NULL && child->kstack == NULL &&
             child->aspace == NULL && child->trapframe == NULL &&

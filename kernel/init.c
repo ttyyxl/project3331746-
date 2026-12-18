@@ -1,3 +1,6 @@
+#ifdef B_C_FS_MOUNT
+#include <kernel/fd.h>
+#endif
 #include <kernel/mm.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -71,10 +74,16 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
     as = NULL;
 
     error = proc_prepare_first_run(p, arch_user_return);
+#ifdef B_C_FS_MOUNT
+    if (!error) error = proc_init_cwd(p);
+#endif
     if (error == 0)
         error = proc_publish_runnable(p);
 
     if (error != 0) {
+#ifdef B_C_FS_MOUNT
+        fd_rollback(p);
+#endif
         if (proc_unbind_aspace(p) != 0)
             panic("init rollback unbind");
         goto release;

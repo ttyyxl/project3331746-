@@ -42,6 +42,8 @@ int sh_parse(const char *s, struct script *p)
             }
             if (!c->argc || ++p->count >= SH_CMDS)
                 return -EINVAL;
+            if (*s == '|' && p->count > 1 && p->cmd[p->count-2].pipe_next)
+                return -EINVAL;
             c->pipe_next = *s++ == '|';
             c++;
             continue;
@@ -150,6 +152,15 @@ int sh_run(const char *line, const struct console *io)
         OUT(io->put("syntax error\n"));
         return n;
     }
+#ifdef SH_FILES
+    if (io->spawn && n) {
+        struct command *first = &program.cmd[0];
+        if (n != 1 || first->input || first->output ||
+            !(same(first->argv[0], "help") || same(first->argv[0], "uptime") ||
+              same(first->argv[0], "meminfo")))
+            return sh_foreground(&program);
+    }
+#endif
     for (int i = 0; i < n; i++) {
         struct command *c = &program.cmd[i];
         if (c->pipe_next || c->input || c->output) {

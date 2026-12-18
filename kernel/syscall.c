@@ -1,3 +1,8 @@
+#ifdef B_C_FS_MOUNT
+#include <kernel/fd.h>
+#include <kernel/fs.h>
+#include <kernel/uart.h>
+#endif
 #include <kernel/proc.h>
 #include "proc_internal.h"
 #include <kernel/syscall.h>
@@ -16,7 +21,160 @@ void exec_probe_before_exit(int status);
 _Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
                "snapshot must fit in one scratch page");
 
-/* Keep the process list off the single-page kernel stack. */
+#ifdef B_C_FS_MOUNT
+/*
+ * B-owned SYS_OPEN adapter.  C owns path lookup and file construction;
+ * B only copies the user path, requests a C-owned file object, and installs
+ * that reference into the current process FD table.
+ *
+ * The current C public cwd-aware API supports opening existing regular files
+ * only.  O_CREATE/O_TRUNC are rejected until C publishes matching cwd-aware
+ * operations; do not emulate them by reaching into C inode internals.
+ */
+static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace || !p->cwd)
+        return -EINVAL;
+    if (raw_flags > UINT32_MAX)
+        return -EINVAL;
+
+    uint32_t flags = (uint32_t)raw_flags;
+    const uint32_t allowed = 3u | O_CREATE | O_TRUNC;
+    if (flags & ~allowed)
+        return -EINVAL;
+
+    uint32_t access = flags & 3u;
+    if (access == 3u || ((flags & O_TRUNC) && access == O_RDONLY))
+        return -EINVAL;
+    if (flags & (O_CREATE | O_TRUNC))
+        return -ENOTSUP;
+
+    char path[128];
+    int err = copyinstr(p->aspace, path, user_path, sizeof(path));
+    if (err)
+        return err;
+    if (!path[0])
+        return -EINVAL;
+
+    size_t component = 0;
+    for (size_t i = 0; path[i]; ++i) {
+        component = path[i] == '/' ? 0 : component + 1;
+        if (component > 27) return -ENAMETOOLONG;
+    }
+    uint32_t mode = access == O_RDONLY ? FS_FILE_READ :
+                    access == O_WRONLY ? FS_FILE_WRITE :
+                    (FS_FILE_READ | FS_FILE_WRITE);
+    struct file *f = NULL;
+    err = fs_open_at(p->cwd, path, mode, &f);
+    if (err)
+        return err;
+    if (!f)
+        return -EIO;
+
+    int fd = fd_install(p, f);
+    if (fd < 0) {
+        file_put(f);
+        return fd;
+    }
+    return fd;
+}
+
+static int64_t sys_pipe(uint64_t user_fds)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace) return -EINVAL;
+
+    /* Validate the complete output before allocating or publishing resources. */
+    int err = uaccess_check(p->aspace, user_fds,
+                            2 * sizeof(int32_t), U_WRITE);
+    if (err) return err;
+
+    int fds[2];
+    err = fd_reserve_pair(p, fds);
+    if (err) return err;
+
+    struct file *read_end = NULL, *write_end = NULL;
+    err = pipe_create(&read_end, &write_end);
+    if (err) {
+        fd_cancel_pair(p, fds);
+        return err;
+    }
+
+    int32_t result_fds[2] = { fds[0], fds[1] };
+    err = copyout(p->aspace, user_fds, result_fds, sizeof(result_fds));
+    if (err) {
+        file_put(read_end);
+        file_put(write_end);
+        fd_cancel_pair(p, fds);
+        return err;
+    }
+
+    /* Reservations make this an all-or-nothing publication. */
+    err = fd_publish_pair(p, fds, read_end, write_end);
+    if (err) {
+        file_put(read_end);
+        file_put(write_end);
+        fd_cancel_pair(p, fds);
+        return err;
+    }
+    return 0;
+}
+
+static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
+    struct file *f = fd_get(p, (int)fd);
+    if (!f) return -EBADF;
+    int err = 0;
+    size_t done = 0;
+    void *buf = NULL;
+    // Validate access direction even on zero-length requests. V1 guarantees
+    // no offset or blocking side effect for a zero byte transfer.
+    {
+        char dummy;
+        err = writing ? file_write(f, &dummy, 0) : file_read(f, &dummy, 0);
+        if (err || !n) goto out;
+    }
+    if (n > INT64_MAX) {
+        err = -EINVAL;
+        goto out;
+    }
+    err = uaccess_check(p->aspace, addr, n, writing ? U_READ : U_WRITE);
+    if (err) goto out;
+    buf = page_alloc();
+    if (!buf) {
+        err = -ENOMEM;
+        goto out;
+    }
+    while (done < n) {
+        size_t len = n - done > 2048 ? 2048 : n - done;
+        if (writing) {
+            err = copyin(p->aspace, buf, addr + done, len);
+            if (err) break;
+        }
+        ssize_t r = writing ? file_write(f, buf, len) : file_read(f, buf, len);
+        if (r <= 0) {
+            err = r;
+            break;
+        }
+        if (!writing && copyout(p->aspace, addr + done, buf, r)) {
+            page_free(buf);
+            file_put(f);
+            uart_puts("read: validated mapping lost\n");
+            proc_fault(1);
+        }
+        done += r;
+        if ((size_t)r < len) break;
+    }
+out:
+    if (buf) page_free(buf);
+    file_put(f);
+    return done ? (int64_t)done : err;
+}
+#endif
+
 static int64_t sys_ps(uint64_t dst, uint64_t cap)
 {
     struct proc *p = proc_current();
@@ -24,6 +182,8 @@ static int64_t sys_ps(uint64_t dst, uint64_t cap)
         return -EINVAL;
     if (!cap)
         return 0;
+    if (cap > SIZE_MAX / sizeof(struct procinfo_v1))
+        return -EOVERFLOW;
     struct procinfo_v1 *buf = page_alloc();
     if (!buf)
         return -ENOMEM;
@@ -129,28 +289,39 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = proc_uptime_ticks();
         break;
     case SYS_OPEN:
-        /* 9: open - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = (uint64_t)sys_open(tf->a0, tf->a1);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_READ:
-        /* 10: read - TODO: v0.2 */
-        tf->a0 = enosys;
-        break;
     case SYS_WRITE:
-        /* 11: write - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = sys_io(tf->a0, tf->a1, tf->a2, tf->a7 == SYS_WRITE);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_CLOSE:
-        /* 12: close - TODO: v0.2 */
-        tf->a0 = enosys;
-        break;
     case SYS_DUP:
-        /* 13: dup - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        if (tf->a0 >= NOFILE)
+            tf->a0 = (uint64_t)(int64_t)-EBADF;
+        else
+            tf->a0 = (uint64_t)(int64_t)(tf->a7 == SYS_CLOSE ?
+                fd_close(proc_current(), (int)tf->a0) :
+                fd_dup(proc_current(), (int)tf->a0));
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_PIPE:
-        /* 14: pipe - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = (uint64_t)sys_pipe(tf->a0);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_MKDIR:
         /* 15: mkdir - TODO: v0.2 */
@@ -161,8 +332,21 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = enosys;
         break;
     case SYS_CHDIR:
-        /* 17: chdir - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        {
+            struct proc *p = proc_current();
+            if (p == NULL || p->aspace == NULL) {
+                tf->a0 = (uint64_t)(int64_t)-EINVAL;
+                break;
+            }
+            char path[128];
+            int rc = copyinstr(p->aspace, path, tf->a0, sizeof path);
+            tf->a0 = rc ? (uint64_t)(int64_t)rc :
+                           (uint64_t)(int64_t)proc_chdir(p, path);
+        }
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_FSTAT:
         /* 18: fstat - TODO: v0.2 */

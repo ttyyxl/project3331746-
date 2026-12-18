@@ -34,14 +34,18 @@ def check_elf(data):
             continue
         require(filesz <= memsz, "filesz exceeds memsz")
         region(off, filesz)
+        require(perm and perm & ~7 == 0 and perm & 3 != 3, "invalid/W+X segment")
+        require(not perm & 2 or perm & 4, "writable segment must be readable")
+        require(not align or not (align & (align - 1)), "invalid segment alignment")
+        # GNU ld may leave an empty RW placeholder at VA zero. It maps no page.
+        if not memsz:
+            continue
         require(0x1000 <= va and va + memsz <= 0x3fffb000,
                 "segment outside user range or overlaps stack guard")
-        require(perm & ~7 == 0 and perm & 3 != 3, "invalid/W+X segment")
-        require(not perm & 2 or perm & 4, "writable segment must be readable")
-        require(align in (0, 1) or (align & (align - 1) == 0 and va % align == off % align),
+        require(align in (0, 1) or va % align == off % align,
                 "invalid segment alignment")
         for old_va, old_end, _ in loads:
-            require(memsz == 0 or old_end == old_va or va >= old_end or va + memsz <= old_va,
+            require(va // 4096 > (old_end - 1) // 4096 or (va + memsz - 1) // 4096 < old_va // 4096,
                     "overlapping load segments")
         loads.append((va, va + memsz, perm))
     require(any(start <= entry < end and perm & 1 for start, end, perm in loads),

@@ -295,7 +295,21 @@ static void check_failure_rollback(void)
 static void check_argument_limit(void)
 {
     reset_case();
-    for (unsigned i = 0; i < 33; ++i)
+    for (unsigned i = 0; i < 16; ++i)
+        put_u64(0x1000 + (uint64_t)i * 8, 0x2000);
+    memset(old_user_memory + (0x2000 - OLD_USER_BASE), 'x', 127);
+    if (proc_exec_image(test_image, sizeof(test_image), 0x1000) != 0)
+        panic("exec host: 16 strings at 2048 bytes");
+
+    reset_case();
+    put_u64(0x1000, 0x2000);
+    memset(old_user_memory + (0x2000 - OLD_USER_BASE), 'x', 2048);
+    if (proc_exec_image(test_image, sizeof(test_image), 0x1000) != -EFBIG ||
+        current.aspace != &old_aspace || load_calls || scratch_busy)
+        panic("exec host: string budget including NUL");
+
+    reset_case();
+    for (unsigned i = 0; i < 17; ++i)
         put_u64(0x1000 + (uint64_t)i * 8, 0x2000);
     memcpy(old_user_memory + (0x2000 - OLD_USER_BASE), "x", 2);
     if (proc_exec_image(test_image, sizeof(test_image), 0x1000) != -EFBIG ||

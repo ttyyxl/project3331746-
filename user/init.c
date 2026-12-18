@@ -572,7 +572,7 @@ fail:
 /*
  * Exercise the production orphan path:
  * INIT -> child -> grandchild. The child exits without waiting for its own
- * child, so the grandchild must become an orphan and be auto-reaped after exit.
+ * child, so the grandchild must be adopted and waited for by INIT.
  */
 static int run_orphan_reap_probe(pid_t parent_pid)
 {
@@ -616,7 +616,7 @@ static int run_orphan_reap_probe(pid_t parent_pid)
                 found_parent)
                 return 5;
             found_parent = true;
-        } else if (snapshot[i].ppid == 0 && orphan_pid == 0 &&
+        } else if (snapshot[i].ppid == parent_pid && orphan_pid == 0 &&
                    valid_process_record(&snapshot[i])) {
             orphan_pid = snapshot[i].pid;
         } else {
@@ -631,6 +631,9 @@ static int run_orphan_reap_probe(pid_t parent_pid)
     if (sleep(B03_ORPHAN_PARENT_SLEEP_TICKS) < 0)
         return 8;
 
+    if (wait(&child_status) != orphan_pid || child_status != 232 ||
+        wait(0) != -ECHILD)
+        return 10;
     count = ps(snapshot, 4);
     if (count != 1 ||
         !valid_init_running_record(&snapshot[0], parent_pid))

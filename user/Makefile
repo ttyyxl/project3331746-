@@ -17,11 +17,12 @@ LDFLAGS := $(TARGET_FLAGS) -nostdlib -static -no-pie \
 
 .DEFAULT_GOAL := all
 .PHONY: all check inspect embed clean
+$(OUT)/shell.o: CPPFLAGS += -DSH_FILES
 $(OUT)/shell.o: shell.c include/shell.h include/ulib.h | $(OUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(OUT)/sh.elf: $(OUT)/crt0.o $(OUT)/shell.o sh.c $(OUT)/ulib.o user.ld
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/shell.o sh.c $(OUT)/ulib.o -o $@
+$(OUT)/sh.elf: $(OUT)/crt0.o $(OUT)/shell.o foreground.c sh.c $(OUT)/ulib.o user.ld
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/shell.o foreground.c sh.c $(OUT)/ulib.o -o $@
 
 all: $(OUT)/sh.elf $(OUT)/init.elf $(OUT)/syscall_probe.elf
 
@@ -63,6 +64,22 @@ $(OUT)/init_blob.o: $(OUT)/init.elf
 	$(OBJCOPY) --rename-section .data=.rodata.user_init,alloc,load,readonly,data,contents $@
 
 clean:
-	rm -f "$(OUT)/sh.elf" "$(OUT)/shell.o" "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
+	rm -f $(PROGRAMS) "$(OUT)/sh.elf" "$(OUT)/shell.o" "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
 	      "$(OUT)/syscall_probe.o" "$(OUT)/init.elf" \
 	      "$(OUT)/syscall_probe.elf" "$(OUT)/init_blob.o"
+
+COMMANDS := ls cat echo mkdir rm ps wc
+PROGRAMS := $(addprefix $(OUT)/bin/,$(COMMANDS) init sh)
+all: $(PROGRAMS)
+check: check-programs
+.PHONY: check-programs
+check-programs: $(PROGRAMS)
+	@for elf in $^; do echo "$$elf"; $(PYTHON) ../tools/check_user_elf.py "$$elf" || exit 1; done
+$(OUT)/bin:
+	mkdir -p $@
+$(OUT)/bin/init: service.c $(OUT)/crt0.o $(OUT)/ulib.o user.ld | $(OUT)/bin
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $< $(OUT)/ulib.o -o $@
+$(OUT)/bin/sh: $(OUT)/sh.elf | $(OUT)/bin
+	cp $< $@
+$(OUT)/bin/%: commands.c $(OUT)/crt0.o $(OUT)/ulib.o user.ld | $(OUT)/bin
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $< $(OUT)/ulib.o -o $@

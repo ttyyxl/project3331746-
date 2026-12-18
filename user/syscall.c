@@ -33,6 +33,61 @@ static int64_t syscall6(uint64_t number,
     return (int64_t)a0;
 }
 
+int exec(const char *path, char *const argv[])
+{
+    return (int)syscall6(SYS_EXEC, (uintptr_t)path, (uintptr_t)argv, 0, 0, 0, 0);
+}
+
+int open(const char *path, int flags)
+{
+    return (int)syscall6(SYS_OPEN, (uintptr_t)path, flags, 0, 0, 0, 0);
+}
+
+ssize_t read(int fd, void *buf, size_t n)
+{
+    return (ssize_t)syscall6(SYS_READ, fd, (uintptr_t)buf, n, 0, 0, 0);
+}
+
+ssize_t write(int fd, const void *buf, size_t n)
+{
+    return (ssize_t)syscall6(SYS_WRITE, fd, (uintptr_t)buf, n, 0, 0, 0);
+}
+
+int pipe(int fds[2])
+{
+    return (int)syscall6(SYS_PIPE, (uintptr_t)fds, 0, 0, 0, 0, 0);
+}
+
+int mkdir(const char *path)
+{
+    return (int)syscall6(SYS_MKDIR, (uintptr_t)path, 0, 0, 0, 0, 0);
+}
+
+int unlink(const char *path)
+{
+    return (int)syscall6(SYS_UNLINK, (uintptr_t)path, 0, 0, 0, 0, 0);
+}
+
+int chdir(const char *path)
+{
+    return (int)syscall6(SYS_CHDIR, (uintptr_t)path, 0, 0, 0, 0, 0);
+}
+
+int fstat(int fd, struct stat_v1 *out)
+{
+    return (int)syscall6(SYS_FSTAT, fd, (uintptr_t)out, 0, 0, 0, 0);
+}
+
+ssize_t getdents(int fd, struct dirent_v1 *out, size_t cap)
+{
+    return (ssize_t)syscall6(SYS_GETDENTS, fd, (uintptr_t)out, cap, 0, 0, 0);
+}
+
+int fsstat(struct fsstat_v1 *out)
+{
+    return (int)syscall6(SYS_FSSTAT, (uintptr_t)out, 0, 0, 0, 0, 0);
+}
+
 ssize_t sh_read(int fd, void *buf, size_t count)
 {
     return (ssize_t)syscall6(SYS_READ, fd, (uintptr_t)buf, count, 0, 0, 0);
@@ -41,6 +96,16 @@ ssize_t sh_read(int fd, void *buf, size_t count)
 ssize_t sh_write(int fd, const void *buf, size_t count)
 {
     return (ssize_t)syscall6(SYS_WRITE, fd, (uintptr_t)buf, count, 0, 0, 0);
+}
+
+int dup(int fd)
+{
+    return (int)syscall6(SYS_DUP, fd, 0, 0, 0, 0, 0);
+}
+
+int close(int fd)
+{
+    return (int)syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
 }
 
 pid_t getpid(void)

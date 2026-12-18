@@ -34,6 +34,19 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             "ps": "SYS_PS",
             "meminfo": "SYS_MEMINFO",
             "exit": "SYS_EXIT",
+            "exec": "SYS_EXEC",
+            "open": "SYS_OPEN",
+            "read": "SYS_READ",
+            "write": "SYS_WRITE",
+            "close": "SYS_CLOSE",
+            "dup": "SYS_DUP",
+            "pipe": "SYS_PIPE",
+            "mkdir": "SYS_MKDIR",
+            "unlink": "SYS_UNLINK",
+            "chdir": "SYS_CHDIR",
+            "fstat": "SYS_FSTAT",
+            "getdents": "SYS_GETDENTS",
+            "fsstat": "SYS_FSSTAT",
         }
         for function, number in expected.items():
             with self.subTest(function=function):
@@ -162,7 +175,7 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             "pid_t grandchild = fork()",
             "sleep(B03_ORPHAN_SLEEP_TICKS)",
             "exit(233)",
-            "snapshot[i].ppid == 0",
+            "snapshot[i].ppid == parent_pid", "wait(&child_status) != orphan_pid",
             "sleep(B03_ORPHAN_PARENT_SLEEP_TICKS)",
             "orphan_pid <= child",
         ):

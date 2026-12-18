@@ -235,6 +235,10 @@ int main(void)
     ps.a0 = 4096;
     ps.a1 = UINT64_MAX;
     syscall_dispatch(&ps);
+    require((int64_t)ps.a0 == -EOVERFLOW && !pages, "PS byte count overflow");
+    ps.a0 = 4096;
+    ps.a1 = NPROC + 1;
+    syscall_dispatch(&ps);
     require(ps.a0 == NPROC && !pages, "bounded PS and scratch release");
     ps.a0 = 0;
     syscall_dispatch(&ps);

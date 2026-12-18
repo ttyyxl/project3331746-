@@ -6,10 +6,11 @@
 #include <kernel/panic.h>
 #include <uapi/errno.h>
 
-#define EXEC_MAX_ARGC 32U
+#define EXEC_MAX_ARGC 16U
 #define EXEC_ARGV_SLOTS (EXEC_MAX_ARGC + 1U)
 #define EXEC_ARGV_BYTES (EXEC_ARGV_SLOTS * sizeof(uint64_t))
-#define EXEC_ARG_STRING_CAP (PAGE_SIZE - EXEC_ARGV_BYTES)
+#define EXEC_ARG_STRING_CAP 2048U
+_Static_assert(EXEC_ARGV_BYTES + EXEC_ARG_STRING_CAP <= PAGE_SIZE, "argv scratch");
 #define EXEC_USER_STACK_PAGES 4UL
 #define EXEC_USER_STACK_TOP 0x40000000UL
 
@@ -22,7 +23,7 @@ static size_t bounded_strlen(const char *s, size_t cap)
 }
 
 /* Snapshot all argv pointers and strings before the old address space can be
- * replaced.  The scratch page stores offsets in its first 33 words and the
+ * replaced.  The scratch page stores offsets in its first 17 words and the
  * packed NUL-terminated strings in the remainder. */
 static int snapshot_argv(struct aspace *old_as, uint64_t argv_user,
                          uint64_t *offsets, char *strings,

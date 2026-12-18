@@ -19,6 +19,7 @@ struct console {
     int (*put)(const char *);
     int spawn;
 };
+int sh_foreground(struct script *);
 int sh_parse(const char *, struct script *);
 int sh_run(const char *, const struct console *);
 int sh_loop(const struct console *);

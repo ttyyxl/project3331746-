@@ -129,6 +129,7 @@ struct proc {
     void *kstack;
     struct inode *cwd;
     struct file *fds[NOFILE];
+    uint16_t fd_reserved; /* B-owned unpublished FD slots, protected by fd_lock */
     uint64_t user_ticks;
     uint64_t context_switches;
     uint64_t user_bytes;

@@ -1,9 +1,14 @@
 """Run in Ubuntu after applying overlay. Never reuse an evidence directory."""
 from pathlib import Path
+import argparse
 import hashlib, re, shutil, subprocess as sp, tempfile
 
 root = Path(__file__).resolve().parents[1]
-out = Path(tempfile.mkdtemp(prefix="b-closure-", dir=root.parent))
+parser = argparse.ArgumentParser(description="B standalone verification (no mounted BC disk)")
+parser.add_argument("--out-parent", type=Path, default=root / "build")
+args = parser.parse_args()
+args.out_parent.mkdir(exist_ok=True, parents=True)
+out = Path(tempfile.mkdtemp(prefix="b-closure-", dir=args.out_parent.resolve()))
 print(out, flush=True)
 work = out / "source"
 work.mkdir()
@@ -70,6 +75,8 @@ for mode, tag, extra, required in [
         hdr = run(tag+"-"+elf.name+".txt",["riscv64-unknown-elf-readelf","-h","-l",str(elf)])
         if "ELF64" not in hdr or "RISC-V" not in hdr:
             failures.append(str(elf))
+    if run(tag+".undefined",["riscv64-unknown-elf-nm","-u",str(kernel)]).strip():
+        failures.append(tag+" unresolved symbols")
     symbols = run(tag+".nm",["riscv64-unknown-elf-nm",str(kernel)])
     for name in ("mutex_lock","mutex_unlock","pipe_core_create","pipe_read","pipe_write","pipe_end_close"):
         if not re.search(r" [Tt] "+name+r"$",symbols,re.M):
