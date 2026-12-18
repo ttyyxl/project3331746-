@@ -206,6 +206,13 @@ ifeq ($(MODE),config-probe)
 SOURCES := arch/riscv/entry.S arch/riscv/irq.c arch/riscv/trampoline.S kernel/uart.c kernel/panic.c drivers/boot_config.c tests/boot_config_probe.c
 endif
 
+ifeq ($(WRITE_CONTEXT_VERIFY),1)
+ifneq ($(MODE),block-write-trace)
+$(error WRITE_CONTEXT_VERIFY requires MODE=block-write-trace)
+endif
+CFLAGS += -DTEST_WRITE_CONTEXT
+endif
+
 .PHONY: all run clean
 all: $(KERNEL)
 

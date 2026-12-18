@@ -1,0 +1,12 @@
+{
+  "Makefile": "8eb5d27e60458560a47399eb6c9f1f1236b3e769874409ae6a20def35d80c64c",
+  "drivers/block_write_test.c": "b22b9d5ebd561a09ae807f28bcfe0885f7a8e3c31ef8b216daa60a3535573c1e",
+  "drivers/trace.c": "edfac1583102c4e7a24d320b1c0bbbb0fcdb9f50e569fcea974c1139529c4580",
+  "drivers/virtio_blk.c": "df145ff547b02609ed0deffd916480c626ecee7985370bf924a82603d04698a8",
+  "include/kernel/block.h": "eb6208aa6e430a16aa2e49664b3a2f4fd0e486cc13b61f2b145e64a2a95cabe7",
+  "include/kernel/trace.h": "897aae6306003562b48ba532872d47095bda9dab7c0a13476c94cb0c03978276",
+  "tests/runtime_trace_context_host.c": "cc97da122f3697b94f986fea3d6a6a0e549b3e533aa52cb4dfa94152b3f15f8e",
+  "tests/runtime_trace_host.c": "c51666417886e13fb7251e9a1c65ec5d71d826a2bf77f8f1edd4552dc098c831",
+  "tests/runtime_trace_tx_host.c": "17b7001bf5cf0ce400fc0b155dda89634b30078b107707f2bdebdce03e6bb1b9",
+  "docs/handoff/A_P4_RUNTIME_TRACE_CANDIDATE.md": "0e24be728e8bdcd55b1cf547c414925aa3d322177cea15a0916557dd54dfca2d"
+}

@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <kernel/arch.h>
 #include <kernel/block.h>
+#include <kernel/trace.h>
 #include <kernel/mm.h>
 #include <kernel/panic.h>
 #include <uapi/errno.h>
@@ -256,8 +257,13 @@ static uint64_t block_time(void)
 }
 
 static int block_transfer(blkno_t bno, void *dst512,
-                          const void *src512, int writing)
+                          const void *src512, int writing,
+                          enum trace_write_phase phase, uint64_t txn_id)
 {
+#ifndef CONFIG_BLOCK_TRACE
+    (void)phase;
+    (void)txn_id;
+#endif
     uint64_t irq = arch_irq_save();
     uint64_t satp, sources;
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
@@ -351,7 +357,7 @@ static int block_transfer(blkno_t bno, void *dst512,
             arch_irq_restore(irq);
 #ifdef CONFIG_BLOCK_TRACE
             if (writing)
-                trace_write_error((uint64_t)bno, -EIO);
+                trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
 #endif
             return -EIO;
         }
@@ -367,7 +373,7 @@ static int block_transfer(blkno_t bno, void *dst512,
             arch_irq_restore(irq);
 #ifdef CONFIG_BLOCK_TRACE
             if (writing)
-                trace_write_error((uint64_t)bno, -ETIMEDOUT);
+                trace_write_error_ctx((uint64_t)bno, -ETIMEDOUT, phase, txn_id);
 #endif
             return -ETIMEDOUT;
         }
@@ -393,7 +399,7 @@ static int block_transfer(blkno_t bno, void *dst512,
         disk.ready = 0;
 #ifdef CONFIG_BLOCK_TRACE
         if (writing)
-            trace_write_error((uint64_t)bno, -EIO);
+            trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
 #endif
         arch_irq_restore(irq);
         return -EIO;
@@ -411,7 +417,7 @@ static int block_transfer(blkno_t bno, void *dst512,
         arch_irq_restore(irq);
 #ifdef CONFIG_BLOCK_TRACE
         if (writing)
-            trace_write_error((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO);
+            trace_write_error_ctx((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO, phase, txn_id);
 #endif
         return result == 2 ? -ENOTSUP : -EIO;
     }
@@ -419,7 +425,7 @@ static int block_transfer(blkno_t bno, void *dst512,
         disk.ready = 0;
 #ifdef CONFIG_BLOCK_TRACE
         if (writing)
-            trace_write_error((uint64_t)bno, -EIO);
+            trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
 #endif
         arch_irq_restore(irq);
         return -EIO;
@@ -427,7 +433,7 @@ static int block_transfer(blkno_t bno, void *dst512,
 
 #ifdef CONFIG_BLOCK_TRACE
     if (writing)
-        trace_write_ok((uint64_t)bno, memory + 512);
+        trace_write_ok_ctx((uint64_t)bno, memory + 512, phase, txn_id);
 #endif
 
     if (!writing) {
@@ -445,12 +451,21 @@ static int block_transfer(blkno_t bno, void *dst512,
 
 int block_read(blkno_t bno, void *dst512)
 {
-    return block_transfer(bno, dst512, NULL, 0);
+    return block_transfer(bno, dst512, NULL, 0, TRACE_PHASE_NONE, 0);
 }
 
 int block_write(blkno_t bno, const void *src512)
 {
-    return block_transfer(bno, NULL, src512, 1);
+    return block_transfer(bno, NULL, src512, 1, TRACE_PHASE_NONE, 0);
+}
+
+int block_write_ctx(blkno_t bno, const void *src512,
+                    enum trace_write_phase phase, uint64_t txn_id)
+{
+    /* Reject invalid context before submitting any request or trace output. */
+    if ((unsigned)phase > (unsigned)TRACE_PHASE_RECOVERY_CLEAR)
+        return -EINVAL;
+    return block_transfer(bno, NULL, src512, 1, phase, txn_id);
 }
 
 int block_flush(void)

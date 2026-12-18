@@ -51,7 +51,13 @@ void block_write_selftest(void)
             source[i] = (uint8_t)(iteration * 29 + i * 7 + 11);
             result[i] = 0xa5;
         }
+#ifdef TEST_WRITE_CONTEXT
+        if (block_write_ctx(sector, source,
+                            (enum trace_write_phase)(iteration % 9),
+                            iteration % 9 ? 42 : 0) != 0)
+#else
         if (block_write(sector, source) != 0)
+#endif
             panic("public block_write failed");
         if (block_read(sector, result) != 0)
             panic("write test readback failed");
