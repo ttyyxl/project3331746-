@@ -42,6 +42,9 @@ int main(void)
     CHECK(sh_loop(&io)==0 && !strcmp(text,"a b\nc d\nhelp echo ps meminfo uptime\n"));
     CHECK(sh_run("missing",&io)==127);
     CHECK(sh_run("echo bad >f",&io)==-38 && !strstr(text,"bad"));
+    text[0]=0;
+    line="echo ox\bk\recho xy\177z\r\necho done\r";
+    CHECK(sh_loop(&io)==0 && !strcmp(text,"ok\nxz\ndone\n"));
     puts("Shell host PASS");
     return 0;
 }

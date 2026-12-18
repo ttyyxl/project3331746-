@@ -2,6 +2,7 @@
 #include <kernel/fd.h>
 #include <kernel/exec.h>
 #include <kernel/fs.h>
+#include <kernel/pipe.h>
 #include <kernel/uart.h>
 #endif
 #include <kernel/proc.h>

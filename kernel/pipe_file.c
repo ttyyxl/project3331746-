@@ -20,12 +20,14 @@ int pipe_create(struct file **read_end, struct file **write_end)
 
     struct file *r = 0, *w = 0;
     err = file_new_pipe(p, 0, &r);
+    if (!err && !r) err = -EIO;
     if (err) {
         pipe_end_close(p, false);
         pipe_end_close(p, true);
         return err;
     }
     err = file_new_pipe(p, 1, &w);
+    if (!err && !w) err = -EIO;
     if (err) {
         file_put(r);          /* closes the read endpoint */
         pipe_end_close(p, true); /* close the unpublished write endpoint */

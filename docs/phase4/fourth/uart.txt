@@ -1,0 +1,25 @@
++ out=build/b44uart
++ tree=build/b44uart/tree
++ mkdir -p build/b44uart
++ mkdir build/b44uart/tree
++ git archive 6ca4f06 Makefile arch include kernel mm drivers tools tests user
++ tar -x -C build/b44uart/tree
++ git archive 721d762 arch/riscv/kernel_irq.c arch/riscv/proc_user_trap.c arch/riscv/user_return.c include/kernel/uart_rx.h kernel/main.c kernel/uart_rx.c mm/kvm.c
++ tar -x -C build/b44uart/tree
++ cp user/shell.c build/b44uart/tree/user/
++ cp tests/shell_guest.c tests/b4_uart.mk tests/b4_uart.c build/b44uart/tree/tests/
++ make -C build/b44uart/tree -f Makefile -f tests/b4_uart.mk MODE=phase3 B_VERIFY=1 all
+make: Entering directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b44uart/tree'
+mkdir -p build/phase3-verify
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include -DB_VERIFY -DB_UART_TEST -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c user/shell.c tests/shell_guest.c user/syscall.c -o build/phase3-verify/init.elf
+mkdir -p build/phase3-verify
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_VERIFY -DINIT_ELF_PATH='"build/phase3-verify/init.elf"' -DCONFIG_UART_RX -DUART_RX_VERIFY -Wl,--wrap=syscall_dispatch -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-verify/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c tests/b_verify.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/uart_rx.c tests/b4_uart.c -o build/phase3-verify/kernel.elf
+make: Leaving directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b44uart/tree'
++ python3 -B tests/b4_uart.py build/b44uart
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-chardev', 'socket,id=line,fd=4', '-serial', 'chardev:line', '-qmp', 'stdio', '-kernel', 'build/b44uart/tree/build/phase3-verify/kernel.elf']
+sent 0 QEMU exit -9
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b4_uart.py", line 26, in <module>
+    raise RuntimeError('missing terminal invariant')
+RuntimeError: missing terminal invariant
+1

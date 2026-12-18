@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #define PIPE_CAP 512
 struct pipe;
+struct file;
+int pipe_create(struct file **read_end, struct file **write_end);
 /* Creates one read and one write endpoint. The caller must retain its
  * endpoint through I/O. Only final endpoint puts call pipe_end_close.
  * File ownership and pipe_create(file**,file**) belong in the adapter. */

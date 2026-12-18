@@ -19,7 +19,6 @@ void file_put(struct file *f);
 int fs_open_at(struct inode *cwd, char *path, uint32_t mode, struct file **out);
 ssize_t file_read(struct file *f, void *kbuf, size_t n);
 ssize_t file_write(struct file *f, const void *kbuf, size_t n);
-int pipe_create(struct file **read_end, struct file **write_end);
 int file_new_pipe(struct pipe *p, bool write_end, struct file **out);
 int fs_isdir(struct inode *ip);                   // B 的 chdir 判目录用，避免跨模块直读 disk_inode
 #ifdef B_FS_V1

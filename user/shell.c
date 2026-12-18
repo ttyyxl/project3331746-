@@ -193,10 +193,25 @@ int sh_loop(const struct console *io)
     if (!io || !io->get || !io->put)
         return -EINVAL;
     char line[SH_LINE];
+    int after_cr = 0;
     int status = 0;
     for (;;) {
         int n = 0, ch, overflow = 0;
-        while ((ch = io->get()) >= 0 && ch != '\n') {
+        while ((ch = io->get()) >= 0) {
+            if (after_cr) {
+                after_cr = 0;
+                if (ch == '\n') continue;
+            }
+            if (ch == '\r' || ch == '\n') {
+                after_cr = ch == '\r';
+                break;
+            }
+            /* Raw UART supplies both BS and DEL. Never revive an invalid
+             * or overlong command by erasing its trailing bytes. */
+            if (ch == '\b' || ch == 127) {
+                if (n && !overflow) --n;
+                continue;
+            }
             if (ch == 0 || n == SH_LINE-1)
                 overflow = 1;
             else

@@ -33,7 +33,28 @@ def recovery(events):
         check(e['event'] in ('WRITE_OK','MODEL_FENCE','FLUSH_OK'), 'non-recovery event')
         if e['event']=='WRITE_OK':
             check(e['phase'] in ('RECOVERY_HOME','RECOVERY_CLEAR'), 'ordinary write')
-    return events[-2]
+    end = events[-2]
+    # A failed recovery may legitimately stop midway. For a successful
+    # replay V1 requires unique home blocks, fence, clear and final fence.
+    check(type(end.get('result')) is int, 'missing recovery result')
+    if end['result'] == 0:
+        check(type(end.get('replayed_blocks')) is int, 'missing replay count')
+        state = events[1]['commit_state']
+        writes = [e for e in events if e['event']=='WRITE_OK']
+        if state=='empty':
+            check(not writes and end['replayed_blocks']==0,'empty commit replayed')
+        else:
+            check(state=='valid' and 2<=len(writes)<=17,'invalid replay size')
+            homes, clear = writes[:-1], writes[-1]
+            check(clear['phase']=='RECOVERY_CLEAR' and clear['block']==2,'missing commit clear')
+            check(all(e['phase']=='RECOVERY_HOME' and 20<=e['block']<32768 for e in homes)
+                  and len({e['block'] for e in homes})==len(homes)==end['replayed_blocks'],
+                  'home ownership or count')
+            phases = [e.get('phase',e['event']) for e in events[2:-2]]
+            last_home = len(phases)-1-phases[::-1].index('RECOVERY_HOME')
+            check('MODEL_FENCE' in phases[last_home+1:phases.index('RECOVERY_CLEAR')]
+                  and phases[-1]=='MODEL_FENCE','missing recovery fence')
+    return end
 
 
 def sample(folder, image, digest, expected, m, k, count):
@@ -55,6 +76,8 @@ def sample(folder, image, digest, expected, m, k, count):
         events,writes = boot(folder,kernel,disk,m['mode'],m['scenario'],m['workload_sha256'],
                              'recovery-only',m['run_id'])
         verify_disk(folder/'input.img',writes,disk)
+        if any(e.get('phase')=='RECOVERY_CLEAR' for e in events):
+            check(writes and writes[-1]==(2,bytes(512)), 'commit not zeroed')
         result['status']='RECOVERY_FAIL'
         end = recovery(events)
         check(end['result']==0,'recovery failed')
@@ -95,8 +118,13 @@ def sample(folder, image, digest, expected, m, k, count):
         if disk.exists():
             result['recovered_image_sha256']=sha(disk)
         if (folder/'manifest.json').exists():
-            launch = load(folder/'manifest.json')
-            result.update(recovery_boot_id=launch['boot_id'], recovery_exit=launch['qemu_exit'])
+            try:
+                launch = load(folder/'manifest.json')
+                result.update(recovery_boot_id=launch['boot_id'], recovery_exit=launch['qemu_exit'])
+            except (OSError,KeyError,TypeError,ValueError) as exc:
+                result.update(status='ENV_ERROR',detail=str(exc))
+        if result['status']=='PASS' and not m.get('host_fixture') and not result['recovery_boot_id']:
+            result.update(status='ENV_ERROR',detail='missing recovery boot')
         if time.monotonic()-start > 120:
             result['status']='TIMEOUT'
         result.update(duration_ms=int(1000*(time.monotonic()-start)),
@@ -154,6 +182,7 @@ def main(second=False):
     try:
         if second:
             m = load(a.run/'manifest.json')
+            check(type(m['requested']) is int and m['requested']>0,'empty parent run')
             a.out.mkdir(parents=True)
             statuses = []
             for k in range(m['requested']):
@@ -161,7 +190,9 @@ def main(second=False):
                 sub = a.out/f'original-{k}'
                 try:
                     r = load(parent/'result.json')
-                    check('recovery_writes' in r,'no recovery trace')
+                    check(r['cut_index']==k and r['scenario']==m['scenario'],'parent identity')
+                    check(type(r.get('recovery_writes')) is int and r['recovery_writes']>=0,
+                          'no recovery trace')
                     check(sha(parent/'trace.txt')==r['trace_sha256'] and
                           sha(parent/'expect.json')==r['expected_sha256'],'parent changed')
                     prefixes(parent/'input.img',parent/'trace.txt',sub/'cuts',r['input_image_sha256'])
@@ -171,7 +202,7 @@ def main(second=False):
                     child = dict(m,parent_sha256=final,original_cut=k,parent_status=r['status'])
                     statuses.extend(execute(sub/'results',sub/'cuts',child,
                                     [load(parent/'expect.json')]*(r['recovery_writes']+1)))
-                except (ValueError,KeyError,OSError) as e:
+                except (ValueError,KeyError,OSError,TypeError,IndexError,AttributeError) as e:
                     sub.mkdir(exist_ok=True)
                     save(sub/'blocked.json',dict(cut=k,detail=str(e)))
                     statuses.append('TRACE_INVALID')
@@ -195,5 +226,5 @@ def main(second=False):
             expectations = oracle(events,load(a.expect)['allowed_states'],m['mode'])
             statuses = execute(a.out,a.cuts,m,expectations)
         return 2 if 'ENV_ERROR' in statuses else int(any(s!='PASS' for s in statuses))
-    except (ValueError,KeyError,TypeError,OSError) as e:
+    except (ValueError,KeyError,TypeError,OSError,IndexError,AttributeError) as e:
         p.error(str(e))

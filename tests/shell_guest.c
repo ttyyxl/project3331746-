@@ -29,6 +29,16 @@ static int contains(const char *s)
     }
     return 0;
 }
+#ifdef B_UART_TEST
+static int raw(void)
+{
+    register long nr __asm__("a7") = 0x7000;
+    register long result __asm__("a0");
+    __asm__ volatile("ecall" : "=r"(result) : "r"(nr) : "memory");
+    return (int)result;
+}
+#endif
+
 int shell_guest(void)
 {
     /* Isolated INIT, after the original heap was restored. Check both
@@ -46,6 +56,12 @@ int shell_guest(void)
         meminfo(&after) || after.free_pages != before.free_pages ||
         after.allocated_pages != before.allocated_pages)
         return 7;
+#ifdef B_UART_TEST
+    struct console tty = {raw, put, 0};
+    if (sh_loop(&tty) || used != 18 || !contains("ok\nok\nok\nok\nok\nok\n"))
+        return 8;
+    used = 0;
+#endif
     struct console io = {get, put, 0};
     if (sh_loop(&io) || used != 7)
         return 1;

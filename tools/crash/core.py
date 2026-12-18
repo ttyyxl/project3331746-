@@ -26,7 +26,7 @@ def save(path, obj):
 
 
 def load(path):
-    return json.loads(path.read_bytes())
+    return json.loads(path.read_bytes(),object_pairs_hook=unique)
 
 
 def check(condition, detail):
@@ -187,7 +187,7 @@ def validate_ops(events, workload, mode):
             check(e['op_id']==current['op_id'] and e['op']==current['op'] and
                   e['path']==current['path'] and e['length']==len(current['data'].encode()),
                   'operation arguments')
-            commits = 0
+            commits = direct = 0
         elif kind=='TX_BEGIN':
             check(current and tx is None and e['op_id']==current['op_id'] and
                   1<=e['reserve']<=16,'transaction owner')
@@ -222,10 +222,12 @@ def validate_ops(events, workload, mode):
                 else:
                     check(not marker and e['block']!=2,'unexpected log write')
             else:
-                check(e['phase']=='DIRECT_HOME','unexpected journal write')
+                check(e['phase']=='DIRECT_HOME' and 20<=e['block']<32768,'unexpected journal write')
+                direct += 1
         elif kind=='OP_END':
             check(current and e['op_id']==current['op_id'] and tx is None,'operation end')
             check(mode!='log' or commits==1,'transaction count per operation')
+            check(mode!='no-log' or direct>0,'mutation without home write')
             ret = e['return_value']
             check(0<=ret<16 if current['op']=='create' else ret==current['return_value'],'return')
             completed += 1

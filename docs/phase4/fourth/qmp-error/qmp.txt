@@ -1,0 +1,5 @@
+qemu-system-riscv64: -chardev socket,id=line,path=/tmp/tmp5_qmjzb3/line,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/tmp5_qmjzb3/line,server=on
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797578473, "microseconds": 985866}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}

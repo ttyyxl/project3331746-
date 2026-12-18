@@ -24,8 +24,12 @@ class RecoveryPrefixes(unittest.TestCase):
                 dict(event='RECOVERY_BEGIN',commit_state='valid'),
                 dict(event='WRITE_OK',write_index=1,length=512,block=32767,phase='RECOVERY_HOME',
                      txn_id=4,data_b64=base64.b64encode(data).decode(),data_crc32=f'{zlib.crc32(data):08x}'),
-                dict(event='RECOVERY_END',replayed_blocks=1,result=0,after_write_index=1),
-                dict(event='TRACE_END',event_count=5,success_write_count=1)]
+                dict(event='MODEL_FENCE',fence_index=1,after_write_index=1),
+                dict(event='WRITE_OK',write_index=2,length=512,block=2,phase='RECOVERY_CLEAR',
+                     txn_id=4,data_b64=base64.b64encode(bytes(512)).decode(),data_crc32=f'{zlib.crc32(bytes(512)):08x}'),
+                dict(event='MODEL_FENCE',fence_index=2,after_write_index=2),
+                dict(event='RECOVERY_END',replayed_blocks=1,result=0,after_write_index=2),
+                dict(event='TRACE_END',event_count=8,success_write_count=2)]
             trace = d/'serial'
             trace.write_bytes(b''.join(PREFIX+json.dumps(dict(e,seq=i,schema=1,boot_id='b',
                                    run_id='r')).encode()+b'\n' for i,e in enumerate(events,1)))
@@ -34,6 +38,7 @@ class RecoveryPrefixes(unittest.TestCase):
             prefixes(cut,trace,out,sha(cut))
             self.assertEqual(sha(cut),sha(out/'cut-0.img'))
             self.assertEqual((out/'cut-1.img').read_bytes(),b'C'*512+bytes(SIZE-1024)+data)
+            self.assertEqual(sha(out/'cut-1.img'),sha(out/'cut-2.img'))
             with self.assertRaises(FileExistsError):
                 prefixes(cut,trace,out,sha(cut))
             with self.assertRaises(ValueError):

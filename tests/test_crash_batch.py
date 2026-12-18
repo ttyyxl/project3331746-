@@ -23,6 +23,10 @@ class Batch(unittest.TestCase):
 
     def test_recovery_only(self):
         events = [dict(event=e) for e in ['BOOT','RECOVERY_BEGIN','RECOVERY_END','TRACE_END']]
+        with self.assertRaises(ValueError):
+            recovery(events)
+        events[1]['commit_state']='empty'
+        events[2].update(result=0,replayed_blocks=0)
         self.assertIs(recovery(events),events[-2])
         events.insert(2,dict(event='WRITE_OK',phase='DIRECT_HOME'))
         with self.assertRaises(ValueError):
@@ -40,7 +44,7 @@ class Batch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             save(d/'manifest.json',dict(requested=3,run_id='r',scenario='s',mode='log'))
-            for i,status in enumerate(['PASS','IO_UNCERTAIN']):
+            for i,status in enumerate(['TIMEOUT','IO_UNCERTAIN']):
                 folder = d/'r'/'s'/f'cut-{i}'
                 folder.mkdir(parents=True)
                 save(folder/'result.json',dict(status=status,scenario='s',cut_index=i,
@@ -48,6 +52,7 @@ class Batch(unittest.TestCase):
             cmd = [sys.executable,'tools/crash/report.py','--input',d,'--output',d/'report']
             self.assertEqual(subprocess.call(cmd,timeout=5),2)
             summary = load(d/'report'/'summary.json')
+            self.assertEqual(summary['counts']['TIMEOUT'],1)
             self.assertEqual(summary['denominator'],2)
             self.assertEqual(summary['counts']['ENV_ERROR'],1)
 

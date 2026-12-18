@@ -12,10 +12,13 @@ for key in ('base','kernel','fsck','out'):
 p.add_argument('--spec',type=Path,default=Path('tests/workloads'))
 p.add_argument('--names',nargs='+',choices=NAMES,default=NAMES)
 a = p.parse_args()
+if len(set(a.names)) != len(a.names):
+    p.error("duplicate scenario")
 try:
     a.out.mkdir(parents=True)
 except OSError as e:
     p.error(str(e))
+save(a.out/'plan.json',dict(scenarios=a.names))
 codes = {}
 for mode in ('no-log','log'):
     for name in a.names:
