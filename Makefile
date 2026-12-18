@@ -213,6 +213,24 @@ endif
 CFLAGS += -DTEST_WRITE_CONTEXT
 endif
 
+# Explicit standalone runtime probe; not a production B mutex integration.
+ifeq ($(RUNTIME_PROBE),1)
+ifneq ($(MODE),block-write)
+$(error RUNTIME_PROBE requires MODE=block-write)
+endif
+SOURCES := arch/riscv/entry.S arch/riscv/irq.c arch/riscv/trampoline.S
+SOURCES += arch/riscv/trap_entry.S arch/riscv/trap.c arch/riscv/kernel_irq_entry.S
+SOURCES += arch/riscv/timer.c kernel/uart.c kernel/panic.c mm/page.c
+SOURCES += drivers/virtio_blk.c tests/block_runtime_probe.c
+CFLAGS += -DTEST_KERNEL_IRQ_RETURN -DBLOCK_RUNTIME_TEST
+ifeq ($(RUNTIME_FAULT),timeout)
+CFLAGS += -DTEST_BLOCK_TIMEOUT
+endif
+ifeq ($(RUNTIME_FAULT),bad-id)
+CFLAGS += -DTEST_BLOCK_BAD_ID
+endif
+endif
+
 .PHONY: all run clean
 all: $(KERNEL)
 

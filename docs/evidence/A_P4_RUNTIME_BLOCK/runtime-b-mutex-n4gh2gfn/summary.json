@@ -1,0 +1,38 @@
+[
+  {
+    "case": "none",
+    "passed": true,
+    "a_base": "79e07d89f9e3cbd5a7bcf2c3cf8e703ab3d415ec",
+    "b_provider": "920cc834648ff9974a33814f50551d8a770d53af",
+    "kernel_sha256": "27a48be962ebc8e9a6276c820a902a87e713a8a25612b9a59cc5372d7a0de556",
+    "events": 18,
+    "successful_writes": 8,
+    "qemu_exit": 0,
+    "termination": "harness terminated after guest PASS",
+    "scope": "real B scheduler/mutex; two kernel workers with real aspace/stack; test-only forced yield; not user FS recovery"
+  },
+  {
+    "case": "timeout",
+    "passed": true,
+    "a_base": "79e07d89f9e3cbd5a7bcf2c3cf8e703ab3d415ec",
+    "b_provider": "920cc834648ff9974a33814f50551d8a770d53af",
+    "kernel_sha256": "065e2111a85b937ee52609b4f5c3092cb1f0e24c4913a3be6ed62c483b8db96e",
+    "events": 3,
+    "successful_writes": 0,
+    "qemu_exit": 0,
+    "termination": "harness terminated after guest PASS",
+    "scope": "real B scheduler/mutex; two kernel workers with real aspace/stack; test-only forced yield; not user FS recovery"
+  },
+  {
+    "case": "bad-id",
+    "passed": true,
+    "a_base": "79e07d89f9e3cbd5a7bcf2c3cf8e703ab3d415ec",
+    "b_provider": "920cc834648ff9974a33814f50551d8a770d53af",
+    "kernel_sha256": "d32e505f2da930c3a6e143c48616d2cc388e70a8848b999a893dbca7761cf3b7",
+    "events": 3,
+    "successful_writes": 0,
+    "qemu_exit": 0,
+    "termination": "harness terminated after guest PASS",
+    "scope": "real B scheduler/mutex; two kernel workers with real aspace/stack; test-only forced yield; not user FS recovery"
+  }
+]
