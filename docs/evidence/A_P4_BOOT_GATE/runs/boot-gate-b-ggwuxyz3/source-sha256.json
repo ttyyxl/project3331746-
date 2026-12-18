@@ -1,0 +1,10 @@
+{
+  "B/include/kernel/proc.h": "c6f7a00a3631441331acfaabfd9c312242ddf56f57056f396aef4e45975c48a5",
+  "B/include/kernel/sync.h": "d6a803ad3955f9432262f1595ca3e93fd8d60c6e8f62dfd18211fe179e774123",
+  "B/kernel/workload.h": "141235b9c2402a133d87fe2c37da6d829b2ddd1e32c2eb46ab208f8f3461bf8b",
+  "B/kernel/workload_a.h": "e3322b2e8b9907335a8cfb6a9a87143ebecdc21a735563c6225cc47cab0bac54",
+  "B/kernel/workload.c": "00fb5ebd996efe0304dcd187df4099ae8165f1d7796c5a6a99815901577b7dc7",
+  "B/kernel/workload_a.c": "478d4d259c42ac4019d312e8c464024732813b8404a786cae4a672851da88732",
+  "A/kernel/boot_gate.c": "e0ec2e9935d988277998538411938f7b87d660d53c56862019601f959e23b632",
+  "A/include/kernel/boot_gate.h": "a90de72213a0be57df7db3be2497e5cd16b3ad29e62f3b2fc35f944e72e7ef13"
+}

@@ -75,3 +75,42 @@ docs/evidence/P3_02_USER_BOOT/integration.patch -whitespace
 "docs/devlog/成员C第2阶段第6次上传过程记录.md" -text -whitespace
 docs/evidence/BC2_MAIN_INTEGRATION/** -text -whitespace
 docs/evidence/A_P3_UART_RX/** -text -whitespace
+# Preserve raw serial evidence, including CR characters.
+docs/evidence/A_stage2_arch_baseline/*.log -text -whitespace
+docs/evidence/A_stage2_arch_timer/*.log -text -whitespace
+
+# Preserve raw A/B integration logs.
+docs/evidence/A_stage2_ab_return/*.log -text -whitespace
+
+# Preserve raw block test logs.
+docs/evidence/A_block_polling/*.log -text -whitespace
+
+# Preserve paged block test logs.
+docs/evidence/A_block_paging/*.log -text -whitespace
+
+docs/evidence/A_block_faults/*.log -text -whitespace
+
+docs/evidence/A_stage2_close/**/*.log -text -whitespace
+
+docs/evidence/A_context_switch/*.log -text -whitespace
+
+docs/evidence/A_TIMER_API/**/*.log -text -whitespace
+
+docs/evidence/A3_KERNEL_TRAP/**/*.log -text -whitespace
+
+docs/evidence/A3_USER_TRAP/*.log -text -whitespace
+
+docs/evidence/A3_WRITE_TRACE/**/*.log -text -whitespace
+
+docs/evidence/A3_AB_COOP/*.log -text -whitespace
+docs/evidence/A3_CLOSE/**/*.log -text -whitespace
+docs/evidence/A4_FSCK_CORE/**/*.log -text -whitespace
+docs/evidence/A4_FSCK_OWNERSHIP/**/*.log -text -whitespace
+docs/evidence/A4_FSCK_DIRECTORY/**/*.log -text -whitespace
+docs/evidence/A4_FSCK_SEMANTIC/**/*.log -text -whitespace
+docs/evidence/A_P4_BOOT_CONFIG/** -text -whitespace
+docs/evidence/A_P4_RUNTIME_TRACE/** -text -whitespace
+docs/evidence/A_P4_RUNTIME_BLOCK/** -text -whitespace
+docs/evidence/A_P4_RUNTIME_SV39/** -text -whitespace
+docs/evidence/A_P4_BOOT_GATE/** -text -whitespace
+docs/evidence/A_P4_BOOT_GATE_QEMU/** -text -whitespace

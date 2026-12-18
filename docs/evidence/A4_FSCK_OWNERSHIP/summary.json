@@ -1,0 +1,7 @@
+{
+  "result": "PASS",
+  "suites": 6,
+  "cases": 155,
+  "base_commit": "64f810681ac658e19a09def2e0efadae9217e1c8",
+  "scope": "A4-04C regression; overlapping coverage; no full fsck"
+}

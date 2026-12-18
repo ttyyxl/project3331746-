@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": 1,
+  "structural_checked": true,
+  "semantic_checked": true,
+  "expect_supplied": true,
+  "matched_state": null,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": 3,
+    "owned_data_blocks": 11
+  },
+  "warnings": [],
+  "image": "/home/lyx/projects/project3331746-/build/fsck-f12-e2e-check-20261212T182535191307Z/tmp4h5e9erq/input.img",
+  "image_sha256": "0d682cac332586e919b546fac7759c10fffc9505fda5fe914ffe48932189c7cc",
+  "image_bytes": 16777216,
+  "structural_ok": true,
+  "semantic_ok": false,
+  "status": "SEMANTIC_MISMATCH",
+  "errors": [
+    {
+      "code": "F12",
+      "state_index": 0,
+      "path": "/b",
+      "expected": {
+        "exists": false
+      },
+      "actual": {
+        "exists": true,
+        "type": "file",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "message": "path does not match allowed state"
+    }
+  ],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation",
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership",
+    "directory_slots",
+    "directory_reachability",
+    "single_name_ownership",
+    "semantic_expectations"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "EMPTY"
+  },
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 71,
+    "free_blocks": 32697,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 11,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 3,
+    "regular_files": 2,
+    "directories": 1,
+    "distinct_referenced_blocks": 11
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": [],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "directory_summary": {
+    "directories": 1,
+    "ordinary_entries": 2
+  },
+  "tree_summary": {
+    "active": 3,
+    "reachable": 3,
+    "directories": 1
+  },
+  "link_summary": {
+    "active_inodes": 3,
+    "ordinary_references": 2,
+    "root_references": 0
+  },
+  "exit_code": 1
+}

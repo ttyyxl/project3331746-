@@ -115,19 +115,42 @@ SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc
 SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
 ifeq ($(MODE),bc-fs-probe)
 CFLAGS += -DB_C_FS_PROBE -DB_C_FS
-SOURCES += kernel/fs.c
+SOURCES += kernel/fs.c kernel/journal.c kernel/mutex.c
 endif
 ifeq ($(MODE),bc-fs-lifecycle)
 CFLAGS += -DB_C_FS
-SOURCES += kernel/fs.c
+SOURCES += kernel/fs.c kernel/journal.c kernel/mutex.c
 endif
 ifeq ($(MODE),bc-fs-lifecycle-rv64)
 CFLAGS += -DB_C_FS -DBC03_RV64_TEST
-SOURCES += kernel/fs.c tests/bc03_rv64.c
+SOURCES += kernel/fs.c kernel/journal.c kernel/mutex.c tests/bc03_rv64.c
 endif
 ifeq ($(MODE),bc-fs-regression)
 CFLAGS += -DB_C_FS -DBC_FS_REGRESSION
-SOURCES += kernel/fs.c tests/bc_fs_regression.c
+SOURCES += kernel/fs.c kernel/journal.c kernel/mutex.c tests/bc_fs_regression.c
+endif
+ifeq ($(FS_OP_VERIFY),1)
+ifneq ($(JOURNAL_VERIFY),1)
+$(error FS_OP_VERIFY requires JOURNAL_VERIFY=1)
+endif
+CFLAGS += -DFS_OP_VERIFY
+endif
+ifeq ($(FS_LOCK_VERIFY),1)
+ifneq ($(MODE),bc-fs-probe)
+$(error FS_LOCK_VERIFY requires MODE=bc-fs-probe)
+endif
+ifeq ($(JOURNAL_VERIFY),1)
+$(error FS_LOCK_VERIFY conflicts with JOURNAL_VERIFY)
+endif
+CFLAGS += -DFS_LOCK_VERIFY
+SOURCES += tests/fs_lock_verify.c
+endif
+ifeq ($(JOURNAL_VERIFY),1)
+ifneq ($(MODE),bc-fs-probe)
+$(error JOURNAL_VERIFY requires MODE=bc-fs-probe)
+endif
+CFLAGS += -DJOURNAL_VERIFY -DCONFIG_BLOCK_TRACE
+SOURCES += drivers/trace.c drivers/trace_codec.c drivers/trace_host.c tests/journal_verify.c
 endif
 INIT_ELF := $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c

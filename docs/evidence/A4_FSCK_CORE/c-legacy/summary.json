@@ -1,0 +1,14 @@
+{
+  "result": "PASS",
+  "cases": 2,
+  "c_commit": "89b0ff9b97922ad0c2ed4986a4f78b7e58540477",
+  "mkfs_sha256": "7276096474e7281c4b1c9ff3ff76c583972fd1dd0609c352ea63a52a89137a87",
+  "checker_sha256": {
+    "tools/fsck/main.py": "7e3c18e15dbe0ccf2f07c0631b6f1f93952437ce7d8c926a90447f26492be0b1",
+    "tools/fsck/superblock.py": "a73e17ddd8140d41f903901ca47107292d68f9206502861fa5f03cf27a975bdf"
+  },
+  "original_image_sha256": "7aa9e15d9731a265d6136ecd8f837837cd4a0c97318f9f222037f37c307ce283",
+  "control_image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "scope": "F01 legacy C image rejection and CRC-only control; no full fsck",
+  "control_is_c_official_image": false
+}

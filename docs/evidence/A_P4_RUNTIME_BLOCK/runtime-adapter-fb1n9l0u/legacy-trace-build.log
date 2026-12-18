@@ -1,0 +1,7 @@
+python3 tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p build/block-write-trace
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DTEST_BLOCK_WRITE -DCONFIG_BLOCK_TRACE -DTRACE_GIT_COMMIT=\"79e07d89f9e3cbd5a7bcf2c3cf8e703ab3d415ec\" -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/block-write-trace/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/trap_entry.S arch/riscv/trap.c arch/riscv/tlb.c arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c drivers/virtio_blk.c drivers/block_write_test.c drivers/trace.c drivers/trace_codec.c drivers/trace_host.c -o build/block-write-trace/kernel.elf

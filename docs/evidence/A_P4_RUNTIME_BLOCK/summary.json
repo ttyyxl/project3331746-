@@ -1,0 +1,7 @@
+{
+  "status": "candidate",
+  "qemu_cases": 6,
+  "production_boot": "pending",
+  "sv39_runtime": "pending",
+  "c_recovery": "pending"
+}

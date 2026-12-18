@@ -1,0 +1,58 @@
+[
+  {
+    "mode": "block-read",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "bbd61e5c969e1c7034e95a0646a4d1113c1f8b524eeedf55237bc5dfd0c4a0d9",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "7624b045b77205cffb291c3a5ce82801fb656d3eea01758d4e620d112f81d804",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  },
+  {
+    "mode": "block-read-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "c5add3922044ac1f68fdebda5109ddc6f25b1d2b66ac4a3027d29d09b77ffe99",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write-paging",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "46ff6c568d5495b75c126e19f3eed176287478f2306f986585a343f45dba04c5",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  }
+]

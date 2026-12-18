@@ -1,0 +1,17 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-tree-check-20261212T182532046646Z
+PASS root-only
+PASS nested
+PASS last-inode
+PASS deep
+PASS no-root
+PASS file-root
+PASS orphan-file
+PASS orphan-dir
+PASS orphan-subtree
+PASS root-self
+PASS back-to-root
+PASS two-parents
+PASS two-names
+PASS inner-cycle
+PASS isolated-cycle
+PASS file-count-for-f10

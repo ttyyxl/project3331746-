@@ -1,0 +1,5 @@
+{
+  "result": "PASS",
+  "cases": 33,
+  "scope": "F02 journal validation only; no recovery or full fsck"
+}

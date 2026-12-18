@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "stage": "A4-05C",
+  "image": "/home/lyx/projects/project3331746-/build/fsck-journal-check-20261212T173131357943Z/test.img",
+  "image_sha256": "3e614fe41bd527f09727008db5f0ea3675a56e4053d81953f8e66a48a00becc8",
+  "image_bytes": 16777216,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "INVALID",
+  "errors": [
+    {
+      "code": "F02",
+      "block": 3,
+      "field": "descriptor_crc",
+      "message": "descriptor CRC mismatch"
+    }
+  ],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "CORRUPT",
+    "txn_id": 7,
+    "count": 1
+  },
+  "expect_supplied": false,
+  "pending": [
+    "semantic expectation checks"
+  ]
+}

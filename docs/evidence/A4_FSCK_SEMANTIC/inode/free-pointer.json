@@ -1,0 +1,24 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F04",
+      "inode": 2,
+      "field": "free_inode",
+      "message": "free inode retains live fields"
+    }
+  ],
+  "checks_completed": [
+    "inode_fields_and_block_pointers"
+  ],
+  "inode_summary": {
+    "allocated_inodes": 0,
+    "regular_files": 0,
+    "directories": 0,
+    "distinct_referenced_blocks": 0
+  },
+  "input_sha256": "1d579b17de3ace02d0cb8176eb6372e0f9a4c52e687c3a772178bf1093a0bc88",
+  "input_unchanged": true
+}

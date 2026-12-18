@@ -1,0 +1,5 @@
+{
+  "result": "PASS",
+  "cases": 28,
+  "scope": "F01 and CLI regression; no full fsck"
+}

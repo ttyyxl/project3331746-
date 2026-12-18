@@ -1,0 +1,32 @@
+{
+  "result": "PASS",
+  "modes": [
+    "bare",
+    "paging"
+  ],
+  "source_sha256": {
+    "include/kernel/arch.h": "8510a3f06a4578690d704e82aa5a0da20397e6285faa7ff6d1672b3fdee77b0c",
+    "include/kernel/proc.h": "9ccbacf111215a249b064ea8ef4e3232c9383c2cacfd8f943bb0cc05db53ced5",
+    "include/kernel/asm_offsets.h": "2d126dc1b6be1e72425b084d192b985e2dbaca766de31e5bc94319b422932e2c",
+    "arch/riscv/context_switch.S": "a677115a3501440261193f7553695563355b20f7e30b60f6200761eec3cb2cbd",
+    "tests/context_switch_test.c": "467538727b9389afcb07b33d541cbfc417adb7d444f61fae60603aa1ce64e125",
+    "tests/context_switch_regs.S": "24f0a2a1a24ae101a86a68da5ffaa971913984f86c15611f4d747a653411adec",
+    "arch/riscv/entry.S": "497a6026abd8c9cf371d6952ecb1d6658cc307789e2fe3207c0b114431b69b3f",
+    "arch/riscv/irq.c": "172b82876690f5a9d4d77ce0daaeda3330bad99acdc7f03aaa5719f2ceba11b6",
+    "arch/riscv/trampoline.S": "88e5002b5fc7f67d403691a5d63237915530a6ce0740328855c70fc734397439",
+    "arch/riscv/kernel.ld": "8c61919e49db16506ee8af406487205b265fe64e77752c58cfc1b178eb763df0",
+    "arch/riscv/trap_entry.S": "e207eba108e681e23c1c53f8f557c8a5302f6b3c94e98559359c4d70e469b5d1",
+    "arch/riscv/trap.c": "0b3a15b1a5f526e560d8acc724e4a40a0334cc4289578436a9518543bff88d06",
+    "arch/riscv/tlb.c": "24f31682d43c0b2de37a70999f3ba2e188b9795ca10dd01c21dfacedfd227a6a",
+    "kernel/uart.c": "84925be5975e75b9a8409a574f2470f33a4bb0e399ad88af8954e67d494cec78",
+    "kernel/panic.c": "85c2ce5454f218dc5709ce8711447d31113a38e596b6122e1e09e9d5bedf6eb0",
+    "mm/page.c": "462339ba73490454e739e500ff1bef05ccceba029c758bf4caca718628d7c9b3",
+    "mm/pt.c": "b396558dd1688ceba3f22505c4f96513f8eb023cc0dd05520210661b3ab4b99a",
+    "mm/kvm.c": "7ce3edaf4cdda9c60e352b13f1a6052d66d96707f5d5a97f75dbed2013e6b31b"
+  },
+  "elf_sha256": {
+    "bare": "75219d078b283df53747c1c12956eed82182d53fc7671928a9875557547671da",
+    "paging": "ef3b7dc84a0dca6cbaae4dc40c7d8e53de2b54b69fd5cde6e72748daefb04dc0"
+  },
+  "scope": "cooperative single-hart kernel context switch; no scheduler integration"
+}

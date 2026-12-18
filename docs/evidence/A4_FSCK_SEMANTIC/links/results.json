@@ -1,0 +1,66 @@
+[
+  {
+    "case": "root-only",
+    "pass": true
+  },
+  {
+    "case": "single-file",
+    "pass": true
+  },
+  {
+    "case": "subdirectory",
+    "pass": true
+  },
+  {
+    "case": "last-inode",
+    "pass": true
+  },
+  {
+    "case": "root-nlink-zero",
+    "pass": true
+  },
+  {
+    "case": "root-posix-nlink",
+    "pass": true
+  },
+  {
+    "case": "file-nlink-zero",
+    "pass": true
+  },
+  {
+    "case": "file-nlink-two",
+    "pass": true
+  },
+  {
+    "case": "max-nlink",
+    "pass": true
+  },
+  {
+    "case": "missing-name",
+    "pass": true
+  },
+  {
+    "case": "hard-link",
+    "pass": true
+  },
+  {
+    "case": "root-reference",
+    "pass": true
+  },
+  {
+    "case": "two-errors",
+    "pass": true
+  },
+  {
+    "case": "tree-valid",
+    "pass": true
+  },
+  {
+    "case": "tree-file-alias",
+    "pass": true
+  },
+  {
+    "case": "tree-cross-directory-alias",
+    "pass": true
+  }
+]

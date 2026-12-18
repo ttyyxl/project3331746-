@@ -3,3 +3,5 @@
 /build/
 kernel.elf
 *.elf
+__pycache__/
+*.pyc

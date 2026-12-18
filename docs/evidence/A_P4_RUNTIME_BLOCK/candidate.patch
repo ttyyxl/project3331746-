@@ -1,0 +1,245 @@
+diff --git a/Makefile b/Makefile
+index fd5b905..6e03c2e 100644
+--- a/Makefile
++++ b/Makefile
+@@ -213,6 +213,24 @@ endif
+ CFLAGS += -DTEST_WRITE_CONTEXT
+ endif
+ 
++# Explicit standalone runtime probe; not a production B mutex integration.
++ifeq ($(RUNTIME_PROBE),1)
++ifneq ($(MODE),block-write)
++$(error RUNTIME_PROBE requires MODE=block-write)
++endif
++SOURCES := arch/riscv/entry.S arch/riscv/irq.c arch/riscv/trampoline.S
++SOURCES += arch/riscv/trap_entry.S arch/riscv/trap.c arch/riscv/kernel_irq_entry.S
++SOURCES += arch/riscv/timer.c kernel/uart.c kernel/panic.c mm/page.c
++SOURCES += drivers/virtio_blk.c tests/block_runtime_probe.c
++CFLAGS += -DTEST_KERNEL_IRQ_RETURN -DBLOCK_RUNTIME_TEST
++ifeq ($(RUNTIME_FAULT),timeout)
++CFLAGS += -DTEST_BLOCK_TIMEOUT
++endif
++ifeq ($(RUNTIME_FAULT),bad-id)
++CFLAGS += -DTEST_BLOCK_BAD_ID
++endif
++endif
++
+ .PHONY: all run clean
+ all: $(KERNEL)
+ 
+diff --git a/drivers/virtio_blk.c b/drivers/virtio_blk.c
+index eb5286e..d026f76 100644
+--- a/drivers/virtio_blk.c
++++ b/drivers/virtio_blk.c
+@@ -29,6 +29,72 @@ static struct {
+     int readonly;
+ } disk;
+ 
++/* Runtime callbacks are installed once, before starting process consumers.
++ * They are invoked with local IRQs disabled; no device spinlock is held.
++ * The sleeping lock remains owned until completion AND trace emission. */
++static struct block_runtime_ops runtime_ops;
++static int runtime_enabled;
++static int request_owned;
++
++int block_runtime_enable(const struct block_runtime_ops *ops)
++{
++    uint64_t irq = arch_irq_save();
++    uint64_t sources;
++    __asm__ volatile("csrr %0, sie" : "=r"(sources));
++    int rc = 0;
++    if (irq || sources || runtime_enabled || request_owned)
++        rc = -EBUSY;
++    else if (!disk.ready)
++        rc = -EIO;
++    else if (!ops || !ops->allowed || !ops->lock || !ops->unlock)
++        rc = -EINVAL;
++#ifdef TEST_BLOCK_IRQ
++    else
++        rc = -ENOTSUP;
++#else
++    else {
++        runtime_ops = *ops;
++        runtime_enabled = 1;
++    }
++#endif
++    arch_irq_restore(irq);
++    return rc;
++}
++
++static int request_enter(uint64_t *entry_irq)
++{
++    *entry_irq = arch_irq_save();
++    if (runtime_enabled) {
++        if (!runtime_ops.allowed()) {
++            arch_irq_restore(*entry_irq);
++            return -EPERM;
++        }
++        int rc = runtime_ops.lock();
++        if (rc != 0) {
++            arch_irq_restore(*entry_irq);
++            return rc < 0 ? rc : -EIO;
++        }
++    }
++    if (request_owned) {
++        if (runtime_enabled)
++            runtime_ops.unlock();
++        arch_irq_restore(*entry_irq);
++        return -EBUSY;
++    }
++    request_owned = 1;
++    arch_irq_restore(*entry_irq);
++    return 0;
++}
++
++static void request_leave(uint64_t entry_irq)
++{
++    (void)arch_irq_save();
++    request_owned = 0;
++    if (runtime_enabled)
++        runtime_ops.unlock();
++    arch_irq_restore(entry_irq);
++}
++
+ static uint32_t reg_read(unsigned offset)
+ {
+     __asm__ volatile("fence iorw, iorw" : : : "memory");
+@@ -256,7 +322,7 @@ static uint64_t block_time(void)
+     return value;
+ }
+ 
+-static int block_transfer(blkno_t bno, void *dst512,
++static int block_transfer_owned(blkno_t bno, void *dst512,
+                           const void *src512, int writing,
+                           enum trace_write_phase phase, uint64_t txn_id)
+ {
+@@ -269,7 +335,8 @@ static int block_transfer(blkno_t bno, void *dst512,
+     __asm__ volatile("csrr %0, satp" : "=r"(satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
+-    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
++    if (unsupported_address_mode(satp) ||
++        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }
+@@ -288,6 +355,9 @@ static int block_transfer(blkno_t bno, void *dst512,
+         return -EPERM;
+     }
+ 
++    if (runtime_enabled)
++        arch_irq_restore(irq);
++
+     uint8_t *memory = disk.request;
+     uint64_t request_pa = dma_address(memory, PAGE_SIZE);
+     struct block_request *request = (struct block_request *)memory;
+@@ -332,6 +402,9 @@ static int block_transfer(blkno_t bno, void *dst512,
+ #ifdef TEST_BLOCK_IRQ
+     __asm__ volatile("csrs sie, %0" : : "r"(1UL << 9) : "memory");
+     arch_irq_restore(ARCH_SSTATUS_SIE);
++#endif
++#ifdef BLOCK_RUNTIME_TEST
++    block_runtime_poll_hook();
+ #endif
+     uint64_t start = block_time();
+     while (
+@@ -449,6 +522,19 @@ static int block_transfer(blkno_t bno, void *dst512,
+     return 0;
+ }
+ 
++static int block_transfer(blkno_t bno, void *dst512,
++                          const void *src512, int writing,
++                          enum trace_write_phase phase, uint64_t txn_id)
++{
++    uint64_t irq;
++    int rc = request_enter(&irq);
++    if (rc != 0)
++        return rc;
++    rc = block_transfer_owned(bno, dst512, src512, writing, phase, txn_id);
++    request_leave(irq);
++    return rc;
++}
++
+ int block_read(blkno_t bno, void *dst512)
+ {
+     return block_transfer(bno, dst512, NULL, 0, TRACE_PHASE_NONE, 0);
+@@ -474,14 +560,15 @@ int block_flush(void)
+     return -ENOTSUP;
+ }
+ 
+-int storage_fence(void)
++static int storage_fence_owned(void)
+ {
+     uint64_t irq = arch_irq_save();
+     uint64_t satp, sources;
+     __asm__ volatile("csrr %0, satp" : "=r"(satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
+-    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
++    if (unsupported_address_mode(satp) ||
++        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }
+@@ -498,3 +585,14 @@ int storage_fence(void)
+     uart_puts("MODEL_FENCE: model-ordered-512\n");
+     return 0;
+ }
++
++int storage_fence(void)
++{
++    uint64_t irq;
++    int rc = request_enter(&irq);
++    if (rc != 0)
++        return rc;
++    rc = storage_fence_owned();
++    request_leave(irq);
++    return rc;
++}
+diff --git a/include/kernel/block.h b/include/kernel/block.h
+index a2f2618..31af314 100644
+--- a/include/kernel/block.h
++++ b/include/kernel/block.h
+@@ -17,6 +17,28 @@ struct block_caps {
+  * Contract declarations: implementation is being extracted from the probe.
+  * These declarations alone do not make the API available for linking.
+  */
++/* Optional single-hart runtime adapter, installed after block_init and before
++ * scheduling consumers, with SIE=0 and sie=0. No disable/reconfigure operation.
++ * allowed(): nonblocking check that caller is a process in a sleepable context,
++ * not an IRQ handler, not recursive, and holds no spinlock. lock(): acquire an
++ * exclusive sleeping lock; 0 means held, negative means no ownership acquired.
++ * unlock(): release it. All callbacks enter/return with SIE=0. The adapter must
++ * keep its lock and callback code alive permanently. A copies this structure.
++ * This lock serializes reads, writes, fences and trace emission; it is NOT a
++ * device spinlock. The driver never yields with a hardware request unowned.
++ * I/O polling preserves caller SIE; IRQ handlers must never call block I/O.
++ * Runtime mapping still requires the existing supported DMA address mode.
++ */
++struct block_runtime_ops {
++    int (*allowed)(void);
++    int (*lock)(void);
++    void (*unlock)(void);
++};
++int block_runtime_enable(const struct block_runtime_ops *ops);
++#ifdef BLOCK_RUNTIME_TEST
++void block_runtime_poll_hook(void);
++#endif
++
+ int block_init(void);
+ void block_get_caps(struct block_caps *out);
+ 
+@@ -24,10 +46,10 @@ void block_get_caps(struct block_caps *out);
+ int block_read(blkno_t bno, void *dst512);
+ int block_write(blkno_t bno, const void *src512);
+ /* C supplies immutable per-call attribution; same synchronous transfer path.
+- * No global context, task lookup or lifetime beyond return. Does not bypass
+- * storage policy or provide runtime serialization. Legacy write uses NONE/0.
++ * No global context, task lookup or lifetime beyond return. Uses the same
++ * request ownership and runtime adapter as reads. Legacy write uses NONE/0.
+  * Invalid phase returns -EINVAL before submission. With trace off, valid
+- * context has no output effect. Existing startup-only driver limits remain. */
++ * context has no output effect. Without the runtime adapter, startup-only IRQ limits remain. */
+ int block_write_ctx(blkno_t bno, const void *src512,
+                     enum trace_write_phase phase, uint64_t txn_id);
+ 

@@ -1,0 +1,12 @@
+[
+  {
+    "mode": "bare",
+    "expected_fatal_trap": true,
+    "pass": true
+  },
+  {
+    "mode": "paging",
+    "expected_fatal_trap": true,
+    "pass": true
+  }
+]

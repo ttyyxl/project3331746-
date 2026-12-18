@@ -1,0 +1,20 @@
+{
+  "status": "INCOMPLETE",
+  "structural_ok": null,
+  "semantic_ok": null,
+  "errors": [],
+  "checks_completed": [
+    "directory_reachability",
+    "single_name_ownership"
+  ],
+  "tree_summary": {
+    "active": 3,
+    "reachable": 3,
+    "directories": 2
+  },
+  "link_summary": {
+    "active_inodes": 3,
+    "ordinary_references": 2,
+    "root_references": 0
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "result": "PASS",
+  "cases": 26,
+  "scope": "standalone F03 bitmap validation only"
+}

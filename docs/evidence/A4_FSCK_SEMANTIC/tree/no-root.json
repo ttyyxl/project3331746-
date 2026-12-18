@@ -1,0 +1,21 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F09",
+      "inode": 1,
+      "field": "root",
+      "message": "root inode 1 must be an active directory"
+    }
+  ],
+  "checks_completed": [
+    "directory_reachability"
+  ],
+  "tree_summary": {
+    "active": 0,
+    "reachable": 0,
+    "directories": 0
+  }
+}

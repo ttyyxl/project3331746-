@@ -1,0 +1,10 @@
+{
+  "baseline": "c15b70fc7a586b3251b1991709ed2135b701c044",
+  "source_sha256": {
+    "tools/fsck/journal.py": "b2f98d562b8f78be8fe033da12850810ae048d3bae25b9d7f6ed06fad2d9b8ae",
+    "tools/fsck/main.py": "388e1a59641605216b48ec5e3c847894417cb68ae8ea92653b99f16527e3374d",
+    "tools/fsck/superblock.py": "a73e17ddd8140d41f903901ca47107292d68f9206502861fa5f03cf27a975bdf",
+    "tools/check_fsck_super.py": "4fee9f3f5645877550f6cebef7f8cef5964d95214d9b26191922c31b6b278216"
+  },
+  "scope": "CLI safety and F01 only; no complete filesystem validation"
+}

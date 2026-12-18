@@ -1,0 +1,23 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F10",
+      "inode": 1,
+      "field": "ordinary_references",
+      "expected": 0,
+      "actual": 1,
+      "message": "invalid ordinary directory reference count"
+    }
+  ],
+  "checks_completed": [
+    "single_name_ownership"
+  ],
+  "link_summary": {
+    "active_inodes": 1,
+    "ordinary_references": 1,
+    "root_references": 1
+  }
+}

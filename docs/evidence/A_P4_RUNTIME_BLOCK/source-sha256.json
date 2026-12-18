@@ -1,0 +1,6 @@
+{
+  "candidate/Makefile": "a041612242f14a411d6f93a561f0fb207f0a2814f382bb150200445d176734bd",
+  "candidate/drivers/virtio_blk.c": "0663bf9752a2225585c93d4fc83fbf617c319a7a93c83795903bc76d38cfe93b",
+  "candidate/tests/block_runtime_probe.c": "e44b897cef0aacafee0ea4c8a705c1ffda56c65737f34bf5be8eab3d4831d154",
+  "candidate/include/kernel/block.h": "6f8be738ff0514dbc4e94a0f9610a3610560ce6233fedf6bda60e8a4f5c8d8f9"
+}

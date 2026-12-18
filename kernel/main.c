@@ -114,6 +114,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
         binit();
         uart_puts("HB1: block and buffer cache ready\n");
 #if defined(B_C_FS) || defined(B_C_FS_PROBE)
+#ifdef JOURNAL_VERIFY
+        extern _Noreturn void journal_verify(void);
+        journal_verify();
+#endif
         if (fs_init() != 0)
             panic("B/C FS: fs_init rejected disk image");
         struct inode *root = fs_root();
@@ -171,6 +175,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 #ifdef CONFIG_UART_RX
     /* Console 集成：必须晚于 block_init（其前置要求 sie==0）。 */
     uart_rx_init();
+#endif
+#ifdef FS_LOCK_VERIFY
+    extern _Noreturn void fs_lock_verify(void);
+    fs_lock_verify();
 #endif
     init_boot_start();
     arch_kernel_vector_restore();

@@ -1,0 +1,30 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F09",
+      "inode": 1,
+      "field": "root_reference",
+      "message": "ordinary entry points to root",
+      "parent_inode": 1,
+      "slot": 2
+    },
+    {
+      "code": "F09",
+      "inode": 1,
+      "field": "cycle",
+      "message": "directory cycle",
+      "parent_inode": 1
+    }
+  ],
+  "checks_completed": [
+    "directory_reachability"
+  ],
+  "tree_summary": {
+    "active": 1,
+    "reachable": 1,
+    "directories": 1
+  }
+}

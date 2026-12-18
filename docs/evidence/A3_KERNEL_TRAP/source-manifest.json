@@ -1,0 +1,13 @@
+{
+  "branch": "A3",
+  "baseline": "17058f02ee800e1f536132ea8630e6110cdf1245",
+  "b_commit": "3642dc6cd32e43999c8c04d54a0f2cf79e2ff142",
+  "source_sha256": {
+    "include/kernel/arch.h": "4130594c7c32a5305c215d2f015024f13e0fd364d21f46dfbd58882203331910",
+    "arch/riscv/proc_kernel_entry.S": "54ba6a59cedddc9b1b5e0739d9b7e321571d4f36a29dca32c98d6fd5165eaa07",
+    "arch/riscv/proc_trap.c": "960de0d0f41623cfafcb54818ea87065b46f8e8901385d93d291f6d6b73cb128",
+    "arch/riscv/timer.c": "a8ccefbf4b46a4b7d62d8245e45bdae4c9af8d07b4b498228f639b50ed93247c",
+    "tests/proc_kernel_tick_test.c": "586424d792893c453e8d608652c500f917727f3cbb1722db1a0ada35181b79fc"
+  },
+  "note": "Timer tests ran before adding the conditional fault-test block; fault tests ran after."
+}

@@ -1,0 +1,127 @@
+[
+  {
+    "case": "root",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "empty-slot",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "max-name",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "byte-name",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "case-sensitive",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "noncontiguous",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "slot-63",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "tail-ignored",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "child",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "child-self",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "parent-file",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "root-other",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "dup-cross",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "dirty-empty",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "blank",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "no-nul",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "slash",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "inactive",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "outside",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "max-u32",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "no-dot",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "no-parent",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "wrong-dot",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "dup-dot",
+    "pass": true,
+    "input_unchanged": true
+  },
+  {
+    "case": "dup-parent",
+    "pass": true,
+    "input_unchanged": true
+  }
+]

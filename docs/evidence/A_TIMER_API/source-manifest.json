@@ -1,0 +1,23 @@
+{
+  "b_commit": "3642dc6cd32e43999c8c04d54a0f2cf79e2ff142",
+  "b_snapshot_sha256": {
+    "include/kernel/proc.h": "bbb0dddbd4e992fa78ddf7d15005c9439ccfdc7cee45fb7b4720b302db37de7c",
+    "include/kernel/sync.h": "e670254dce2c0388c23a474d4f7fa61c0bcf5cd2265c1e2a6bb1d3fa3bdeadb1",
+    "kernel/proc.c": "84fa28d06375a82ead16913257e11abb4e5a707bc10dff91cdf0e34ae4e7247e",
+    "kernel/proc_internal.h": "753a253815b8c4744e0db724234594ee42b780b91a83c66a0234742d0eab5d6d",
+    "kernel/sync.c": "2b8a013e969863f2b435b3e3252c01e0df9ada3d081ecff9eaf4fabb0e3c7210"
+  },
+  "a_source_sha256": {
+    "include/kernel/arch.h": "ec07601f22c736ee5509e542ca0be32df354d29eb3e3fece51bcc6bdae4dd99a",
+    "arch/riscv/timer.c": "a8ccefbf4b46a4b7d62d8245e45bdae4c9af8d07b4b498228f639b50ed93247c",
+    "tests/timer_api_test.c": "61410915b6fde68f7999ccb07843f9b70a01068700e90165849b5c279feca19f",
+    "tests/timer_proc_tick_test.c": "ae2af7600fd9c1b8d42f835f55db146cfe7404382979b1e35b615abbcc7ec926",
+    "arch/riscv/kernel_irq_entry.S": "88af991b29afbdb7084d13fb6be768b01ca1d02d14c35f0e3a2911ff1f75b2ec",
+    "arch/riscv/trap.c": "0b3a15b1a5f526e560d8acc724e4a40a0334cc4289578436a9518543bff88d06",
+    "mm/page.c": "462339ba73490454e739e500ff1bef05ccceba029c758bf4caca718628d7c9b3",
+    "mm/pt.c": "b396558dd1688ceba3f22505c4f96513f8eb023cc0dd05520210661b3ab4b99a",
+    "mm/aspace.c": "9a5e18dc88098fd2273cc7484cefff866766a6c05cddc1241aee85a9fcb637d0",
+    "mm/kvm.c": "7ce3edaf4cdda9c60e352b13f1a6052d66d96707f5d5a97f75dbed2013e6b31b"
+  },
+  "scope": "single-hart timer API and real B proc_tick(false); no user scheduling"
+}

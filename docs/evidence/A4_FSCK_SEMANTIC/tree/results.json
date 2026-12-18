@@ -1,0 +1,66 @@
+[
+  {
+    "case": "root-only",
+    "pass": true
+  },
+  {
+    "case": "nested",
+    "pass": true
+  },
+  {
+    "case": "last-inode",
+    "pass": true
+  },
+  {
+    "case": "deep",
+    "pass": true
+  },
+  {
+    "case": "no-root",
+    "pass": true
+  },
+  {
+    "case": "file-root",
+    "pass": true
+  },
+  {
+    "case": "orphan-file",
+    "pass": true
+  },
+  {
+    "case": "orphan-dir",
+    "pass": true
+  },
+  {
+    "case": "orphan-subtree",
+    "pass": true
+  },
+  {
+    "case": "root-self",
+    "pass": true
+  },
+  {
+    "case": "back-to-root",
+    "pass": true
+  },
+  {
+    "case": "two-parents",
+    "pass": true
+  },
+  {
+    "case": "two-names",
+    "pass": true
+  },
+  {
+    "case": "inner-cycle",
+    "pass": true
+  },
+  {
+    "case": "isolated-cycle",
+    "pass": true
+  },
+  {
+    "case": "file-count-for-f10",
+    "pass": true
+  }
+]

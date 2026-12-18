@@ -1,0 +1,17 @@
+[
+  "cc",
+  "-std=c11",
+  "-Wall",
+  "-Wextra",
+  "-Werror",
+  "-O2",
+  "-I/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/boot-gate-b-ggwuxyz3/b/include",
+  "-I/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/candidate/include",
+  "-I/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/boot-gate-b-ggwuxyz3/b/kernel",
+  "/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/candidate/kernel/boot_gate.c",
+  "/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/boot-gate-b-ggwuxyz3/b/kernel/workload.c",
+  "/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/boot-gate-b-ggwuxyz3/b/kernel/workload_a.c",
+  "/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/boot-gate-b-ggwuxyz3/probe.c",
+  "-o",
+  "/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/boot-gate-b-ggwuxyz3/probe"
+]

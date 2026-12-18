@@ -1,0 +1,8 @@
+{
+  "Makefile": "b5ee9ec37806bb674c3c72e2689fbe6810bd84ae6ba849f7016a4a7d0778755c",
+  "include/kernel/boot_config.h": "30d9f5adb6662d68705225a62f7bfe4583ffd428c269703f58a7826d8bc1a422",
+  "drivers/boot_config.c": "f5f5e55c15dd8ec4cab88e94f259c05f40dea8e8217c9ab0d5b9fcf4ba82ade5",
+  "tests/boot_config_probe.c": "41e0eeaa1ec206790d7bf2838a8f4604839a19b0167263296747e819342ede45",
+  "tests/boot_config_host.c": "650ae59d737089b241098ee0e721bf149f3a70db4ee32376d90e08405f04b540",
+  "docs/handoff/A_P4_BOOT_CONFIG_CANDIDATE.md": "7a3813f867d3619bfdfc8c911856eed4f389013e7e5480b9e17b001dc2158f1b"
+}

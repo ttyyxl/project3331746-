@@ -1,0 +1,5 @@
+{
+  "result": "PASS",
+  "cases": 24,
+  "scope": "draft F12 only, not CLI integration"
+}

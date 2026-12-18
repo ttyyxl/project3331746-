@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": 1,
+  "structural_checked": true,
+  "semantic_checked": false,
+  "expect_supplied": false,
+  "matched_state": null,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": null,
+    "owned_data_blocks": null
+  },
+  "warnings": [],
+  "image": "/home/lyx/projects/project3331746-/build/fsck-journal-check-20261212T182527451701Z/test.img",
+  "image_sha256": "e434ea47ea810dbdbc8a05875110163682a1e9ae227b8617e126b9ecffce258f",
+  "image_bytes": 16777216,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "CORRUPT_JOURNAL",
+  "errors": [
+    {
+      "code": "F02",
+      "block": 3,
+      "field": "reserved",
+      "message": "nonzero unused descriptor bytes"
+    }
+  ],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "CORRUPT",
+    "txn_id": 7,
+    "count": 1
+  },
+  "exit_code": 4
+}

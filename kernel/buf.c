@@ -1,3 +1,6 @@
+#ifdef B_C_FS
+#include "kernel/journal.h"
+#endif
 #include <stdint.h>
 #include "kernel/buf.h"
 #include "kernel/block.h"
@@ -30,6 +33,9 @@ void binit(void) {
 //   元数据路径（位图 / inode / 目录项）视为不可恢复，立即停机；
 //   文件数据路径向上返回 -EIO。
 struct buf* bread(uint32_t bno) {
+#ifdef B_C_FS
+    if (!journal_accessible()) return 0;
+#endif
     if (buf_read_force_fail) return 0;   // 测试注入：模拟读盘失败
     if (buf_read_fail_block != 0 &&
         bno == (uint32_t)buf_read_fail_block)   // 定点注入：仅指定块号读失败
@@ -55,10 +61,16 @@ struct buf* bread(uint32_t bno) {
             return b;
         }
     }
-    // 3. 缓存满：驱逐最后一个槽。
-    //    契约：单 hart 且内核态不可重入，不存在并发/重入 bread；
+    // 3. 缓存满：从尾部向前选择未被事务固定的槽。
+    //    启动阶段独占，进程态由上层 fs_lock 串行化；
     //    调用者不得在持有 buf* 期间再次 bread（可能驱逐该槽使指针失效）。
     b = &bcache[NBUF - 1];
+#ifdef B_C_FS
+    while (journal_pinned(b)) {
+        if (b == bcache) return 0;
+        --b;
+    }
+#endif
     if (b->dirty && bwrite(b) != 0) {
         // 写回失败绝不能继续覆盖：否则盘上该块丢失、内存脏数据被新数据替换
         panic("bread 驱逐写回失败，原脏数据未覆盖");
@@ -82,6 +94,10 @@ int bwrite(struct buf* b) {
         int r;
         if (buf_bwrite_force_fail) {
             r = -1;   // 测试注入：假装写失败
+#ifdef B_C_FS
+        } else if (journal_active()) {
+            r = journal_log(b->bno, b->data);
+#endif
         } else {
             r = block_write(b->bno, b->data);
         }
@@ -92,4 +108,10 @@ int bwrite(struct buf* b) {
         return r;
     }
     return 0;
+}
+
+void bcache_invalidate(uint32_t bno) {
+    for (int i = 0; i < NBUF; i++)
+        if (bcache[i].valid && bcache[i].bno == bno)
+            bcache[i].valid = bcache[i].dirty = 0;
 }

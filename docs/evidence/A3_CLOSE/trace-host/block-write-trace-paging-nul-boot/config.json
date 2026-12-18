@@ -1,0 +1,10 @@
+{
+  "run_id": {
+    "hex": "72756e",
+    "sha256": "acba25512100f80b56fc3ccd14c65be55d94800cda77585c5f41a887e398f9be"
+  },
+  "boot_id": {
+    "hex": "626f6f7400",
+    "sha256": "cd9428cf5158b422d65882c18f215b209e410f35fc1e8c694e86e99e2bd66eb7"
+  }
+}

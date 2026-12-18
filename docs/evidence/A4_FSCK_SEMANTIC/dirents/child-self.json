@@ -1,0 +1,22 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F08",
+      "inode": 3,
+      "field": "dotdot",
+      "message": "invalid parent directory",
+      "slot": 1,
+      "block": 70
+    }
+  ],
+  "checks_completed": [
+    "directory_slots"
+  ],
+  "directory_summary": {
+    "directories": 2,
+    "ordinary_entries": 1
+  }
+}

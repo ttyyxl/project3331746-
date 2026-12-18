@@ -1,0 +1,10 @@
+{
+  "run_id": {
+    "value": "block-check-20261212T145727696633Z",
+    "sha256": "e9713047a965695d6ccfb5c61fd5dd9c966f97483b286896cc6c6e39b9b0de56"
+  },
+  "boot_id": {
+    "value": "block-write-trace",
+    "sha256": "502571bd3dc829d99f20e5a7ef3e9b21e4b88baee096bc4d85b3e89eac01d083"
+  }
+}

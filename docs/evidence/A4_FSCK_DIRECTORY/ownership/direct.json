@@ -1,0 +1,36 @@
+{
+  "status": "INCOMPLETE",
+  "structural_ok": null,
+  "semantic_ok": null,
+  "errors": [],
+  "checks_completed": [
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 61,
+    "free_blocks": 32707,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 1,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 1,
+    "directories": 0,
+    "distinct_referenced_blocks": 1
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": [],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "input_sha256": "7456778ac9b068e0ecaba5d9883dd87eaec71220f2691f4c64d9177668022a13"
+}

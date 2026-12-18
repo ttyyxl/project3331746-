@@ -1,0 +1,30 @@
+[
+  {
+    "mode": "block-read",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "088eef05684127434930c54fb23bbc45ddf25f67aaec365c86f3686ba0d72170",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write",
+    "pass": true,
+    "missing": [],
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "eea929d0fb6737ec7441b076d005927295498afcd8a8172ff9cd28bbc5283db0",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  }
+]

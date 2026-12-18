@@ -1,0 +1,192 @@
+[
+  {
+    "mode": "block-read",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "9810a3a23786ad5bf9139bf9c56d5eae413e3bd66df4be4ce2c5e36a0fdc16a0",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "0680388705163a1df8343bea967cf34efb33454d418e56ad804a7befadad85af",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  },
+  {
+    "mode": "block-read-paging",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "66d294e55166aafe23161296abb41cf3df570eb3fb181995b5dd08f94edf1948",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write-paging",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "966a31d10a9fd0b32f2ec30b4fddb735205657b0f6aeda52525abba598cf5600",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  },
+  {
+    "mode": "block-timeout",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "195cdf7be5190f71c64ba3aa5e1e340e2436c52fb7c4eda4ad9ba1084f119217",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-timeout-paging",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "1b3f75c1def4e1fe8a63c8ee3091f655785aa5449ede0d457845fbe509f5f113",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-bad-id",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "6ce5da19b597ac533b6a385827344827eb94bc048bc3c407401d5f8084356444",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-bad-id-paging",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "84f344c547d4b083146e77896aabc55568786149349cf4c346fa3ea5b9bc79e8",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-read-irq-paging",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "381205a11356e4e93baf31d20ac130eb7bbd84bba194d01d7add21f38362af90",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "full_image_matches": true,
+    "changed_sectors": []
+  },
+  {
+    "mode": "block-write-irq-paging",
+    "pass": true,
+    "missing": [],
+    "trace_validation": null,
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "7bfdc4ff8adbdbe91ee38c09a2b40f7b7da6b548d7e4c9fae4c17d43f724acf7",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  },
+  {
+    "mode": "block-write-trace",
+    "pass": true,
+    "missing": [],
+    "trace_validation": {
+      "result": "PASS",
+      "events": 15,
+      "successful_writes": 12,
+      "fences": 1,
+      "run_id": "block-check-20261212T145727696633Z",
+      "boot_id": "block-write-trace"
+    },
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "a68aeb1b990eb8555c47f4856977261accfcb0219999bc9bb32d11735f800c61",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  },
+  {
+    "mode": "block-write-trace-paging",
+    "pass": true,
+    "missing": [],
+    "trace_validation": {
+      "result": "PASS",
+      "events": 15,
+      "successful_writes": 12,
+      "fences": 1,
+      "run_id": "block-check-20261212T145727696633Z",
+      "boot_id": "block-write-trace-paging"
+    },
+    "bounded_stop": true,
+    "qemu_returncode": 0,
+    "elf_sha256": "38d57639a57b4bd077e286d227d591d267deed73a94f9182065a448a2e9c6a4f",
+    "base_sha256": "7be5d762871871098d862b5c6e853aba1a4e8a527f99f9e93d0c1a7d4d8e544a",
+    "image_sha256": "bb125308bde81e5b4161bb7bc13381a7b831dbda9fb746416456754eadf0e361",
+    "full_image_matches": true,
+    "changed_sectors": [
+      2,
+      17,
+      32766
+    ]
+  }
+]

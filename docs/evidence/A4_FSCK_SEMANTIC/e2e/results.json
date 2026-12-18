@@ -1,0 +1,86 @@
+[
+  {
+    "case": "root",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 0,
+    "image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b"
+  },
+  {
+    "case": "last-leak",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "616950dc82f807cbbf085aeed492fe5c8f9e5b5298595267e62f35ee1d36dcb4"
+  },
+  {
+    "case": "reserved-59",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "e1a95ad088bace60c69817f407eb62459521bd447728a23cc2728044a3903833"
+  },
+  {
+    "case": "root-free",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "22a02be29842d66a4f2625b4dfe512163f775480967bea831ee41107f157a4b3"
+  },
+  {
+    "case": "shared-root",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "d82698d7432541711165f7670e028e1caaae762151de5d59678d9e3ebdcf8a11"
+  },
+  {
+    "case": "duplicate-and-leak",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "c79df857257492757bccb74222fd5c36d768b9165e1bc26b72442f138bb7a790"
+  },
+  {
+    "case": "oversize",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "3cf8192741604267a8ab8b72293f05f39796eabd0ce047173169c05bedf61ecb"
+  },
+  {
+    "case": "hole",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "5cbb1b4a5b55fdfe1255cf05db88424af7be20a52c04fcc8251998f3bc2495e3"
+  },
+  {
+    "case": "free-index-no-false-leak",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "837d37c6fcec1d1b47ee564d230cff0534a3a16451d3392f2141293261091924"
+  },
+  {
+    "case": "pending-gate",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 3,
+    "image_sha256": "72937d4b6376c170a185c5318d3b0573aa3dbfca0ed88459c5228d06307142dd"
+  },
+  {
+    "case": "bad-journal-gate",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 4,
+    "image_sha256": "55a22f1f82dd8e22b39de2d7b532bfae342b1997234af588ab6518bdea30af33"
+  },
+  {
+    "case": "bad-super-gate",
+    "pass": true,
+    "input_unchanged": true,
+    "returncode": 1,
+    "image_sha256": "f39ccbfc3bf142feadc0d298f325810b34d183a0be1bc436feb56e8d6fe677e0"
+  }
+]

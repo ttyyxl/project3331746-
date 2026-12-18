@@ -1,0 +1,9 @@
+{
+  "baseline": "b23e28fa9bd9e1570664a7bc2673342c325869d0",
+  "source_sha256": {
+    "tools/fsck/bitmap.py": "d201867612607491b807bd8c8cc7681dbb2297832e74e3f3a1c1cdbe72a7c94c",
+    "tools/fsck/inode.py": "14c2ac4f3d85576fe295e7a6dc391b1c549a5f23b8300678a149eb81fc63677a",
+    "tools/check_fsck_inode.py": "9db0062f48d0e7746f36f527b9178053272ea92af19f0d05a739be3bc397e6d3"
+  },
+  "scope": "Standalone inode fields and pointers; excludes ownership and reachability"
+}

@@ -1,0 +1,26 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-expect-check-20261212T182532295780Z
+PASS exact
+PASS second-state
+PASS reject-mixed
+PASS hash
+PASS length
+PASS absent
+PASS unexpected
+PASS missing
+PASS directory
+PASS wrong-kind
+PASS empty-file
+PASS nondir-prefix
+PASS bad-json
+PASS empty-list
+PASS empty-state
+PASS version
+PASS dup-key
+PASS path-set
+PASS relative
+PASS alias
+PASS bad-hash
+PASS bool-size
+PASS unknown
+PASS absent-size
+F12 expectation regression: ALL PASS

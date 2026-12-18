@@ -1,0 +1,17 @@
+{
+  "status": "INCOMPLETE",
+  "structural_ok": null,
+  "semantic_ok": null,
+  "errors": [],
+  "checks_completed": [
+    "inode_fields_and_block_pointers"
+  ],
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 1,
+    "directories": 0,
+    "distinct_referenced_blocks": 10
+  },
+  "input_sha256": "6ce172f2fbc20c8a90455b12e64f5d539ba64bea2988fb2367ce10c281f3c829",
+  "input_unchanged": true
+}

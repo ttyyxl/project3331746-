@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "case": "default",
+      "passed": true,
+      "config_accepted": true
+    },
+    {
+      "case": "normal-ok",
+      "passed": true,
+      "config_accepted": true
+    },
+    {
+      "case": "normal-fail",
+      "passed": true,
+      "config_accepted": true
+    },
+    {
+      "case": "workload-ok",
+      "passed": true,
+      "config_accepted": true
+    },
+    {
+      "case": "workload-fail",
+      "passed": true,
+      "config_accepted": true
+    },
+    {
+      "case": "recovery-only-ok",
+      "passed": true,
+      "config_accepted": true
+    },
+    {
+      "case": "recovery-only-fail",
+      "passed": true,
+      "config_accepted": true
+    },
+    {
+      "case": "missing-key",
+      "passed": true,
+      "config_accepted": false
+    },
+    {
+      "case": "bad-mode",
+      "passed": true,
+      "config_accepted": false
+    },
+    {
+      "case": "unknown-key",
+      "passed": true,
+      "config_accepted": false
+    }
+  ],
+  "kernel_sha256": "229fc372b5f1632bb779e6641c7964d37403b970d3d6c0d499c24896cd256573",
+  "scope": "real fw_cfg/B/gate; no disk, storage and INIT stubs; no C recovery"
+}

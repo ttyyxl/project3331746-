@@ -1,0 +1,34 @@
+[
+  {
+    "cwd": "build/a4-c-mkfs-legacy-01",
+    "cmd": [
+      "/usr/bin/python3",
+      "-B",
+      "mkfs.py"
+    ]
+  },
+  {
+    "cwd": ".",
+    "cmd": [
+      "/usr/bin/python3",
+      "-B",
+      "tools/fsck/main.py",
+      "--image",
+      "build/a4-c-mkfs-legacy-01/base.img",
+      "--json",
+      "build/a4-c-mkfs-legacy-01/legacy-original.json"
+    ]
+  },
+  {
+    "cwd": ".",
+    "cmd": [
+      "/usr/bin/python3",
+      "-B",
+      "tools/fsck/main.py",
+      "--image",
+      "build/a4-c-mkfs-legacy-01/crc-corrected-control.img",
+      "--json",
+      "build/a4-c-mkfs-legacy-01/crc-corrected-control.json"
+    ]
+  }
+]

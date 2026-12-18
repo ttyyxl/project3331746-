@@ -1,8 +1,34 @@
+#include "kernel/proc.h"
+#include "kernel/sync.h"
+#include "kernel/journal.h"
 #include "kernel/fs.h"
 #include "kernel/buf.h"
 #include "kernel/panic.h"
 #include "uapi/errno.h"
 #include <stdint.h>
+/* 挂载在调度前独占执行。进程进入后，整次操作共享一把可睡眠锁。
+ * 内部调用走已持锁的私有函数，避免重复获取同一把锁。 */
+static struct mutex fs_lock;
+static struct proc *fs_owner;
+
+static void fs_enter(void) {
+    struct proc *p = proc_current();
+    if (!p) return;
+    if (fs_owner == p) panic("文件系统入口递归调用");
+    mutex_lock(&fs_lock);
+    fs_owner = p;
+}
+
+static void fs_leave(void) {
+    if (!fs_owner) return;
+    if (fs_owner != proc_current()) panic("文件系统锁所有者错误");
+    fs_owner = 0;
+    mutex_unlock(&fs_lock);
+}
+
+static struct inode *create_tx_locked(char *path, uint16_t type);
+static int write_tx_locked(struct inode *ip, uint64_t offset, void *src, uint32_t n);
+
 static void iupdate(struct inode *ip);      // 前向声明，定义在文件后部
 static struct inode* path_parent(struct inode *start, char *path, char *name,
                                  int last_may_be_missing);
@@ -56,12 +82,14 @@ static uint32_t crc32_ieee(const uint8_t *data, uint32_t len) {
 #define BPB (512 * 8)
 static void bitmap_set(uint32_t bno) {
     struct buf *b = bread_meta(FS_BITMAP_START + (bno / BPB));
+    journal_touch(b);
     b->data[(bno % BPB) / 8] |= (1 << (bno % 8));
     b->dirty = 1;
     if (bwrite(b) != 0) panic("bitmap_set 写失败");
 }
 static void bitmap_clear(uint32_t bno) {
     struct buf *b = bread_meta(FS_BITMAP_START + (bno / BPB));
+    journal_touch(b);
     b->data[(bno % BPB) / 8] &= ~(1 << (bno % 8));
     b->dirty = 1;
     if (bwrite(b) != 0) panic("bitmap_clear 写失败");
@@ -75,6 +103,8 @@ static int bitmap_test(uint32_t bno) {
 // 校验顺序：超级块 magic -> 布局参数 -> CRC32 -> 根 inode 类型 -> 根目录块内容。
 // 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败。
 int fs_init(void) {
+    if (proc_current() || journal_active()) return -EBUSY;
+    mutex_init(&fs_lock, "fs");
     for (int i = 0; i < MAX_INODES; i++) {
         inode_table[i].valid = 0;
         inode_table[i].ref = 0;
@@ -111,6 +141,9 @@ int fs_init(void) {
     uint32_t got = crc32_ieee(p, FS_BLOCK_SIZE);
     for (int i = 0; i < 4; i++) p[FS_SB_CRC_OFFSET + i] = saved[i];
     if (got != want) return -EINVAL;
+
+    int recovery = journal_replay();
+    if (recovery) return recovery;
 
     // 3) 根目录 inode：必须是目录，size 必须整块对齐且在 1..8 块之间，
     //    且首个直接块落在数据区。
@@ -235,6 +268,7 @@ uint32_t inode_alloc(void) {
             uint32_t ino = b * (512 / 64) + k;
             struct dinode_v1 *dip = (struct dinode_v1 *)(bp->data + k * 64);
             if (ino == 0 || dip->type != 0) continue;
+            journal_touch(bp);
             dip->type = 1;            // 默认普通文件，create 会再覆盖为目标 type
             dip->nlink = 1;
             dip->size = 0;
@@ -255,6 +289,7 @@ static void inode_release(uint32_t ino) {
     uint32_t offset = ino * 64;
     struct buf *b = bread_meta(FS_INODE_START + offset / 512);
     struct dinode_v1 *dip = (struct dinode_v1 *)(b->data + offset % 512);
+    journal_touch(b);
     dip->type = 0;
     dip->nlink = 0;
     dip->size = 0;
@@ -268,14 +303,12 @@ void inode_get(struct inode *ip) {
 }
 void inode_put(struct inode *ip) {
     if (!ip || ip->ref <= 0) return;
+    /* 根的永久引用只由挂载层持有，借用者不能将其释放。 */
+    if (ip == root_inode && ip->ref == 1) return;
     ip->ref--;
-    if (ip->ref == 0 && ip != root_inode) {
-        // 引用归零：先把当前内容持久化，再释放缓存槽供 inode_by_ino 复用。
-        // 根目录由 fs_init 持有全生命周期引用（ref 恒为 1），永不进入回收分支；
-        // 即便有人多 put 了根目录，也只保持缓存不驱逐，避免 root_inode 指针悬垂。
-        iupdate(ip);
-        ip->valid = 0;
-    }
+    /* 修改点已经在事务内执行 iupdate。最后一次 put 仅回收缓存槽，
+     * 避免只读查询、关闭和进程回收绕过日志直接写 home。 */
+    if (ip->ref == 0) ip->valid = 0;
 }
 // File 管理
 struct file* file_alloc(void) {
@@ -350,6 +383,7 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
         b = bread_meta(bno);
         de = (struct disk_dirent_v1 *)(b->data + (off % 512));
         if (de->ino == 0) {
+            journal_touch(b);
             de->ino = ino;
             strncpy(de->name, name, 28);
             b->dirty = 1;
@@ -365,6 +399,7 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
     if (new_bno == 0) return -ENOSPC;  // 分配失败：此时还没修改任何状态，调用方可安全回滚
 
     b = bread_meta(new_bno);
+    journal_touch(b);
     for (int i = 0; i < 512; i++) b->data[i] = 0;   // 清空新块
     de = (struct disk_dirent_v1 *)b->data;
     de->ino = ino;
@@ -384,7 +419,7 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
 // 失败：返回 0，且 *iparent 置 0（不返回任何需要调用者管理的引用）。
 // 支持绝对路径（"/a/b"）与相对 start 的路径；"."、".." 按目录语义解析。
 // start 为 0 时按根目录解析（namei 即此语义）。
-struct inode* namei_at(struct inode *start, char *path,
+static struct inode* namei_at_locked(struct inode *start, char *path,
                        struct inode **iparent, char *name) {
     struct inode *dp = path_parent(start, path, name, 0);   // 返回持有引用的父目录
     if (!dp) {
@@ -409,7 +444,7 @@ struct inode* namei(char *path, struct inode **iparent, char *name) {
     return namei_at(0, path, iparent, name);
 }
 // ---------------- 文件创建 create ----------------
-struct inode* create(char *path, uint16_t type) {
+static struct inode* create_locked(char *path, uint16_t type) {
     char name[28];
     struct inode *dp = path_parent(0, path, name, 0);   // 父目录，持有引用
     if (!dp) return 0;                               // 非法路径 / 中间目录不存在
@@ -456,7 +491,7 @@ struct inode* create(char *path, uint16_t type) {
 // ---------------- 目录的创建与删除 ----------------
 // 创建目录：分配目录 inode -> 分配首块并预置 "." / ".." -> 链入父目录。
 // 任意一步失败都回滚已分配的资源（inode / 数据块），不留半成品。
-int fs_mkdir(char *path) {
+static int fs_mkdir_locked(char *path) {
     char name[28];
     struct inode *dp;
     struct inode *ip;
@@ -509,6 +544,7 @@ int fs_mkdir(char *path) {
         return -ENOSPC;
     }
     b = bread_meta(bno);
+    journal_touch(b);
     for (int i = 0; i < 512; i++) b->data[i] = 0;
     de = (struct disk_dirent_v1 *)b->data;
     de[0].ino = ino;
@@ -543,7 +579,7 @@ int fs_mkdir(char *path) {
 // 删除文件或空目录。
 // 顺序刻意：先清 dirent（名字立即消失）-> 回收数据块 -> 重置 inode。
 // 中途崩溃只"泄漏"块，绝不留指向已释放 inode 的悬空目录项。
-int fs_unlink(char *path) {
+static int fs_unlink_locked(char *path) {
     char name[28];
     struct inode *dp = 0;
     struct inode *ip;
@@ -608,8 +644,8 @@ int fs_unlink(char *path) {
     }
     b = bread_meta(dp->disk_inode.direct[off / 512]);
     de = (struct disk_dirent_v1 *)(b->data + (off % 512));
-    de->ino = 0;
-    de->name[0] = 0;
+    journal_touch(b);
+    for (uint32_t k = 0; k < sizeof(*de); k++) ((uint8_t *)de)[k] = 0;
     b->dirty = 1;
     if (bwrite(b) != 0) panic("fs_unlink 写 dirent 失败");
 
@@ -644,7 +680,7 @@ static uint32_t bmap(struct inode *ip, uint32_t bn) {
 
 // 读取文件。返回实际读取字节数；0 表示已到文件末尾；
 // 负值表示错误（-EINVAL 参数非法，-EIO 读盘失败）。
-int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n) {
+static int fs_read_locked(struct inode *ip, uint64_t offset, void *dst, uint32_t n) {
     if (!ip || !dst) return -EINVAL;             // 空指针
     if (n == 0) return 0;
     if (offset >= ip->disk_inode.size) return 0;  // 读越界视为 EOF
@@ -680,7 +716,7 @@ int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n) {
 
 // 写入文件。返回实际写入字节数；0 < r < n 表示中途磁盘满；
 // 负值表示错误（-EINVAL 参数非法，-EIO 读盘失败，-EFBIG 超出 4KB 上限）。
-int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
+static int fs_write_locked(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
     if (!ip || !src) return -EINVAL;                 // 空指针
     if (n == 0) return 0;
     // 边界用减法写法，避免 offset + n 在 uint64 上回绕
@@ -716,6 +752,7 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
                 io_err = 1;
                 break;
             }
+            journal_touch(b);
             for (int i = 0; i < 512; i++) b->data[i] = 0;
             b->dirty = 1;
             if (bwrite(b) != 0) panic("fs_write 清空新块写失败");
@@ -730,6 +767,7 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
             io_err = 1;
             break;
         }
+        journal_touch(b);
         uint8_t *dst = &b->data[off_in_block];
         for (uint32_t i = 0; i < to_write; i++) dst[i] = buf[total + i];
         b->dirty = 1;
@@ -756,9 +794,9 @@ int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
 // ---------------- 文件对象接口（供 B 的 FD 层与 exec 使用） ----------------
 // file_alloc 得到的是空对象（ip=0）；这组接口补齐
 // "路径 -> 打开的文件 -> 带位移读写 -> 关闭回收" 的完整生命周期。
-struct file* fs_open(char *path, int writable) {
+static struct file* fs_open_locked(char *path, int writable) {
     char name[28];
-    struct inode *ip = namei(path, 0, name);
+    struct inode *ip = namei_at_locked(0, path, 0, name);
     if (!ip) return 0;
     if (ip->disk_inode.type != 1) {      // 只开普通文件，目录走目录接口
         inode_put(ip);
@@ -777,11 +815,11 @@ struct file* fs_open(char *path, int writable) {
 // 带创建语义的打开（等价 O_CREAT）：路径不存在则先创建普通文件再打开。
 // 其余语义与 fs_open 相同：只打开普通文件，目录返回 0。
 // 父目录不存在、inode 或数据块耗尽时返回 0（不会留下半成品）。
-struct file* fs_open_create(char *path, int writable) {
+static struct file* fs_open_create_locked(char *path, int writable) {
     char name[28];
-    struct inode *ip = namei(path, 0, name);
+    struct inode *ip = namei_at_locked(0, path, 0, name);
     if (!ip) {
-        ip = create(path, 1);
+        ip = create_tx_locked(path, 1);
         if (!ip) return 0;
     }
     if (ip->disk_inode.type != 1) {      // 目录不能当文件打开
@@ -802,16 +840,16 @@ void fs_close(struct file *f) {
     file_put(f);                         // ref->0 时自动 inode_put(f->ip)
 }
 
-int fs_fread(struct file *f, void *dst, uint32_t n) {
+static int fs_fread_locked(struct file *f, void *dst, uint32_t n) {
     if (!f || !f->readable) return -EBADF;
-    int r = fs_read(f->ip, f->offset, dst, n);
+    int r = fs_read_locked(f->ip, f->offset, dst, n);
     if (r > 0) f->offset += (uint32_t)r;
     return r;
 }
 
-int fs_fwrite(struct file *f, void *src, uint32_t n) {
+static int fs_fwrite_locked(struct file *f, void *src, uint32_t n) {
     if (!f || !f->writable) return -EBADF;
-    int r = fs_write(f->ip, f->offset, src, n);
+    int r = write_tx_locked(f->ip, f->offset, src, n);
     if (r > 0) f->offset += (uint32_t)r;
     return r;
 }
@@ -826,7 +864,7 @@ int fs_isdir(struct inode *ip) {
 }
 
 // 回调风格目录遍历。跳过 "." / ".." 和空槽（ino==0）。
-int fs_dir_foreach(struct inode *dp,
+static int fs_dir_foreach_locked(struct inode *dp,
                    int (*cb)(const char *name, uint32_t ino, void *ctx),
                    void *ctx) {
     if (!dp || dp->disk_inode.type != 2) return -ENOTDIR;
@@ -858,6 +896,7 @@ static void iupdate(struct inode *ip) {
     uint32_t offset = ip->ino * 64;
     uint32_t bno = FS_INODE_START + (offset / 512);
     struct buf *b = bread_meta(bno);
+    journal_touch(b);
     uint8_t *dst = &b->data[offset % 512];
     uint8_t *src = (uint8_t *)&(ip->disk_inode);
     for (int j = 0; j < 64; j++) dst[j] = src[j];
@@ -949,4 +988,146 @@ static struct inode* path_parent(struct inode *start, char *path, char *name,
         cur = next;
         p = rest;
     }
+}
+
+/* 旧接口的事务边界。固定容量的内存快照不依赖分配器。 */
+static struct inode saved_inodes[MAX_INODES];
+static uint32_t saved_cursor;
+
+static void copy_inodes(struct inode *to, const struct inode *from) {
+    volatile uint8_t *dst = (volatile uint8_t *)to;
+    const uint8_t *src = (const uint8_t *)from;
+    for (unsigned i = 0; i < sizeof(inode_table); i++) dst[i] = src[i];
+}
+
+static int start_change(void) {
+#ifdef FS_OP_VERIFY
+    extern uint64_t fs_verify_op_id(void);
+    int rc = journal_begin(fs_verify_op_id());
+#else
+    int rc = journal_begin(0);
+#endif
+    if (rc) return rc;
+    copy_inodes(saved_inodes, inode_table);
+    saved_cursor = alloc_cursor;
+    return 0;
+}
+
+static int finish_change(int result) {
+#ifdef FS_LOCK_VERIFY
+    extern void fs_verify_before_commit(void);
+    fs_verify_before_commit();
+#endif
+    int rc = result < 0 ? result : journal_commit();
+    if (!rc) return result;
+    copy_inodes(inode_table, saved_inodes);
+    alloc_cursor = saved_cursor;
+    journal_abort(rc);
+    return rc;
+}
+
+static struct inode *create_tx_locked(char *path, uint16_t type) {
+    if (start_change()) return 0;
+    struct inode *ip = create_locked(path, type);
+    return finish_change(ip ? 0 : -EINVAL) ? 0 : ip;
+}
+
+int fs_mkdir(char *path) {
+    fs_enter();
+    int rc = start_change();
+    if (!rc) rc = finish_change(fs_mkdir_locked(path));
+    fs_leave();
+    return rc;
+}
+
+int fs_unlink(char *path) {
+    fs_enter();
+    int rc = start_change();
+    if (!rc) rc = finish_change(fs_unlink_locked(path));
+    fs_leave();
+    return rc;
+}
+
+static int write_tx_locked(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
+    if (!ip || !src) return -EINVAL;
+    if (!n) return 0;
+    if (offset > 4096 || n > 4096 - offset) return -EFBIG;
+    uint32_t done = 0;
+    while (done < n) {
+        uint32_t part = 4 * FS_BLOCK_SIZE - (offset + done) % FS_BLOCK_SIZE;
+        if (part > n - done) part = n - done;
+        int rc = start_change();
+        if (!rc)
+            rc = finish_change(fs_write_locked(ip, offset + done, (uint8_t *)src + done, part));
+        if (rc <= 0) return done ? (int)done : rc;
+        done += rc;
+        if ((uint32_t)rc < part) break;
+    }
+    return (int)done;
+}
+
+struct inode* namei_at(struct inode *start, char *path,
+                       struct inode **iparent, char *name) {
+    fs_enter();
+    struct inode* result = namei_at_locked(start, path, iparent, name);
+    fs_leave();
+    return result;
+}
+
+int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n) {
+    fs_enter();
+    int result = fs_read_locked(ip, offset, dst, n);
+    fs_leave();
+    return result;
+}
+
+struct file* fs_open(char *path, int writable) {
+    fs_enter();
+    struct file* result = fs_open_locked(path, writable);
+    fs_leave();
+    return result;
+}
+
+struct file* fs_open_create(char *path, int writable) {
+    fs_enter();
+    struct file* result = fs_open_create_locked(path, writable);
+    fs_leave();
+    return result;
+}
+
+int fs_fread(struct file *f, void *dst, uint32_t n) {
+    fs_enter();
+    int result = fs_fread_locked(f, dst, n);
+    fs_leave();
+    return result;
+}
+
+int fs_fwrite(struct file *f, void *src, uint32_t n) {
+    fs_enter();
+    int result = fs_fwrite_locked(f, src, n);
+    fs_leave();
+    return result;
+}
+
+int fs_dir_foreach(struct inode *dp,
+                   int (*cb)(const char *name, uint32_t ino, void *ctx),
+                   void *ctx) {
+    fs_enter();
+    int result = fs_dir_foreach_locked(dp, cb, ctx);
+    fs_leave();
+    return result;
+}
+
+struct inode *create(char *path, uint16_t type) {
+    fs_enter();
+    struct inode *result = create_tx_locked(path, type);
+    fs_leave();
+    return result;
+}
+
+int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
+    fs_enter();
+    int result = write_tx_locked(ip, offset, src, n);
+    fs_leave();
+    return result;
 }

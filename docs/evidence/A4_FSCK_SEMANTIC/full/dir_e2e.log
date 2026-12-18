@@ -1,0 +1,18 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-dir-e2e-check-20261212T182533614169Z
+PASS valid-nested
+PASS bad-dot
+PASS bad-parent
+PASS missing-nul
+PASS slash
+PASS duplicate-name
+PASS dirty-slot
+PASS free-target
+PASS orphan-file
+PASS root-nlink
+PASS file-nlink
+PASS directory-alias
+PASS file-alias
+PASS root-parent-conflict
+PASS root-cycle
+PASS allocation-gate
+Directory CLI regression: ALL PASS

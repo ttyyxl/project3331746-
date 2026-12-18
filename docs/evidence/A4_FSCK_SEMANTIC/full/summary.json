@@ -1,0 +1,7 @@
+{
+  "result": "PASS",
+  "suites": 13,
+  "cases": 300,
+  "base_commit": "b23e28fa9bd9e1570664a7bc2673342c325869d0",
+  "scope": "Independent fsck regression; synthetic V1 fixtures; no B/C joint acceptance"
+}

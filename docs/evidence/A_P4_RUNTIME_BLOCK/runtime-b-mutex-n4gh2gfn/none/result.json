@@ -1,0 +1,12 @@
+{
+  "case": "none",
+  "passed": true,
+  "a_base": "79e07d89f9e3cbd5a7bcf2c3cf8e703ab3d415ec",
+  "b_provider": "920cc834648ff9974a33814f50551d8a770d53af",
+  "kernel_sha256": "27a48be962ebc8e9a6276c820a902a87e713a8a25612b9a59cc5372d7a0de556",
+  "events": 18,
+  "successful_writes": 8,
+  "qemu_exit": 0,
+  "termination": "harness terminated after guest PASS",
+  "scope": "real B scheduler/mutex; two kernel workers with real aspace/stack; test-only forced yield; not user FS recovery"
+}

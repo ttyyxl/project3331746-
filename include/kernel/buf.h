@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 #define BSIZE 512
-#define NBUF  30 // 第一阶段先给 30 个缓存块
+#define NBUF  64 // V1 §2，事务最多固定 16 块
 
 struct buf {
     int valid;
@@ -14,6 +14,7 @@ struct buf {
 
 struct buf* bread(uint32_t bno);
 int bwrite(struct buf* b);
+void bcache_invalidate(uint32_t bno);
 // 测试注入开关（默认 0，正常构建不受影响）
 extern int buf_bwrite_force_fail;
 extern int buf_read_force_fail;

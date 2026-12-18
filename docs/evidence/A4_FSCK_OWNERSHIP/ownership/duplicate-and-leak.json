@@ -1,0 +1,61 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F06",
+      "block": 60,
+      "references": [
+        {
+          "inode": 2,
+          "field": "direct[0]"
+        },
+        {
+          "inode": 3,
+          "field": "direct[0]"
+        }
+      ],
+      "message": "block referenced by multiple slots"
+    },
+    {
+      "code": "F11",
+      "block": 61,
+      "message": "allocated block has no owner"
+    }
+  ],
+  "checks_completed": [
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 62,
+    "free_blocks": 32706,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 2,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 2,
+    "regular_files": 2,
+    "directories": 0,
+    "distinct_referenced_blocks": 1
+  },
+  "ownership": {
+    "duplicate_blocks": [
+      60
+    ],
+    "leaked_blocks": [
+      61
+    ],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "input_sha256": "1c6bab77a183f19889315ab59eb42a3074e07d257ba13feaf6f586509086cb0e"
+}

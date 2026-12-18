@@ -100,6 +100,7 @@ int fs_unlink(char *path);   // 删除文件或空目录，失败返回 -E*
  * - 返回 0：全部遍历完成；-ENOTDIR：dp 不是目录；-EIO：读盘失败
  * - B 的 ls/sh 用这个即可；若要用户态 readdir syscall，在 cb 里填用户缓冲区
  */
+// 进程态回调在 fs_lock 内执行，禁止从回调重入文件系统。
 int fs_dir_foreach(struct inode *dp,
                    int (*cb)(const char *name, uint32_t ino, void *ctx),
                    void *ctx);

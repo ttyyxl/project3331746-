@@ -1,0 +1,166 @@
+[
+  {
+    "case": "file-size-0",
+    "pass": true
+  },
+  {
+    "case": "file-size-1",
+    "pass": true
+  },
+  {
+    "case": "file-size-511",
+    "pass": true
+  },
+  {
+    "case": "file-size-512",
+    "pass": true
+  },
+  {
+    "case": "file-size-513",
+    "pass": true
+  },
+  {
+    "case": "file-size-4095",
+    "pass": true
+  },
+  {
+    "case": "file-size-4096",
+    "pass": true
+  },
+  {
+    "case": "file-size-4097",
+    "pass": true
+  },
+  {
+    "case": "file-size-69631",
+    "pass": true
+  },
+  {
+    "case": "file-size-69632",
+    "pass": true
+  },
+  {
+    "case": "oversized-file",
+    "pass": true
+  },
+  {
+    "case": "invalid-type",
+    "pass": true
+  },
+  {
+    "case": "reserved-fields",
+    "pass": true
+  },
+  {
+    "case": "free-generation",
+    "pass": true
+  },
+  {
+    "case": "free-size",
+    "pass": true
+  },
+  {
+    "case": "free-pointer",
+    "pass": true
+  },
+  {
+    "case": "inode-zero",
+    "pass": true
+  },
+  {
+    "case": "last-inode",
+    "pass": true
+  },
+  {
+    "case": "missing-direct",
+    "pass": true
+  },
+  {
+    "case": "unused-direct",
+    "pass": true
+  },
+  {
+    "case": "direct-reserved",
+    "pass": true
+  },
+  {
+    "case": "direct-outside",
+    "pass": true
+  },
+  {
+    "case": "direct-unallocated",
+    "pass": true
+  },
+  {
+    "case": "last-disk-block",
+    "pass": true
+  },
+  {
+    "case": "missing-index",
+    "pass": true
+  },
+  {
+    "case": "bad-index-59",
+    "pass": true
+  },
+  {
+    "case": "bad-index-32768",
+    "pass": true
+  },
+  {
+    "case": "bad-index-4294967295",
+    "pass": true
+  },
+  {
+    "case": "index-unallocated",
+    "pass": true
+  },
+  {
+    "case": "missing-indirect-data",
+    "pass": true
+  },
+  {
+    "case": "unused-index-entry",
+    "pass": true
+  },
+  {
+    "case": "last-index-outside",
+    "pass": true
+  },
+  {
+    "case": "last-data-unallocated",
+    "pass": true
+  },
+  {
+    "case": "maximum-directory",
+    "pass": true
+  },
+  {
+    "case": "directory-too-large",
+    "pass": true
+  },
+  {
+    "case": "directory-unaligned",
+    "pass": true
+  },
+  {
+    "case": "directory-indirect",
+    "pass": true
+  },
+  {
+    "case": "negative-inode",
+    "pass": true
+  },
+  {
+    "case": "excess-inode",
+    "pass": true
+  },
+  {
+    "case": "boolean-inode",
+    "pass": true
+  },
+  {
+    "case": "short-image",
+    "pass": true
+  }
+]

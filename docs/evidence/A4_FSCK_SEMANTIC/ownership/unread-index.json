@@ -1,0 +1,45 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F05",
+      "inode": 2,
+      "field": "indirect",
+      "message": "referenced block marked free",
+      "block": 90
+    }
+  ],
+  "checks_completed": [
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references"
+  ],
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 69,
+    "free_blocks": 32699,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 9,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 1,
+    "directories": 0,
+    "distinct_referenced_blocks": 9
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": null,
+    "referenced_but_free": [
+      90
+    ],
+    "leak_scan_complete": false
+  },
+  "input_sha256": "d0bfcf9815146a7ec505def34ec0f2e30f44e73c7e20b48b47c40459aff92db5"
+}

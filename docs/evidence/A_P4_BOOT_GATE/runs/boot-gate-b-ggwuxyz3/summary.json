@@ -1,0 +1,32 @@
+[
+  {
+    "mode": "normal",
+    "storage_failure": false,
+    "passed": true
+  },
+  {
+    "mode": "normal",
+    "storage_failure": true,
+    "passed": true
+  },
+  {
+    "mode": "workload",
+    "storage_failure": false,
+    "passed": true
+  },
+  {
+    "mode": "workload",
+    "storage_failure": true,
+    "passed": true
+  },
+  {
+    "mode": "recovery-only",
+    "storage_failure": false,
+    "passed": true
+  },
+  {
+    "mode": "recovery-only",
+    "storage_failure": true,
+    "passed": true
+  }
+]

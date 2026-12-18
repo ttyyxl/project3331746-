@@ -1,0 +1,22 @@
+{
+  "semantic_checked": true,
+  "semantic_ok": false,
+  "matched_state": null,
+  "errors": [
+    {
+      "code": "F12",
+      "state_index": 0,
+      "path": "/a",
+      "expected": {
+        "exists": false
+      },
+      "actual": {
+        "exists": true,
+        "type": "file",
+        "size": 1,
+        "sha256": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"
+      },
+      "message": "path does not match allowed state"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "semantic_checked": true,
+  "semantic_ok": false,
+  "matched_state": null,
+  "errors": [
+    {
+      "code": "F12",
+      "state_index": 0,
+      "path": "/a/x",
+      "expected": {
+        "exists": false
+      },
+      "actual": {
+        "error": "NOT_DIRECTORY"
+      },
+      "message": "path does not match allowed state"
+    }
+  ]
+}

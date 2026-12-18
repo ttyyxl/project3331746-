@@ -1,0 +1,14 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-e2e-check-20261212T182532344173Z
+PASS root
+PASS last-leak
+PASS reserved-59
+PASS root-free
+PASS shared-root
+PASS duplicate-and-leak
+PASS oversize
+PASS hole
+PASS free-index-no-false-leak
+PASS pending-gate
+PASS bad-journal-gate
+PASS bad-super-gate
+A4-04C CLI regression: ALL PASS

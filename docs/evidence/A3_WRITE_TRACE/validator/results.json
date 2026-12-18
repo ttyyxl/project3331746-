@@ -1,0 +1,62 @@
+[
+  {
+    "case": "missing_line",
+    "rejected": true,
+    "reason": "noncontiguous seq"
+  },
+  {
+    "case": "duplicate_line",
+    "rejected": true,
+    "reason": "noncontiguous seq"
+  },
+  {
+    "case": "missing_end",
+    "rejected": true,
+    "reason": "missing TRACE_END"
+  },
+  {
+    "case": "truncated_json",
+    "rejected": true,
+    "reason": "unterminated trace line"
+  },
+  {
+    "case": "missing_newline",
+    "rejected": true,
+    "reason": "unterminated trace line"
+  },
+  {
+    "case": "bad_crc",
+    "rejected": true,
+    "reason": "CRC mismatch"
+  },
+  {
+    "case": "bad_base64",
+    "rejected": true,
+    "reason": "Non-base64 digit found"
+  },
+  {
+    "case": "bad_block",
+    "rejected": true,
+    "reason": "block out of range"
+  },
+  {
+    "case": "bad_write_index",
+    "rejected": true,
+    "reason": "invalid write_index"
+  },
+  {
+    "case": "mixed_boot",
+    "rejected": true,
+    "reason": "mixed run/boot"
+  },
+  {
+    "case": "bad_end_count",
+    "rejected": true,
+    "reason": "invalid final write count"
+  },
+  {
+    "case": "write_error",
+    "rejected": true,
+    "reason": "WRITE_ERROR: I/O uncertainty; trace unusable"
+  }
+]

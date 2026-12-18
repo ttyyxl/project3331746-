@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "stage": "A4-03B",
+  "image": "/home/lyx/projects/project3331746-/build/fsck-journal-check-20261212T161349779784Z/test.img",
+  "image_sha256": "8ede0a0d99ad97b425e63073ea4ffe38ee10e824cc94324cc6f833a4d100bca1",
+  "image_bytes": 16777216,
+  "structural_ok": null,
+  "semantic_ok": null,
+  "status": "RECOVERY_REQUIRED",
+  "errors": [],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "RECOVERY_REQUIRED",
+    "txn_id": 7,
+    "count": 16,
+    "targets": [
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75
+    ]
+  },
+  "expect_supplied": false,
+  "pending": [
+    "inode and bitmap ownership",
+    "directory reachability",
+    "semantic expectation checks"
+  ]
+}

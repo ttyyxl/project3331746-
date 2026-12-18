@@ -1,0 +1,24 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F07",
+      "inode": 2,
+      "field": "indirect[0]",
+      "message": "missing indirect data block"
+    }
+  ],
+  "checks_completed": [
+    "inode_fields_and_block_pointers"
+  ],
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 1,
+    "directories": 0,
+    "distinct_referenced_blocks": 9
+  },
+  "input_sha256": "066f072af1e38fa61e13466e0429f105840c288055d6bbe81fdf63cfd3168608",
+  "input_unchanged": true
+}

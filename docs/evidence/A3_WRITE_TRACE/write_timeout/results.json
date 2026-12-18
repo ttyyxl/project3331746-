@@ -1,0 +1,16 @@
+[
+  {
+    "mode": "block-write-trace-timeout",
+    "pass": true,
+    "trace_result": "TRACE_INVALID",
+    "reason": "WRITE_ERROR; submitted write may have completed",
+    "sector2_is_pattern": true
+  },
+  {
+    "mode": "block-write-trace-timeout-paging",
+    "pass": true,
+    "trace_result": "TRACE_INVALID",
+    "reason": "WRITE_ERROR; submitted write may have completed",
+    "sector2_is_pattern": true
+  }
+]

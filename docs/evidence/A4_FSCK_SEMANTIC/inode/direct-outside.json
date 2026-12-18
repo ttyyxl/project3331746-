@@ -1,0 +1,25 @@
+{
+  "status": "INVALID",
+  "structural_ok": false,
+  "semantic_ok": null,
+  "errors": [
+    {
+      "code": "F05",
+      "inode": 2,
+      "field": "direct[0]",
+      "message": "block outside data region",
+      "block": 32768
+    }
+  ],
+  "checks_completed": [
+    "inode_fields_and_block_pointers"
+  ],
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 1,
+    "directories": 0,
+    "distinct_referenced_blocks": 0
+  },
+  "input_sha256": "230410bc89739c1932ad3f3ec899e46f714595b2a75e767d748abcb4413b218c",
+  "input_unchanged": true
+}

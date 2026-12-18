@@ -1,0 +1,16 @@
+Logs: /home/lyx/projects/project3331746-/build/fsck-ownership-check-20261212T182531588709Z
+PASS reserved-only
+PASS direct
+PASS indirect
+PASS same-inode
+PASS two-inodes
+PASS index-as-data
+PASS index-self
+PASS index-direct
+PASS shared-index
+PASS leaks
+PASS duplicate-and-leak
+PASS missing-bit
+PASS unread-index
+PASS missing-direct
+PASS extra-direct
