@@ -21,6 +21,8 @@ uint64_t uptime(void) { return 0; }
 ssize_t ps(struct procinfo_v1 *dst, size_t n) { (void)dst; (void)n; return -1; }
 int meminfo(struct meminfo_v1 *out) { (void)out; return -1; }
 
+static int broken(void) { return *line ? *line++ : SH_INPUT_ERROR; }
+
 int main(void)
 {
     struct script p;
@@ -40,6 +42,21 @@ int main(void)
     CHECK(sh_parse("echo a b c d e f g h i j k",&p)==1);
     line=" echo a\\ b;echo 'c d'\nhelp";
     CHECK(sh_loop(&io)==0 && !strcmp(text,"a b\nc d\nhelp echo ps meminfo uptime\n"));
+    text[0] = 0;
+    line="echo one\recho twx\bo\r\n\177echo threeX\177\n";
+    CHECK(sh_loop(&io)==0 && !strcmp(text,"one\ntwo\nthree\n"));
+    line="missing\r\n";
+    CHECK(sh_loop(&io)==127);
+    text[0] = 0;
+    memset(huge,'z',260);
+    strcpy(huge+260,"\recho recovered\n");
+    line=huge;
+    CHECK(sh_loop(&io)==0 && !strcmp(text,"invalid line\nrecovered\n"));
+    text[0] = 0;
+    line="echo incomplete";
+    io.get=broken;
+    CHECK(sh_loop(&io)<0 && !text[0]);
+    io.get=get;
     CHECK(sh_run("missing",&io)==127);
     CHECK(sh_run("echo bad >f",&io)==-38 && !strstr(text,"bad"));
     puts("Shell host PASS");

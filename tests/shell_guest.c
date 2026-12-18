@@ -1,7 +1,7 @@
 #include <shell.h>
 #include <ulib.h>
 #include <uapi/errno.h>
-static const char input[] = "echo 'ok now'\n";
+static const char input[] = "echo 'ok now'\recho abX\177c\r\necho dx\be\n";
 static unsigned pos, used;
 static char text[1024];
 static int get(void)
@@ -47,10 +47,10 @@ int shell_guest(void)
         after.allocated_pages != before.allocated_pages)
         return 7;
     struct console io = {get, put, 0};
-    if (sh_loop(&io) || used != 7)
+    if (sh_loop(&io) || used != 14)
         return 1;
     for (unsigned i = 0; i < used; ++i)
-        if (text[i] != "ok now\n"[i])
+        if (text[i] != "ok now\nabc\nde\n"[i])
             return 2;
     if (sh_run("help; ps; meminfo; uptime", &io) || !contains("help echo ps meminfo uptime") ||
         !contains("PID NAME") || !contains("1 init") || !contains("free/total pages ") ||

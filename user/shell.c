@@ -193,10 +193,28 @@ int sh_loop(const struct console *io)
     if (!io || !io->get || !io->put)
         return -EINVAL;
     char line[SH_LINE];
-    int status = 0;
+    int status = 0, after_cr = 0;
     for (;;) {
         int n = 0, ch, overflow = 0;
-        while ((ch = io->get()) >= 0 && ch != '\n') {
+        for (;;) {
+            ch = io->get();
+            /* Never execute a truncated command after a device error. */
+            if (ch < -1)
+                return -EIO;
+            if (after_cr) {
+                after_cr = 0;
+                if (ch == '\n')
+                    continue;
+            }
+            if (ch == '\r' || ch == '\n' || ch == -1) {
+                after_cr = ch == '\r';
+                break;
+            }
+            if (ch == '\b' || ch == 127) {
+                if (n && !overflow)
+                    --n;
+                continue;
+            }
             if (ch == 0 || n == SH_LINE-1)
                 overflow = 1;
             else
