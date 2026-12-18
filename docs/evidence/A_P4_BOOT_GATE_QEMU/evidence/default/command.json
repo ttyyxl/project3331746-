@@ -1,0 +1,19 @@
+[
+  "qemu-system-riscv64",
+  "-machine",
+  "virt",
+  "-bios",
+  "default",
+  "-m",
+  "128M",
+  "-smp",
+  "1",
+  "-display",
+  "none",
+  "-monitor",
+  "none",
+  "-serial",
+  "stdio",
+  "-kernel",
+  "/home/lyx/projects/project3331746-/build/a-p4-config-dTPng1vs/boot-gate-qemu-tb8ara8b/kernel.elf"
+]

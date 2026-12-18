@@ -37,3 +37,4 @@ docs/evidence/A_P4_RUNTIME_TRACE/** -text -whitespace
 docs/evidence/A_P4_RUNTIME_BLOCK/** -text -whitespace
 docs/evidence/A_P4_RUNTIME_SV39/** -text -whitespace
 docs/evidence/A_P4_BOOT_GATE/** -text -whitespace
+docs/evidence/A_P4_BOOT_GATE_QEMU/** -text -whitespace
