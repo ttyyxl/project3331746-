@@ -99,6 +99,14 @@ static int bitmap_test(uint32_t bno) {
     return (b->data[(bno % BPB) / 8] & (1 << (bno % 8))) != 0;
 }
 
+/* V1 盘上目录包含点项。普通文件仍使用原有直接块上限。 */
+enum { DIR_BLOCKS = 4, DIR_BYTES = DIR_BLOCKS * FS_BLOCK_SIZE };
+_Static_assert(DIR_BYTES / sizeof(struct disk_dirent_v1) == 64, "目录必须容纳 64 槽");
+
+static int dir_size_valid(uint32_t size) {
+    return size && size <= DIR_BYTES && size % FS_BLOCK_SIZE == 0;
+}
+
 // 初始化文件系统：先校验磁盘格式，再加载根目录。
 // 校验顺序：超级块 magic -> 布局参数 -> CRC32 -> 根 inode 类型 -> 根目录块内容。
 // 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败。
@@ -145,7 +153,7 @@ int fs_init(void) {
     int recovery = journal_replay();
     if (recovery) return recovery;
 
-    // 3) 根目录 inode：必须是目录，size 必须整块对齐且在 1..8 块之间，
+    // 3) 根目录 inode：必须是目录，size 必须整块对齐且在 1..4 块之间，
     //    且首个直接块落在数据区。
     //    size 校验不可省：dir_link 扩容时用 direct[size/512] 定位新槽位，
     //    size 为 0 或非 512 倍数会让索引错位，把新块写进 direct[0]，
@@ -157,8 +165,7 @@ int fs_init(void) {
         return -EINVAL;
     }
     uint32_t rsize = root_inode->disk_inode.size;
-    if (rsize < FS_BLOCK_SIZE || rsize > 8 * FS_BLOCK_SIZE ||
-        rsize % FS_BLOCK_SIZE != 0) {
+    if (!dir_size_valid(rsize)) {
         root_inode = 0;
         return -EINVAL;
     }
@@ -191,22 +198,35 @@ struct inode* fs_root(void) {
 // （磁盘满测试要连续分配 32k 块，从头扫是 O(n^2)）。
 static uint32_t alloc_cursor = FS_DATA_START;
 
-uint32_t block_alloc(void) {
-    for (uint32_t bno = alloc_cursor; bno < FS_TOTAL_BLOCKS; bno++) {
-        if (!bitmap_test(bno)) {
-            bitmap_set(bno);
-            alloc_cursor = bno + 1;
-            return bno;
-        }
-    }
-    for (uint32_t bno = FS_DATA_START; bno < alloc_cursor; bno++) {
-        if (!bitmap_test(bno)) {
-            bitmap_set(bno);
-            alloc_cursor = bno + 1;
-            return bno;
-        }
+/* 按位图块扫描，每次只持有一个缓存引用。范围为左闭右开。 */
+static uint32_t find_free(uint32_t first, uint32_t end) {
+    while (first < end) {
+        struct buf *b;
+        if (buf_hold(FS_BITMAP_START + first / BPB, &b))
+            panic("分配位图读取失败");
+        uint32_t stop = (first / BPB + 1) * BPB;
+        if (stop > end) stop = end;
+        while (first < stop &&
+               (b->data[(first % BPB) / 8] & (1u << (first % 8))))
+            ++first;
+        buf_drop(b);
+        if (first < stop) return first;
     }
     return 0;
+}
+
+static uint32_t next_free(void) {
+    uint32_t bno = find_free(alloc_cursor, FS_TOTAL_BLOCKS);
+    return bno ? bno : find_free(FS_DATA_START, alloc_cursor);
+}
+
+uint32_t block_alloc(void) {
+    uint32_t bno = next_free();
+    if (bno) {
+        bitmap_set(bno);
+        alloc_cursor = bno + 1;
+    }
+    return bno;
 }
 
 void block_free(uint32_t bno) {
@@ -218,11 +238,7 @@ void block_free(uint32_t bno) {
 // 测试辅助：预视 block_alloc 下一次会分配的块号（与 block_alloc 同扫描序，
 // 不修改位图与游标）。配合 buf_read_fail_block 定点注入“即将分配的新块”读失败。
 uint32_t block_alloc_peek(void) {
-    for (uint32_t bno = alloc_cursor; bno < FS_TOTAL_BLOCKS; bno++)
-        if (!bitmap_test(bno)) return bno;
-    for (uint32_t bno = FS_DATA_START; bno < alloc_cursor; bno++)
-        if (!bitmap_test(bno)) return bno;
-    return 0;
+    return next_free();
 }
 
 // 测试辅助：只读查询指定块的位图占用（1 已分配 / 0 空闲；调用者保证块号在数据区）。
@@ -343,12 +359,12 @@ void file_put(struct file *f) {
 // ---------------- 目录操作 ----------------
 // 在目录 dp 中寻找名字为 name 的项，返回对应的 ino
 static uint32_t dir_lookup(struct inode *dp, char *name, uint32_t *offset_out) {
-    if (dp->disk_inode.type != 2) return 0; // 不是目录
+    if (dp->disk_inode.type != 2 || !dir_size_valid(dp->disk_inode.size)) return 0;
     struct buf *b;
     struct disk_dirent_v1 *de;
 
     for (uint32_t off = 0; off < dp->disk_inode.size; off += sizeof(struct disk_dirent_v1)) {
-        uint32_t bno = dp->disk_inode.direct[off / 512]; // 目录只有前8个直接块（4KB）
+        uint32_t bno = dp->disk_inode.direct[off / 512];
         if (bno == 0) continue; // 空块
         b = bread_meta(bno);
         de = (struct disk_dirent_v1 *)(b->data + (off % 512));
@@ -364,14 +380,9 @@ static uint32_t dir_lookup(struct inode *dp, char *name, uint32_t *offset_out) {
 int dir_link(struct inode *dp, char *name, uint32_t ino) {
     if (dp->disk_inode.type != 2) return -ENOTDIR;
 
-    // 目录 size 必须先验证再遍历：下面的 off / 512 直接索引 direct[8]，size
-    // 超过 4096 时索引会取到 8..，越界读相邻内存；非对齐 size 还会让扩容索引
-    // direct[size/512] 错位，覆盖已有的 direct[0]，丢掉 "." / ".."。
-    // 合法区间：512 的整数倍且不超过 8 块。已满 4096 仍允许复用已有空槽，
-    // 只是不允许再扩容。
+    // 先检查边界，再扫描可复用的空槽。禁止分配第五块。
     uint32_t dsize = dp->disk_inode.size;
-    if (dsize == 0 || dsize % FS_BLOCK_SIZE != 0 || dsize > 8 * FS_BLOCK_SIZE)
-        return -EINVAL;
+    if (!dir_size_valid(dsize)) return -EINVAL;
 
     struct buf *b;
     struct disk_dirent_v1 *de;
@@ -393,7 +404,7 @@ int dir_link(struct inode *dp, char *name, uint32_t ino) {
     }
 
     // 2) 没有空槽 → 扩容到新块（size 已保证对齐，索引必落在 0..7）
-    if (dsize / FS_BLOCK_SIZE >= 8) return -ENOSPC;          // V1 目录上限 8 块
+    if (dsize == DIR_BYTES) return -ENOSPC;
 
     uint32_t new_bno = block_alloc();
     if (new_bno == 0) return -ENOSPC;  // 分配失败：此时还没修改任何状态，调用方可安全回滚
@@ -620,11 +631,19 @@ static int fs_unlink_locked(char *path) {
         goto out;
     }
 
-    // 目录为空的判定：扫全部 8 个直接块（首块跳过 "." / ".."）。
-    // 不能只扫 direct[0]：dir_link 支持目录扩容到 direct[1..7]，
+    // 目录为空的判定：检查全部有效目录块（首块跳过 "." / ".."）。
+    // 不能只扫 direct[0]：dir_link 支持目录扩容到 direct[1..3]，
     // 只扫首块会把"首块已空、扩容块仍有项"的目录误判为空。
     if (ip->disk_inode.type == 2) {
+        if (!dir_size_valid(ip->disk_inode.size)) {
+            r = -EINVAL;
+            goto out;
+        }
         for (i = 0; i < 8; i++) {
+            if (i >= DIR_BLOCKS && ip->disk_inode.direct[i]) {
+                r = -EINVAL;
+                goto out;
+            }
             if (ip->disk_inode.direct[i] == 0) continue;
             b = bread_meta(ip->disk_inode.direct[i]);
             de = (struct disk_dirent_v1 *)b->data;
@@ -649,7 +668,7 @@ static int fs_unlink_locked(char *path) {
     b->dirty = 1;
     if (bwrite(b) != 0) panic("fs_unlink 写 dirent 失败");
 
-    // 2) 回收全部直接块（目录与文件都最多 8 块）
+    // 2) 回收全部直接块（目录最多 4 块，普通文件最多 8 块）
     for (i = 0; i < 8; i++)
         if (ip->disk_inode.direct[i] != 0) block_free(ip->disk_inode.direct[i]);
 
@@ -702,10 +721,12 @@ static int fs_read_locked(struct inode *ip, uint64_t offset, void *dst, uint32_t
             // 如果文件中间有空洞（没分配块），默认填 0
             for (uint32_t i = 0; i < to_read; i++) buf[total + i] = 0;
         } else {
-            struct buf *b = bread(bno);
-            if (!b) return total > 0 ? (int)total : -EIO;
+            struct buf *b;
+            int rc = buf_hold(bno, &b);
+            if (rc) return total > 0 ? (int)total : rc;
             uint8_t *src = &b->data[off_in_block];
             for (uint32_t i = 0; i < to_read; i++) buf[total + i] = src[i];
+            buf_drop(b);
         }
 
         total += to_read;
@@ -726,7 +747,7 @@ static int fs_write_locked(struct inode *ip, uint64_t offset, void *src, uint32_
     uint32_t total = 0;
     uint8_t *buf = (uint8_t *)src;
     int ip_dirty = 0;        // direct[] 或 size 有变动，循环结束后统一 iupdate
-    int io_err = 0;          // 读盘失败：先持久化已写成功的部分，再返回 -EIO
+    int io_err = 0;          // 首块失败返回错误，部分成功则只报告已写字节
 
     while (total < n) {
         uint32_t bn = (uint32_t)(offset / 512);
@@ -740,38 +761,31 @@ static int fs_write_locked(struct inode *ip, uint64_t offset, void *src, uint32_
 
         if (bno == 0) {
             bno = block_alloc();
-            if (bno == 0) break;               // 磁盘满：就此止步，返回已写字节数
+            if (bno == 0) {
+                io_err = -ENOSPC;
+                break;
+            }
             ip->disk_inode.direct[bn] = bno;
             ip_dirty = 1;
             just_alloc = 1;
-            b = bread(bno);                    // 清空新块
-            if (!b) {
-                // 本块还没有任何数据，回滚分配，避免位图标记占用却无人引用
-                block_free(bno);
-                ip->disk_inode.direct[bn] = 0;
-                io_err = 1;
-                break;
-            }
-            journal_touch(b);
-            for (int i = 0; i < 512; i++) b->data[i] = 0;
-            b->dirty = 1;
-            if (bwrite(b) != 0) panic("fs_write 清空新块写失败");
         }
-
-        b = bread(bno);
-        if (!b) {
+        int rc = buf_hold(bno, &b);
+        if (rc) {
             if (just_alloc) {
                 block_free(bno);
                 ip->disk_inode.direct[bn] = 0;
             }
-            io_err = 1;
+            io_err = rc;
             break;
         }
         journal_touch(b);
+        if (just_alloc)
+            for (int i = 0; i < 512; i++) b->data[i] = 0;
         uint8_t *dst = &b->data[off_in_block];
         for (uint32_t i = 0; i < to_write; i++) dst[i] = buf[total + i];
         b->dirty = 1;
         if (bwrite(b) != 0) panic("fs_write 写块失败");
+        buf_drop(b);
 
         total += to_write;
         offset += to_write;
@@ -786,9 +800,8 @@ static int fs_write_locked(struct inode *ip, uint64_t offset, void *src, uint32_
     // 位图已标记占用，造成块泄漏；此前成功写入的部分也会因 size 未更新而
     // 对后续读端不可见。
     if (ip_dirty) iupdate(ip);
-    if (io_err) return total > 0 ? (int)total : -EIO;
-    return (int)total;                         // 0 < total < n 表示中途磁盘满；
-                                               // total == 0 且 n > 0 表示第一块就分配失败
+    if (io_err) return total > 0 ? (int)total : io_err;
+    return (int)total;
 }
 
 // ---------------- 文件对象接口（供 B 的 FD 层与 exec 使用） ----------------
@@ -868,7 +881,7 @@ static int fs_dir_foreach_locked(struct inode *dp,
                    int (*cb)(const char *name, uint32_t ino, void *ctx),
                    void *ctx) {
     if (!dp || dp->disk_inode.type != 2) return -ENOTDIR;
-    if (!cb) return -EINVAL;
+    if (!cb || !dir_size_valid(dp->disk_inode.size)) return -EINVAL;
 
     struct buf *b;
     struct disk_dirent_v1 *de;

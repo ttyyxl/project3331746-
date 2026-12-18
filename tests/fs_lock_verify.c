@@ -1,5 +1,6 @@
 #include <uapi/errno.h>
 #include <kernel/fs.h>
+#include <kernel/buf.h>
 #include <kernel/journal.h>
 #include <kernel/mm.h>
 #include <kernel/panic.h>
@@ -22,7 +23,28 @@ void fs_verify_before_commit(void) {
     uart_puts("FS_LOCK: reader and writer sleeping PASS\n");
 }
 
+/* 在进入文件系统事务之前单独验证同块竞争，避免把 fs_lock 当作槽锁。 */
+static struct buf *shared_slot;
+static volatile unsigned readers;
+
 static void worker(struct proc *p) {
+    struct buf *held;
+    if (p == workers[0]) {
+        CHECK(!buf_hold(256, &shared_slot));
+        spin_assert_schedulable();
+        proc_yield();
+        CHECK(!readers && workers[1]->state == SLEEPING && workers[2]->state == SLEEPING);
+        buf_drop(shared_slot);
+        proc_yield();
+        CHECK(readers == 2);
+        uart_puts("CACHE: shared slot sleep and wake PASS\n");
+    } else {
+        CHECK(!buf_hold(256, &held));
+        CHECK(held == shared_slot && held->bno == 256 && held->valid);
+        ++readers;
+        buf_drop(held);
+        proc_yield();
+    }
     if (p == workers[0]) {
         CHECK(fs_mkdir("/first") == 0);
         CHECK(!journal_active());

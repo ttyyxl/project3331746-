@@ -27,6 +27,20 @@ static void verify_cache_pressure(void) {
     for (unsigned i = 0; i < NBUF; i++)
         CHECK(slots[i]->bno == start + i && bread(start + i) == slots[i]);
 
+    struct buf *extra = slots[0];
+    for (unsigned i = 0; i < NBUF; ++i)
+        CHECK(!buf_hold(start + i, &slots[i]));
+    CHECK(buf_hold(start + NBUF, &extra) == -ENOMEM && !extra);
+    for (unsigned i = 0; i < NBUF; ++i)
+        CHECK(slots[i]->bno == start + i && !slots[i]->data[0]);
+    buf_drop(slots[0]);
+    CHECK(!buf_hold(start + NBUF, &extra) && extra == slots[0]);
+    buf_drop(extra);
+    for (unsigned i = 1; i < NBUF; ++i) buf_drop(slots[i]);
+    CHECK(buf_hold(FS_TOTAL_BLOCKS, &extra) == -EINVAL && !extra);
+    CHECK(!trace_write_count());
+    uart_puts("CACHE: held slots, ENOMEM and reuse PASS\n");
+
     CHECK(journal_begin(1) == 0);
     CHECK(journal_begin(2) == -EBUSY);
     CHECK(journal_replay() == -EBUSY);
@@ -87,6 +101,25 @@ static _Noreturn void verify_file(void) {
     static uint8_t content[2500];
     char path[] = "/journal-test";
     struct file *f = fs_open(path, 0);
+    if (f && !block_alloc_peek()) {
+        /* 仅供宿主构造的全满位图镜像，文件前五块已存在。 */
+        CHECK(f->ip->disk_inode.size == sizeof content);
+        fs_close(f);
+        f = fs_open(path, 1);
+        CHECK(f);
+        f->offset = 5 * BSIZE;
+        op_id = 103;
+        CHECK(fs_fwrite(f, content, 1) == -ENOSPC);
+        CHECK(f->offset == 5 * BSIZE && f->ip->disk_inode.size == sizeof content);
+        CHECK(!f->ip->disk_inode.direct[5] && !journal_active());
+        fs_close(f);
+        op_id = 104;
+        CHECK(fs_mkdir("/no-space") == -ENOSPC);
+        CHECK(!journal_active() && !fs_open("/no-space", 0));
+        CHECK(!trace_write_count());
+        uart_puts("FILE: full bitmap rollback PASS\n");
+        stop();
+    }
     if (f) {
         CHECK(fs_fread(f, content, sizeof content) == (int)sizeof content);
         for (unsigned i = 0; i < sizeof content; i++)

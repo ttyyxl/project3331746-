@@ -23,6 +23,11 @@ extern int buf_read_force_fail;
 // “新块分配后读失败回滚”“跨块写前块成功后块失败”两条路径。
 extern int buf_read_fail_block;
 
+#ifdef B_C_FS
+/* C 内部接口，成功后持有槽引用和内容锁，必须配对释放。 */
+int buf_hold(uint32_t bno, struct buf **out);
+void buf_drop(struct buf *b);
+#endif
 void binit(void);
 
 #endif

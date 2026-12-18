@@ -224,16 +224,12 @@ void bc_fs_regression_run(void)
     if (fs_mkdir("/a/b") != 0) uart_puts("PASS: mkdir 多级已拒绝\n");
     else uart_puts("FAIL: mkdir 多级未拒绝\n");
 
-    // 7) 非空目录 unlink 必须失败：先 mkdir /d2 再借内部接口塞一项
-    //    （本阶段还没有"在子目录里建文件"的能力，只能用 dir_link 制造条件）
-    if (fs_mkdir("/d2") == 0) {
-        struct inode *d2 = namei("/d2", 0, name_buf);
-        if (d2) {
-            dir_link(d2, "inner", 1);
-            inode_put(d2);
-        }
-    }
-    if (fs_unlink("/d2") == -ENOTEMPTY) uart_puts("PASS: unlink 非空目录已拒绝\n");
+    // 7) 用真实子文件构造非空目录，避免把根 inode 链接到子目录。
+    struct inode *inner = fs_mkdir("/d2") == 0 ? create("/d2/inner", 1) : 0;
+    if (inner) inode_put(inner);
+    if (inner && fs_unlink("/d2") == -ENOTEMPTY &&
+        fs_unlink("/d2/inner") == 0 && fs_unlink("/d2") == 0)
+        uart_puts("PASS: unlink 非空目录已拒绝\n");
     else uart_puts("FAIL: unlink 非空目录\n");
 
     // 8) 空目录删除：每次启动都重建 /d3 再删
@@ -362,7 +358,7 @@ void bc_fs_regression_run(void)
     }
     fs_unlink("/s99");
 
-    // 15) 目录项耗尽：root 上限 128 项（8 块 x 16 槽），填满后 create 必须失败并回滚
+    // 15) 目录项耗尽：root 上限 64 项（4 块 x 16 槽），填满后 create 必须失败并回滚
     char ppath[8];
     int made = 0;
     uart_puts("T15b: 创建 /p* 至目录满\n");
@@ -386,7 +382,8 @@ void bc_fs_regression_run(void)
         fs_unlink(ppath);
         if ((i % 20) == 0) { uart_puts("  punl "); print_dec((unsigned)(i + 1)); uart_puts("\n"); }
     }
-    if (create("/p.chk", 1)) { uart_puts("PASS: 目录满清理后可重建\n"); fs_unlink("/p.chk"); }
+    struct inode *check_slot = create("/p.chk", 1);
+    if (check_slot) { inode_put(check_slot); uart_puts("PASS: 目录满清理后可重建\n"); fs_unlink("/p.chk"); }
     else uart_puts("FAIL: 清理后 create\n");
 
     // 16) 块分配语义：连续分配 1000 块验证编号合法且不重复，全部释放后可再分配
@@ -407,7 +404,16 @@ void bc_fs_regression_run(void)
     if (got == 1000) uart_puts("PASS: 1000 块编号合法\n");
     else { uart_puts("FAIL: 块扫描 got="); print_dec(got); uart_puts("\n"); }
     for (uint32_t i = 0; i < got; i++) block_free(blklog[i]);
-    if (block_alloc() != 0) uart_puts("PASS: block_free 恢复可分配\n");
+    // 重新分配的探测块没有 inode 持有，必须由测试主动归还。
+    uint32_t probe = block_alloc();
+    int allocated = probe && fs_bitmap_test(probe);
+    if (probe) {
+        uart_puts("T16: 归还探测块 ");
+        print_dec(probe);
+        uart_puts("\n");
+        block_free(probe);
+    }
+    if (allocated && !fs_bitmap_test(probe)) uart_puts("PASS: block_free 恢复可分配\n");
     else uart_puts("FAIL: block_free 恢复\n");
        // 17) 文件对象接口（B 的 FD 层用）：open -> fread/pread -> close 完整生命周期
     struct file *of = fs_open("/w.txt", 0);
@@ -777,60 +783,57 @@ void bc_fs_regression_run(void)
         }
     }
 
-    // C03 加固：目录 size 非法（非对齐 / 超 8 块）必须在遍历前拒绝；
-    // 合法 4096 已满时禁止扩容，但仍允许复用已有空槽。
+    // C03 实际填满 4 块，包含点项共 64 槽。保留非法长度和复用检查。
     {
-        if (fs_mkdir("/dmu") == 0) {
-            struct inode *dp = namei("/dmu", 0, name_buf);
-            if (dp) {
-                uint32_t b0 = dp->disk_inode.direct[0];
-                uint32_t save = dp->disk_inode.size;
-                char nm[4];
-
-                // (1) 非对齐：遍历前拒绝
-                dp->disk_inode.size = FS_BLOCK_SIZE + 32;
-                int r1 = dir_link(dp, "zz", 1234);
-                // (2) 超限：遍历前拒绝，不得越界读 direct[8..]
-                dp->disk_inode.size = 9 * FS_BLOCK_SIZE;
-                int r2 = dir_link(dp, "zz", 1234);
-                dp->disk_inode.size = save;
-
-                // (3) 填满首块后合法 4096：禁止继续扩容
-                for (int i = 0; i < 14; i++) {
-                    nm[0] = 'z';
-                    nm[1] = (char)('a' + i);
-                    nm[2] = 0;
-                    dir_link(dp, nm, 900u + (uint32_t)i);
-                }
-                dp->disk_inode.size = 8 * FS_BLOCK_SIZE;
-                int r3 = dir_link(dp, "zz", 1234);
-                dp->disk_inode.size = save;
-
-                // (4) 清出空槽后合法 4096：允许复用空槽
-                test_clear_dir_entries(dp, 1);
-                dp->disk_inode.size = 8 * FS_BLOCK_SIZE;
-                int r4 = dir_link(dp, "zz", 1234);
-                dp->disk_inode.size = save;
-
-                if (r1 == -EINVAL && r2 == -EINVAL && r3 == -ENOSPC && r4 == 0 &&
-                    dp->disk_inode.direct[0] == b0)
-                    uart_puts("PASS: 目录 size 校验与 4096 复用空槽\n");
-                else {
-                    uart_puts("FAIL: 目录 size 校验 r1=");
-                    print_dec((unsigned int)(-r1));
-                    uart_puts(" r2=");
-                    print_dec((unsigned int)(-r2));
-                    uart_puts(" r3=");
-                    print_dec((unsigned int)(-r3));
-                    uart_puts(" r4=");
-                    print_dec((unsigned int)r4);
-                    uart_puts("\n");
-                }
-                test_clear_dir_entries(dp, 1);             // 清掉 "zz"
-                inode_put(dp);
+        int ok = fs_mkdir("/dmu") == 0;
+        struct inode *dp = ok ? namei("/dmu", 0, name_buf) : 0;
+        if (!dp) ok = 0;
+        if (dp) {
+            uint32_t save = dp->disk_inode.size;
+            uint32_t b0 = dp->disk_inode.direct[0];
+            dp->disk_inode.size = FS_BLOCK_SIZE + 32;
+            ok &= dir_link(dp, "zz", 1234) == -EINVAL;
+            dp->disk_inode.size = 5 * FS_BLOCK_SIZE;
+            ok &= dir_link(dp, "zz", 1234) == -EINVAL;
+            dp->disk_inode.size = 9 * FS_BLOCK_SIZE;
+            ok &= dir_link(dp, "zz", 1234) == -EINVAL;
+            dp->disk_inode.size = save;
+            char path[16] = "/dmu";
+            for (int i = 0; i < 62; ++i) {
+                make_path(path + 4, 'z', i);
+                struct inode *child = create(path, 1);
+                if (!child) { ok = 0; break; }
+                inode_put(child);
             }
-            fs_unlink("/dmu");
+            ok &= dp->disk_inode.size == 2048 && dp->disk_inode.direct[0] == b0;
+            uint32_t blocks[4];
+            for (int i = 0; i < 4; ++i) {
+                blocks[i] = dp->disk_inode.direct[i];
+                ok &= blocks[i] != 0;
+            }
+            uint32_t next = block_alloc_peek();
+            ok &= dir_link(dp, "zz", 1234) == -ENOSPC;
+            ok &= fs_mkdir("/dmu/overflow") == -ENOSPC;
+            ok &= next && block_alloc_peek() == next && !fs_bitmap_test(next);
+            ok &= !dp->disk_inode.direct[4] && dp->disk_inode.size == 2048;
+            ok &= fs_unlink("/dmu/z61") == 0;
+            struct inode *replacement = create("/dmu/reused", 1);
+            ok &= replacement != 0;
+            if (replacement) inode_put(replacement);
+            for (int i = 0; i < 4; ++i)
+                ok &= blocks[i] == dp->disk_inode.direct[i];
+            ok &= fs_unlink("/dmu/reused") == 0;
+            for (int i = 0; i < 61; ++i) {
+                make_path(path + 4, 'z', i);
+                ok &= fs_unlink(path) == 0;
+            }
+            inode_put(dp);
+            ok &= fs_unlink("/dmu") == 0;
+            for (int i = 0; i < 4; ++i)
+                ok &= !fs_bitmap_test(blocks[i]);
         }
+        if (ok) uart_puts("PASS: 目录 64 槽、第 65 槽拒绝、回滚、复用与回收\n");
+        else uart_puts("FAIL: 目录容量或回收异常\n");
     }
 
     // C04 加固：写盘中途读失败必须返回 -EIO，且不得推进 size / 遗留新块

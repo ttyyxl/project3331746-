@@ -80,6 +80,12 @@ if sys.argv[2:] == ['--file']:
     subprocess.run([sys.executable, '-B', 'tools/fsck/main.py', '--image',
                     str(build / (logs.name + '-file-read.img')),
                     '--json', str(logs / 'file-fsck.json')], check=True)
+    # 故障镜像只用于耗尽分配器，不能用于结构验收。
+    full = bytearray(saved)
+    full[52*512:60*512] = b'\xff' * (8*512)
+    rejected, events = run('file-full', full, 'FILE: full bitmap rollback PASS')
+    assert rejected == full and events[-1]['success_write_count'] == 0
+    assert [e['errno'] for e in events if e['event'] == 'TX_ABORT'] == [28, 28]
     print('文件操作、分段事务关联、重启读回和只读零写入通过')
     sys.exit(0)
 
@@ -87,6 +93,7 @@ if sys.argv[2:] == ['--file']:
 pending, events = run('prepare', base, '已提交未安装 PASS')
 assert [e['txn_id'] for e in events if e['event'] == 'TX_BEGIN'] == [1, 2, 3, 4]
 assert [(e['txn_id'], e['errno']) for e in events if e['event'] == 'TX_ABORT'] == [(1, 201)]
+assert 'CACHE: held slots, ENOMEM and reuse PASS' in (logs / 'prepare.log').read_text()
 assert 'CACHE: 64 slots, 16 pins, 128 misses, abort PASS' in (logs / 'prepare.log').read_text()
 for tx in (2, 3):
     start = next(i for i, e in enumerate(events) if e['event'] == 'TX_BEGIN' and e['txn_id'] == tx)

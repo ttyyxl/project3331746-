@@ -1,5 +1,8 @@
 #ifdef B_C_FS
 #include "kernel/journal.h"
+#include "kernel/sync.h"
+#include "shared/fs_disk.h"
+#include "uapi/errno.h"
 #endif
 #include <stdint.h>
 #include "kernel/buf.h"
@@ -20,7 +23,20 @@ int buf_read_force_fail = 0;
 // 2) 跨块写前块成功、后块（新块）失败 → 部分写返回字节数与持久化语义。
 int buf_read_fail_block = 0;
 
+#ifdef B_C_FS
+static struct spinlock cache_lock;
+static struct mutex contents[NBUF];
+static unsigned refs[NBUF];
+#endif
+
 void binit(void) {
+#ifdef B_C_FS
+    spin_init(&cache_lock, "bcache");
+    for (int i = 0; i < NBUF; ++i) {
+        if (refs[i]) panic("仍有缓存引用，禁止重新初始化");
+        mutex_init(&contents[i], "buffer");
+    }
+#endif
     for (int i = 0; i < NBUF; i++) {
         bcache[i].valid = 0;
         bcache[i].dirty = 0;
@@ -28,14 +44,74 @@ void binit(void) {
     }
 }
 
+#ifdef B_C_FS
+/* 先在短锁下发布块号和引用，再等待内容锁。并发首次读取共享同一槽。
+ * 读失败时保持无效，等待者取得锁后可重新读盘。 */
+int buf_hold(uint32_t bno, struct buf **out) {
+    if (!out) return -EINVAL;
+    *out = 0;
+    if (bno >= FS_TOTAL_BLOCKS) return -EINVAL;
+    if (!journal_accessible()) return -EBUSY;
+    if (buf_read_force_fail || (buf_read_fail_block &&
+        bno == (uint32_t)buf_read_fail_block)) return -EIO;
+    spin_lock(&cache_lock);
+    int slot = -1, empty = -1, victim = -1;
+    for (int i = 0; i < NBUF; ++i) {
+        struct buf *b = &bcache[i];
+        if ((refs[i] || b->valid) && b->bno == bno) {
+            slot = i;
+            break;
+        }
+        if (refs[i] || b->dirty || journal_pinned(b)) continue;
+        if (!b->valid && empty < 0) empty = i;
+        victim = i;
+    }
+    if (slot < 0) {
+        slot = empty >= 0 ? empty : victim;
+        if (slot < 0) {
+            spin_unlock(&cache_lock);
+            return -ENOMEM;
+        }
+        bcache[slot].bno = bno;
+        bcache[slot].valid = 0;
+    }
+    ++refs[slot];
+    spin_unlock(&cache_lock);
+    mutex_lock(&contents[slot]);
+    struct buf *b = &bcache[slot];
+    if (!b->valid) {
+        if (block_read(bno, b->data) < 0) {
+            buf_drop(b);
+            return -EIO;
+        }
+        b->valid = 1;
+    }
+    *out = b;
+    return 0;
+}
+
+void buf_drop(struct buf *b) {
+    int i = (int)(b - bcache);
+    mutex_unlock(&contents[i]);
+    spin_lock(&cache_lock);
+    if (!refs[i]) panic("重复释放缓存引用");
+    --refs[i];
+    spin_unlock(&cache_lock);
+}
+
+/* 兼容旧元数据调用。仅允许启动期独占或受 fs_lock 保护的短期借用。 */
+struct buf *bread(uint32_t bno) {
+    struct buf *b;
+    if (buf_hold(bno, &b)) return 0;
+    buf_drop(b);
+    return b;
+}
+#else
 // 读取一个磁盘块到缓存。
 // 成功返回槽指针；读盘失败返回 0（不 panic）——由调用者分层处理：
 //   元数据路径（位图 / inode / 目录项）视为不可恢复，立即停机；
 //   文件数据路径向上返回 -EIO。
 struct buf* bread(uint32_t bno) {
-#ifdef B_C_FS
-    if (!journal_accessible()) return 0;
-#endif
     if (buf_read_force_fail) return 0;   // 测试注入：模拟读盘失败
     if (buf_read_fail_block != 0 &&
         bno == (uint32_t)buf_read_fail_block)   // 定点注入：仅指定块号读失败
@@ -65,12 +141,6 @@ struct buf* bread(uint32_t bno) {
     //    启动阶段独占，进程态由上层 fs_lock 串行化；
     //    调用者不得在持有 buf* 期间再次 bread（可能驱逐该槽使指针失效）。
     b = &bcache[NBUF - 1];
-#ifdef B_C_FS
-    while (journal_pinned(b)) {
-        if (b == bcache) return 0;
-        --b;
-    }
-#endif
     if (b->dirty && bwrite(b) != 0) {
         // 写回失败绝不能继续覆盖：否则盘上该块丢失、内存脏数据被新数据替换
         panic("bread 驱逐写回失败，原脏数据未覆盖");
@@ -87,6 +157,8 @@ struct buf* bread(uint32_t bno) {
     b->dirty = 0;
     return b;
 }
+
+#endif
 
 // 写回。成功（含无脏数据）返回 0；失败返回负值并保留 dirty。
 int bwrite(struct buf* b) {
