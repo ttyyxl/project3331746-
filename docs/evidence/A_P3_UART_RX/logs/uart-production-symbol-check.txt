@@ -1,0 +1,1 @@
+PASS: four test-probe symbols absent from production kernel

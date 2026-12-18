@@ -1,0 +1,19 @@
+{
+  "baseline": "6ae83a369811970640fade14b48fafa5afdaa098",
+  "scope": "UART RX bottom-layer candidate; not Console/Shell acceptance",
+  "results": {
+    "host": "57 PASS",
+    "reader": "600 bytes ordered, wraparound, >=6 sleep/resume PASS",
+    "user_irq": "External IRQ and subsequent U-mode timer PASS",
+    "production": "RX enabled, test probes disabled, normal boot PASS",
+    "final_host": "57 PASS on final candidate source",
+    "production_symbols": "Four test-probe symbols absent"
+  },
+  "history": "Initial STIE-only check panic retained in uart-irq-smoke.log",
+  "limitations": [
+    "Reader v2 log predates a test-message newline-only correction",
+    "Console/Shell joint integration pending",
+    "Per-address-space memory statistics pending separately",
+    "Overload/multiple-reader/hardware-error coverage incomplete"
+  ]
+}

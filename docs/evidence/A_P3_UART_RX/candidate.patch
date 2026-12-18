@@ -1,0 +1,556 @@
+diff --git a/Makefile b/Makefile
+index 09d6996..06ad18a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -131,6 +131,13 @@ SOURCES += kernel/fs.c tests/bc_fs_regression.c
+ endif
+ INIT_ELF := $(BUILD)/init.elf
+ INIT_USER_SOURCE := user/init.c
++ifeq ($(UART_USER_VERIFY),1)
++ifneq ($(UART_INPUT),1)
++$(error UART_USER_VERIFY requires UART_INPUT=1)
++endif
++CFLAGS += -DUART_USER_VERIFY
++INIT_USER_SOURCE := tests/uart_user_spin.c
++endif
+ ifeq ($(MODE),bc-fs-lifecycle-rv64)
+ INIT_USER_SOURCE := tests/bc03_rv64_init.c
+ endif
+@@ -157,6 +164,18 @@ SOURCES += tests/init_loader.c
+ endif
+ endif
+ 
++# Opt-in until A/C Console integration is verified. No default mode change.
++ifeq ($(UART_INPUT),1)
++ifeq ($(filter normal phase3 exec-probe bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
++$(error UART_INPUT=1 requires an H2_BOOT mode)
++endif
++CFLAGS += -DCONFIG_UART_RX
++ifeq ($(UART_RX_VERIFY),1)
++CFLAGS += -DUART_RX_VERIFY
++endif
++SOURCES += kernel/uart_rx.c
++endif
++
+ # The regression suite mutates its disk image. Run it on a disposable copy.
+ RUN_DISK_IMAGE := base.img
+ ifeq ($(MODE),bc-fs-regression)
+diff --git a/arch/riscv/kernel_irq.c b/arch/riscv/kernel_irq.c
+index ddfd36e..431c830 100644
+--- a/arch/riscv/kernel_irq.c
++++ b/arch/riscv/kernel_irq.c
+@@ -1,5 +1,8 @@
+ #include <stdint.h>
+ #include <kernel/arch.h>
++#ifdef CONFIG_UART_RX
++#include <kernel/uart_rx.h>
++#endif
+ #include <kernel/proc.h>
+ #include <kernel/panic.h>
+ #ifdef H2_BOOT_VERIFY
+@@ -45,5 +48,11 @@ void arch_kernel_irq_dispatch(uint64_t cause, uint64_t epc,
+             panic("proc_tick returned with SIE enabled");
+         return;
+     }
++#ifdef CONFIG_UART_RX
++    if (cause == ((1UL << 63) | 9UL)) {
++        uart_external_irq();
++        return;
++    }
++#endif
+     arch_kernel_fault(cause, epc, tval, status);
+ }
+diff --git a/arch/riscv/proc_user_trap.c b/arch/riscv/proc_user_trap.c
+index 8b4a3ee..ccd440f 100644
+--- a/arch/riscv/proc_user_trap.c
++++ b/arch/riscv/proc_user_trap.c
+@@ -1,4 +1,7 @@
+ #include <kernel/arch.h>
++#ifdef CONFIG_UART_RX
++#include <kernel/uart_rx.h>
++#endif
+ #include <kernel/mm.h>
+ #include <kernel/proc.h>
+ #include <kernel/syscall.h>
+@@ -7,6 +10,11 @@
+ #include <kernel/init.h>
+ #endif
+ 
++#ifdef UART_USER_VERIFY
++#include <kernel/uart.h>
++static int uart_user_observed, uart_user_timer_reported;
++#endif
++
+ _Noreturn void arch_kernel_fault(uint64_t, uint64_t, uint64_t, uint64_t);
+ #ifdef H2_USER_PROBE
+ void h2_user_finish(void);
+@@ -36,12 +44,29 @@ _Noreturn void arch_user_trap_handler(uint64_t cause, uint64_t epc,
+         arch_timer_rearm();
+ #ifdef H2_USER_PROBE
+         h2_user_observe(p, epc);
++#endif
++#ifdef UART_USER_VERIFY
++        if (uart_user_observed && !uart_user_timer_reported) {
++            uart_user_timer_reported = 1;
++            uart_puts("UART U-mode: returned and next user timer PASS\n");
++        }
+ #endif
+         proc_user_timer_return(tf, status);
+         if (proc_current() != p || proc_trapframe(p) != tf || tf->epc != epc)
+             panic("wrong timer continuation");
+ #ifdef H2_USER_PROBE
+         h2_user_finish();
++#endif
++#ifdef CONFIG_UART_RX
++    } else if (cause == ((1UL << 63) | 9UL)) {
++        uart_external_irq();
++#ifdef UART_USER_VERIFY
++        unsigned char byte;
++        if (uart_read(&byte, 1) != 1 || byte != 'Z')
++            panic("UART U-mode input mismatch");
++        uart_user_observed = 1;
++        uart_puts("UART U-mode: external IRQ and byte Z PASS\n");
++#endif
+ #endif
+     } else if (!(cause >> 63) && cause <= 31) {
+         proc_fault((int32_t)cause);
+diff --git a/arch/riscv/user_return.c b/arch/riscv/user_return.c
+index a403315..c08ddc0 100644
+--- a/arch/riscv/user_return.c
++++ b/arch/riscv/user_return.c
+@@ -25,8 +25,12 @@ _Noreturn void arch_enter_user(struct trapframe *tf,
+     uint64_t kernel_satp, sources;
+     __asm__ volatile("csrr %0, satp" : "=r"(kernel_satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+-    if ((kernel_satp >> 60) != 8 || sources != (1UL << 5))
+-        panic("user return requires Sv39 and STIE");
++    uint64_t expected_sources = 1UL << 5; /* STIE */
++#ifdef CONFIG_UART_RX
++    expected_sources |= 1UL << 9; /* SEIE */
++#endif
++    if ((kernel_satp >> 60) != 8 || sources != expected_sources)
++        panic("user return requires Sv39 and configured IRQ sources");
+ 
+     /* Always replace trusted kernel fields before entering user mode. */
+     tf->kernel_satp = kernel_satp;
+diff --git a/docs/handoff/A_P3_UART_RX_CANDIDATE.md b/docs/handoff/A_P3_UART_RX_CANDIDATE.md
+new file mode 100644
+index 0000000..6e4a619
+--- /dev/null
++++ b/docs/handoff/A_P3_UART_RX_CANDIDATE.md
+@@ -0,0 +1,46 @@
++# A第三阶段UART RX候选交接
++
++## 基线与范围
++
++- 基线：6ae83a369811970640fade14b48fafa5afdaa098。
++- 固定QEMU virt、单hart、UART IRQ10、PLIC supervisor context 1。
++- UART_INPUT=1启用，默认构建不启用RX。
++- 内核态和用户态外部中断路径均接入，PLIC页映射为Supervisor RW。
++- 正式输入接口及错误语义见include/kernel/uart_rx.h。
++
++## C Console接入契约
++
++- uart_read(dst,n)只接受有效内核缓冲，支持短读，空缓冲时阻塞。
++- 调用方不得持锁；接口保存和恢复入口SIE状态。
++- 原始字节输入，不处理回显、行编辑、CR转换或EOF。
++- C负责用户内存复制与Console语义，B负责Shell消费。
++- IRQ只接收、更新缓冲和唤醒，不调用文件系统。
++- 256字节软件缓冲满时丢弃新字节，保留已有数据。
++- uart_rx_dropped()统计软件丢弃，不统计硬件overrun，不承诺无限突发无损。
++
++## 已执行验证
++
++- UART Host协议测试通过；完整Host回归57项通过。
++- RV64分6批接收600字节，顺序及缓冲回绕通过。
++- 测试计数确认至少6次真实proc_sleep及返回。
++- U态UART外部中断收到Z，返回后用户态定时器继续运行。
++- 关闭两项测试探针后，normal构建及启动通过，INIT退出7。
++- 正式构建未见四个测试探针符号。
++- 首次中断源掩码检查失败及修复后日志均保留。
++
++## 测试开关
++
++- UART_RX_VERIFY=1：首次进程在内核读取600字节后返回用户态。
++- UART_USER_VERIFY=1：使用专用U态循环程序测试外部中断。
++- 正式配置：UART_INPUT=1 UART_RX_VERIFY=0 UART_USER_VERIFY=0。
++- 两个探针分别测试，不同时启用。
++
++## 尚未完成
++
++- C Console与B Shell联合接入及交互验收。
++- 多读取者、持续过载及硬件错误的专项覆盖。
++- 逐地址空间用户内存统计为独立任务，本次未实现。
++
++## AI辅助记录
++
++OpenAI Codex辅助生成实现、测试与命令；成员A在Ubuntu执行构建和QEMU验证。
+diff --git a/include/kernel/uart_rx.h b/include/kernel/uart_rx.h
+new file mode 100644
+index 0000000..a68dd16
+--- /dev/null
++++ b/include/kernel/uart_rx.h
+@@ -0,0 +1,18 @@
++#ifndef LITHEOS_UART_RX_H
++#define LITHEOS_UART_RX_H
++#include <stddef.h>
++#include <stdint.h>
++/* Fixed QEMU virt, hart 0 S-context. Init once, after paging and proc_init,
++ * with SIE off. UART_INPUT=1 links these interfaces. */
++void uart_rx_init(void);
++void uart_external_irq(void);
++/* Kernel buffer only. Raw bytes, no echo/editing/CR conversion/EOF semantics.
++ * Return 1..n available bytes (short reads allowed), 0 for n=0; -EINVAL for
++ * invalid buffer/count, -EAGAIN before init, -EPERM without a current process.
++ * Empty reads sleep; caller holds no locks. May enter with SIE on or off;
++ * restores entry SIE. C must release file/inode locks before calling. */
++int uart_read(void *dst, size_t n);
++/* Saturating count of bytes dropped when the 256-byte software ring is full.
++ * Existing buffered bytes are retained. Hardware overruns are not counted. */
++uint64_t uart_rx_dropped(void);
++#endif
+diff --git a/kernel/init.c b/kernel/init.c
+index e74d6ee..1b7b467 100644
+--- a/kernel/init.c
++++ b/kernel/init.c
+@@ -18,6 +18,37 @@
+ extern const unsigned char init_elf_start[], init_elf_end[];
+ 
+ static struct proc *boot_init;
++#ifdef UART_RX_VERIFY
++#include <kernel/uart_rx.h>
++static _Noreturn void uart_reader_probe(struct proc *p)
++{
++    unsigned char bytes[37];
++    unsigned total = 0;
++    uart_puts("UART probe: waiting for 600 bytes\n");
++    while (total < 600) {
++        unsigned want = 600 - total;
++        if (want > sizeof bytes) want = sizeof bytes;
++        int n = uart_read(bytes, want);
++        if (n <= 0 || (unsigned)n > want)
++            panic("UART probe read failed");
++        for (int i = 0; i < n; ++i)
++            if (bytes[i] != (unsigned char)('a' + (total + i) % 26))
++                panic("UART probe byte mismatch");
++        total += (unsigned)n;
++        if (total % 100 == 0)
++            uart_puts("UART probe: chunk received\n");
++    }
++    extern int uart_rx_verify_blocked(void);
++    if (!uart_rx_verify_blocked())
++        panic("UART probe insufficient sleep/resume coverage");
++    uart_puts("UART probe: at least six sleep/resume cycles PASS\n");
++    if (uart_rx_dropped() != 0)
++        panic("UART probe unexpected software overflow");
++    uart_puts("UART probe: 600 bytes ordered and reader resumed PASS\n");
++    arch_user_return(p);
++}
++#endif
++
+ 
+ static void decimal(int32_t value)
+ {
+@@ -73,7 +104,11 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
+     /* Ownership of the address space has transferred to p. */
+     as = NULL;
+ 
++    #ifdef UART_RX_VERIFY
++    error = proc_prepare_first_run(p, uart_reader_probe);
++#else
+     error = proc_prepare_first_run(p, arch_user_return);
++#endif
+ #ifdef B_C_FS
+     if (error == 0) {
+         error = proc_init_cwd(p);
+diff --git a/kernel/main.c b/kernel/main.c
+index 5a2a302..77b0b8b 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -5,6 +5,9 @@
+ #include <kernel/arch.h>
+ #include <kernel/panic.h>
+ #include <kernel/uart.h>
++#ifdef CONFIG_UART_RX
++#include <kernel/uart_rx.h>
++#endif
+ #if defined(B_C_FS) || defined(B_C_FS_PROBE)
+ #include <kernel/fs.h>
+ #endif
+@@ -105,6 +108,9 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
+     arch_trap_init();
+     kernel_paging_selftest();
+     proc_init();
++#ifdef CONFIG_UART_RX
++    uart_rx_init();
++#endif
+ #endif
+     int disk_status = block_init();
+     if (disk_status == 0) {
+@@ -179,8 +185,12 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
+             (void)arch_irq_save();
+             uint64_t mask;
+             __asm__ volatile("csrr %0, sie" : "=r"(mask));
+-            if (mask != (1UL << 5))
+-                panic("H2 boot: STIE");
++            uint64_t expected_sources = 1UL << 5;
++#ifdef CONFIG_UART_RX
++            expected_sources |= 1UL << 9;
++#endif
++            if (mask != expected_sources)
++                panic("H2 boot: configured IRQ sources");
+             uint32_t crc = 0xffffffffU;
+             for (unsigned j = 0; j < sizeof sector; ++j) {
+                 crc ^= sector[j];
+diff --git a/kernel/uart_rx.c b/kernel/uart_rx.c
+new file mode 100644
+index 0000000..024820f
+--- /dev/null
++++ b/kernel/uart_rx.c
+@@ -0,0 +1,136 @@
++#include <kernel/uart_rx.h>
++#include <kernel/arch.h>
++#include <kernel/proc.h>
++#include <kernel/sync.h>
++#include <kernel/panic.h>
++#include <uapi/errno.h>
++#include <limits.h>
++#define RX_CAP 256U
++#define UART_IRQ 10U
++static struct spinlock rx_lock;
++static unsigned char data[RX_CAP];
++static unsigned head, tail, count;
++static uint64_t dropped;
++static int ready;
++#ifdef UART_RX_VERIFY
++static unsigned verify_sleeps, verify_resumes;
++int uart_rx_verify_blocked(void)
++{
++    return verify_sleeps >= 6 && verify_resumes == verify_sleeps;
++}
++#endif
++#ifdef UART_RX_HOST_TEST
++extern unsigned char uart_test_read(unsigned);
++extern void uart_test_enable(void);
++extern uint32_t uart_test_claim(void);
++extern void uart_test_complete(uint32_t);
++#define hw_read uart_test_read
++#define hw_enable uart_test_enable
++#define hw_claim uart_test_claim
++#define hw_complete uart_test_complete
++#else
++static unsigned char hw_read(unsigned reg)
++{
++    unsigned char v = *(volatile unsigned char *)(0x10000000UL + reg);
++    __asm__ volatile("fence iorw, iorw" ::: "memory");
++    return v;
++}
++static void hw_enable(void)
++{
++    volatile unsigned char *uart = (void *)0x10000000UL;
++    /* Keep early polling TX untouched. DLAB must be clear before IER access. */
++    uart[3] &= (unsigned char)~0x80U;
++    uart[1] = 0;
++    *(volatile uint32_t *)(0x0c000000UL + 4 * UART_IRQ) = 1;
++    *(volatile uint32_t *)0x0c002080UL |= 1U << UART_IRQ;
++    *(volatile uint32_t *)0x0c201000UL = 0;
++    uart[1] = 1; /* receive-data interrupt only */
++    __asm__ volatile("fence iorw, iorw" ::: "memory");
++    __asm__ volatile("csrs sie, %0" :: "r"(1UL << 9) : "memory");
++}
++static uint32_t hw_claim(void)
++{
++    uint32_t irq = *(volatile uint32_t *)0x0c201004UL;
++    __asm__ volatile("fence iorw, iorw" ::: "memory");
++    return irq;
++}
++static void hw_complete(uint32_t irq)
++{
++    __asm__ volatile("fence iorw, iorw" ::: "memory");
++    *(volatile uint32_t *)0x0c201004UL = irq;
++    __asm__ volatile("fence iorw, iorw" ::: "memory");
++}
++#endif
++void uart_rx_init(void)
++{
++    uint64_t flags = arch_irq_save();
++    if (ready || flags) panic("uart RX init requires first call with SIE off");
++    spin_init(&rx_lock, "uart-rx");
++    head = tail = count = 0;
++    dropped = 0;
++    ready = 1;
++    hw_enable();
++    arch_irq_restore(flags);
++}
++void uart_external_irq(void)
++{
++    if (!ready) panic("UART external IRQ before init");
++    uint32_t irq = hw_claim();
++    if (irq == 0) return; /* spurious external interrupt */
++    if (irq != UART_IRQ) {
++        hw_complete(irq);
++        panic("unhandled PLIC source");
++    }
++    spin_lock(&rx_lock);
++    while (hw_read(5) & 1U) {
++        unsigned char c = hw_read(0);
++        if (count == RX_CAP) {
++            if (dropped != UINT64_MAX) ++dropped;
++        } else {
++            data[head] = c;
++            head = (head + 1) % RX_CAP;
++            ++count;
++        }
++    }
++    if (count) proc_wakeup(&count);
++    spin_unlock(&rx_lock);
++    hw_complete(irq);
++}
++int uart_read(void *dst, size_t n)
++{
++    if (n == 0) return 0;
++    if (!dst || n > INT_MAX) return -EINVAL;
++    if (!ready) return -EAGAIN;
++    uint64_t flags = arch_irq_save();
++    if (!proc_current()) {
++        arch_irq_restore(flags);
++        return -EPERM;
++    }
++    spin_lock(&rx_lock);
++    while (count == 0) {
++#ifdef UART_RX_VERIFY
++        ++verify_sleeps;
++#endif
++        proc_sleep(&count, &rx_lock);
++#ifdef UART_RX_VERIFY
++        ++verify_resumes;
++#endif
++    }
++    size_t copied = 0;
++    while (copied < n && count) {
++        ((unsigned char *)dst)[copied++] = data[tail];
++        tail = (tail + 1) % RX_CAP;
++        --count;
++    }
++    spin_unlock(&rx_lock);
++    arch_irq_restore(flags);
++    return (int)copied;
++}
++uint64_t uart_rx_dropped(void)
++{
++    if (!ready) return 0;
++    spin_lock(&rx_lock);
++    uint64_t value = dropped;
++    spin_unlock(&rx_lock);
++    return value;
++}
+diff --git a/mm/kvm.c b/mm/kvm.c
+index f77abbc..5a855ca 100644
+--- a/mm/kvm.c
++++ b/mm/kvm.c
+@@ -119,7 +119,7 @@ void kernel_paging_selftest(void)
+ #endif
+ 
+ 
+-#ifdef TEST_PLIC
++#if defined(TEST_PLIC) || defined(CONFIG_UART_RX)
+     /* Priority, supervisor enable, supervisor threshold/claim pages. */
+     identity_map(0x0c000000UL, 0x0c001000UL, PT_R | PT_W);
+     identity_map(0x0c002000UL, 0x0c003000UL, PT_R | PT_W);
+diff --git a/tests/test_uart_rx_host.py b/tests/test_uart_rx_host.py
+new file mode 100644
+index 0000000..ecd956e
+--- /dev/null
++++ b/tests/test_uart_rx_host.py
+@@ -0,0 +1,15 @@
++import pathlib, shutil, subprocess, tempfile, unittest
++ROOT = pathlib.Path(__file__).resolve().parents[1]
++class UartRxHostTests(unittest.TestCase):
++    def test_ring_short_read_wrap_overflow_and_wait_protocol(self):
++        cc = shutil.which("cc") or shutil.which("gcc")
++        if not cc: self.skipTest("host C compiler unavailable")
++        with tempfile.TemporaryDirectory() as d:
++            exe = str(pathlib.Path(d) / "uart-rx-test")
++            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
++                "-DUART_RX_HOST_TEST", "-I"+str(ROOT / "include"),
++                str(ROOT / "kernel/uart_rx.c"),
++                str(ROOT / "tests/uart_rx_host_selftest.c"), "-o", exe], check=True)
++            r = subprocess.run([exe], capture_output=True, text=True)
++            self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
++            self.assertIn("UART_RX_HOST: PASS", r.stdout)
+diff --git a/tests/uart_rx_host_selftest.c b/tests/uart_rx_host_selftest.c
+new file mode 100644
+index 0000000..ec3ea5c
+--- /dev/null
++++ b/tests/uart_rx_host_selftest.c
+@@ -0,0 +1,60 @@
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <kernel/uart_rx.h>
++#include <kernel/arch.h>
++#include <kernel/proc.h>
++#include <kernel/panic.h>
++#include <uapi/errno.h>
++static uint64_t sie;
++static unsigned nesting, sleeps, wakes, pending, supplied, pos, completes;
++static unsigned char input[2048];
++static struct proc current;
++static void *channel;
++uint64_t arch_irq_save(void) { uint64_t f=sie; sie=0; return f; }
++void arch_irq_restore(uint64_t f) { sie=f; }
++_Noreturn void panic(const char *s) { fprintf(stderr,"PANIC: %s\n",s); abort(); }
++struct proc *proc_current(void) { return &current; }
++void spin_init(struct spinlock *l,const char *n) { l->locked=0;l->name=n; }
++void spin_lock(struct spinlock *l) { assert(!sie && !l->locked);l->locked=1;++nesting; }
++void spin_unlock(struct spinlock *l) { assert(l->locked && nesting);l->locked=0;--nesting; }
++void uart_test_enable(void) { assert(!sie); }
++unsigned char uart_test_read(unsigned r) {
++ if(r==5)return pos<supplied;
++ assert(r==0 && pos<supplied);return input[pos++];
++}
++uint32_t uart_test_claim(void) { unsigned p=pending;pending=0;return p; }
++void uart_test_complete(uint32_t p) { assert(p==10);++completes; }
++static void inject(unsigned n) {
++ for(unsigned i=0;i<n;++i) input[i]=(unsigned char)i;
++ supplied=n;pos=0;pending=10;uart_external_irq();assert(pos==supplied);
++}
++void proc_wakeup(void *c) { assert(nesting==1 && !sie);channel=c;++wakes; }
++void proc_sleep(void *c,struct spinlock *l) {
++ assert(nesting==1 && !sie);if(channel)assert(c==channel);
++ spin_unlock(l);++sleeps;
++ /* First wake is spurious: reader must loop. Second simulates IRQ while
++  * condition lock has been atomically released by scheduler. */
++ if(sleeps==2)inject(3);
++ spin_lock(l);
++}
++int main(void) {
++ unsigned char b[512];
++ assert(uart_read(b,1)==-EAGAIN);
++ uart_rx_init();
++ assert(uart_read(0,0)==0 && uart_read(0,1)==-EINVAL);
++ sie=ARCH_SSTATUS_SIE;
++ assert(uart_read(b,512)==3 && sleeps==2 && sie==ARCH_SSTATUS_SIE);
++ assert(b[0]==0 && b[1]==1 && b[2]==2);
++ sie=0;
++ for(unsigned round=0;round<4;++round) {
++  inject(200);assert(uart_read(b,80)==80);assert(uart_read(b+80,512-80)==120);
++  for(unsigned i=0;i<200;++i)assert(b[i]==(unsigned char)i);
++ }
++ inject(300);assert(uart_rx_dropped()==44);assert(uart_read(b,512)==256);
++ for(unsigned i=0;i<256;++i)assert(b[i]==(unsigned char)i);
++ uart_external_irq();assert(completes==6 && wakes==6);
++ assert(nesting==0 && sie==0);
++ puts("UART_RX_HOST: PASS");
++}
+diff --git a/tests/uart_user_spin.c b/tests/uart_user_spin.c
+new file mode 100644
+index 0000000..95547c0
+--- /dev/null
++++ b/tests/uart_user_spin.c
+@@ -0,0 +1,4 @@
++int main(void)
++{
++    for (;;) __asm__ volatile("nop");
++}

@@ -5,6 +5,9 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
+#ifdef CONFIG_UART_RX
+#include <kernel/uart_rx.h>
+#endif
 #if defined(B_C_FS) || defined(B_C_FS_PROBE)
 #include <kernel/fs.h>
 #endif
@@ -105,6 +108,9 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     arch_trap_init();
     kernel_paging_selftest();
     proc_init();
+#ifdef CONFIG_UART_RX
+    uart_rx_init();
+#endif
 #endif
     int disk_status = block_init();
     if (disk_status == 0) {
@@ -179,8 +185,12 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
             (void)arch_irq_save();
             uint64_t mask;
             __asm__ volatile("csrr %0, sie" : "=r"(mask));
-            if (mask != (1UL << 5))
-                panic("H2 boot: STIE");
+            uint64_t expected_sources = 1UL << 5;
+#ifdef CONFIG_UART_RX
+            expected_sources |= 1UL << 9;
+#endif
+            if (mask != expected_sources)
+                panic("H2 boot: configured IRQ sources");
             uint32_t crc = 0xffffffffU;
             for (unsigned j = 0; j < sizeof sector; ++j) {
                 crc ^= sector[j];

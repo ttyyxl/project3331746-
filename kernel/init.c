@@ -18,6 +18,37 @@
 extern const unsigned char init_elf_start[], init_elf_end[];
 
 static struct proc *boot_init;
+#ifdef UART_RX_VERIFY
+#include <kernel/uart_rx.h>
+static _Noreturn void uart_reader_probe(struct proc *p)
+{
+    unsigned char bytes[37];
+    unsigned total = 0;
+    uart_puts("UART probe: waiting for 600 bytes\n");
+    while (total < 600) {
+        unsigned want = 600 - total;
+        if (want > sizeof bytes) want = sizeof bytes;
+        int n = uart_read(bytes, want);
+        if (n <= 0 || (unsigned)n > want)
+            panic("UART probe read failed");
+        for (int i = 0; i < n; ++i)
+            if (bytes[i] != (unsigned char)('a' + (total + i) % 26))
+                panic("UART probe byte mismatch");
+        total += (unsigned)n;
+        if (total % 100 == 0)
+            uart_puts("UART probe: chunk received\n");
+    }
+    extern int uart_rx_verify_blocked(void);
+    if (!uart_rx_verify_blocked())
+        panic("UART probe insufficient sleep/resume coverage");
+    uart_puts("UART probe: at least six sleep/resume cycles PASS\n");
+    if (uart_rx_dropped() != 0)
+        panic("UART probe unexpected software overflow");
+    uart_puts("UART probe: 600 bytes ordered and reader resumed PASS\n");
+    arch_user_return(p);
+}
+#endif
+
 
 static void decimal(int32_t value)
 {
@@ -73,7 +104,11 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
     /* Ownership of the address space has transferred to p. */
     as = NULL;
 
+    #ifdef UART_RX_VERIFY
+    error = proc_prepare_first_run(p, uart_reader_probe);
+#else
     error = proc_prepare_first_run(p, arch_user_return);
+#endif
 #ifdef B_C_FS
     if (error == 0) {
         error = proc_init_cwd(p);

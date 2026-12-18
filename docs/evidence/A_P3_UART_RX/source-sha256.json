@@ -1,0 +1,15 @@
+{
+  "Makefile": "9cd8e35faa367b775138e719716f03348e272173a4d72dd35482f36f8432ca85",
+  "arch/riscv/kernel_irq.c": "5e72a0a6eda2b9df0e52f5062c659129f374a0c3ecc6fd972099a7281cfa9560",
+  "arch/riscv/proc_user_trap.c": "e576a9bdf0c5a657a37274de1004748a19e9728f21325079dcf6e1d96b72c5b4",
+  "arch/riscv/user_return.c": "be8e57800e999e3e63f80a401e9ad6c65a3d7c05d7071f16ebbfff09a0c501e8",
+  "docs/handoff/A_P3_UART_RX_CANDIDATE.md": "cf6b58019782e00468898c36a30c14c0a167ad586fa0eeb7e44c1175b09c4c0b",
+  "include/kernel/uart_rx.h": "fd7e0b382a80320179809cc17273fa49aa207d2283c0f43e3123fee8a15f56dd",
+  "kernel/init.c": "13d5671769d9ea8860f2e157d81e5423dd976bf31048bdd7545a90f45169e1af",
+  "kernel/main.c": "32966ee7f7c01253ec178abd2b7b4115758077c5df4d7cd04e1a59b3131a9905",
+  "kernel/uart_rx.c": "5774e9cc3280ad17076280ae11931d4600bf2770cb8ed04ba833011f47b8d103",
+  "mm/kvm.c": "4bca79948ff5903be141477d55fcb61e60ecb8d5e3861f3957ea387a8d2db2e8",
+  "tests/test_uart_rx_host.py": "ffb18496b21604d13c573721270aae27138836e0019c23ea10962687c0474138",
+  "tests/uart_rx_host_selftest.c": "628d9cfe9b8aa6be5124afa4a964b37a1423be65c0e5ff9998a5238ed6f10a9d",
+  "tests/uart_user_spin.c": "73cc872b619add418a14b03116283ef89385c984ed28a72c06838bf53de78e36"
+}

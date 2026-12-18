@@ -119,7 +119,7 @@ void kernel_paging_selftest(void)
 #endif
 
 
-#ifdef TEST_PLIC
+#if defined(TEST_PLIC) || defined(CONFIG_UART_RX)
     /* Priority, supervisor enable, supervisor threshold/claim pages. */
     identity_map(0x0c000000UL, 0x0c001000UL, PT_R | PT_W);
     identity_map(0x0c002000UL, 0x0c003000UL, PT_R | PT_W);

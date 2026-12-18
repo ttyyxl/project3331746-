@@ -1,0 +1,6 @@
+test_ring_short_read_wrap_overflow_and_wait_protocol (test_uart_rx_host.UartRxHostTests) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.176s
+
+OK

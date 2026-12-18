@@ -131,6 +131,13 @@ SOURCES += kernel/fs.c tests/bc_fs_regression.c
 endif
 INIT_ELF := $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c
+ifeq ($(UART_USER_VERIFY),1)
+ifneq ($(UART_INPUT),1)
+$(error UART_USER_VERIFY requires UART_INPUT=1)
+endif
+CFLAGS += -DUART_USER_VERIFY
+INIT_USER_SOURCE := tests/uart_user_spin.c
+endif
 ifeq ($(MODE),bc-fs-lifecycle-rv64)
 INIT_USER_SOURCE := tests/bc03_rv64_init.c
 endif
@@ -155,6 +162,18 @@ ifeq ($(INIT_VERIFY),1)
 CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc
 SOURCES += tests/init_loader.c
 endif
+endif
+
+# Opt-in until A/C Console integration is verified. No default mode change.
+ifeq ($(UART_INPUT),1)
+ifeq ($(filter normal phase3 exec-probe bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
+$(error UART_INPUT=1 requires an H2_BOOT mode)
+endif
+CFLAGS += -DCONFIG_UART_RX
+ifeq ($(UART_RX_VERIFY),1)
+CFLAGS += -DUART_RX_VERIFY
+endif
+SOURCES += kernel/uart_rx.c
 endif
 
 # The regression suite mutates its disk image. Run it on a disposable copy.

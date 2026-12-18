@@ -1,0 +1,63 @@
+test_public_headers_compile_and_layouts_remain_frozen (test_abi_compile.AbiCompileTests) ... ok
+test_dedicated_mode_links_real_fs_and_test_hooks (test_bc03_rv64_config.BC03RV64ConfigTests) ... ok
+test_kernel_test_opens_and_reads_a_real_disk_file (test_bc03_rv64_config.BC03RV64ConfigTests) ... ok
+test_real_disk_user_workload_exercises_wait_and_orphan (test_bc03_rv64_config.BC03RV64ConfigTests) ... ok
+test_test_hooks_are_compile_time_isolated (test_bc03_rv64_config.BC03RV64ConfigTests) ... ok
+test_fork_and_reaper_use_fs_reference_contract (test_bc_fs_lifecycle_config.BCFsLifecycleConfigTests) ... ok
+test_init_process_gets_owned_root_cwd_before_publication (test_bc_fs_lifecycle_config.BCFsLifecycleConfigTests) ... ok
+test_mode_links_fs_and_keeps_disk_mount (test_bc_fs_lifecycle_config.BCFsLifecycleConfigTests) ... ok
+test_regression_uses_disposable_disk_image (test_bc_fs_lifecycle_config.BCFsLifecycleConfigTests) ... ok
+test_c_filesystem_sources_are_present (test_bc_fs_probe_config.BCFsProbeConfigTests) ... ok
+test_probe_mode_links_real_filesystem_and_mounts_disk (test_bc_fs_probe_config.BCFsProbeConfigTests) ... ok
+test_existing_output_is_preserved (test_boot_runner.BootRunnerTests) ... ok
+test_exit_zero_without_marker_is_not_match (test_boot_runner.BootRunnerTests) ... ok
+test_missing_executable (test_boot_runner.BootRunnerTests) ... ok
+test_missing_makefile_is_environment_error (test_boot_runner.BootRunnerTests) ... ok
+test_panic_takes_precedence (test_boot_runner.BootRunnerTests) ... ok
+test_panic_without_newline_is_bounded (test_boot_runner.BootRunnerTests) ... ok
+test_split_marker (test_boot_runner.BootRunnerTests) ... ok
+test_split_panic_line (test_boot_runner.BootRunnerTests) ... ok
+test_success_marker_and_raw_log (test_boot_runner.BootRunnerTests) ... ok
+test_target_batch_stops_after_first_failure (test_boot_runner.BootRunnerTests) ... ok
+test_timeout (test_boot_runner.BootRunnerTests) ... ok
+test_loader_maps_segments_bss_stack_and_rejects_invalid_images (test_elf_loader.ElfLoaderHostTests) ... ok
+test_exec_image_argv_and_failure_rollback (test_exec_image_host.ExecImageHostTests) ... ok
+test_probe_isolated_from_production_sys_exec (test_exec_probe_config.ExecProbeConfigTests) ... ok
+test_probe_sources_exist (test_exec_probe_config.ExecProbeConfigTests) ... ok
+test_real_mm_fork_blocking_wait_and_retry (test_phase2_linux_context.RealMemoryLifecycle) ... ok
+test_pair_binding_ownership_and_rollback (test_proc_aspace_host.ProcAspaceHostTests) ... ok
+test_atomic_pair_replacement_and_ownership (test_proc_exec_commit_host.ProcExecCommitHostTests) ... ok
+test_exit_and_deferred_reap (test_proc_exit_host.ProcExitHostTests) ... ok
+test_protocol (test_proc_fork_wait_host.HostTests) ... ok
+test_cwd_fd_lifecycle (test_proc_fs_lifecycle_host.ProcFsLifecycleHostTests) ... ok
+test_empty_queue_idle_and_timer_wakeup_protocol (test_proc_idle_host.ProcIdleHostTests) ... ok
+test_process_publication_and_ready_queue_invariants (test_proc_runqueue_host.ProcRunqueueIntegrationHostTests) ... ok
+test_scheduler_start_and_yield_handoff_protocol (test_proc_scheduler_host.ProcSchedulerHostTests) ... ok
+test_sleep_wakeup_and_mutex_handoff (test_proc_sleep_host.ProcSleepHostTests) ... ok
+test_protocol (test_proc_timeslice_host.HostTests) ... ok
+test_reject_invalid_timer_origin (test_proc_timeslice_host.HostTests) ... ok
+test_fifo_round_robin_queue_invariants (test_runqueue_host.RunqueueHostTests) ... ok
+test_invalid_operations_are_diagnosed (test_sync_host.SyncHostTests) ... ok
+test_real_sync_implementation_nested_irq_semantics (test_sync_host.SyncHostTests) ... ok
+test_dispatch_values_register_preservation_and_exit (test_syscall_host.SyscallHostTests) ... ok
+test_ring_short_read_wrap_overflow_and_wait_protocol (test_uart_rx_host.UartRxHostTests) ... ok
+test_dynamic_segment (test_user_elf_check.UserElfCheckerTests) ... ok
+test_nonexecutable_entry (test_user_elf_check.UserElfCheckerTests) ... ok
+test_synthetic_schema (test_user_elf_check.UserElfCheckerTests) ... ok
+test_truncated_file (test_user_elf_check.UserElfCheckerTests) ... ok
+test_undefined_symbol (test_user_elf_check.UserElfCheckerTests) ... ok
+test_writable_executable_segment (test_user_elf_check.UserElfCheckerTests) ... ok
+test_wrong_float_abi (test_user_elf_check.UserElfCheckerTests) ... ok
+test_wrong_machine (test_user_elf_check.UserElfCheckerTests) ... ok
+test_makefile_builds_and_checks_both_elfs (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_probe_exercises_all_p3_01_calls (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_public_api_types (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_startup_routes_main_status_through_exit_wrapper (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_syscall_register_abi (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_wrappers_use_frozen_syscall_numbers (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+
+----------------------------------------------------------------------
+Ran 57 tests in 30.359s
+
+OK
+{"case": 0, "expected_panic": null, "actual_status": "ENV_ERROR", "inspection": {"status": "NOT_RUN"}, "passed": false}
