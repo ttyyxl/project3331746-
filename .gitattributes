@@ -32,3 +32,4 @@ docs/evidence/A4_FSCK_CORE/**/*.log -text -whitespace
 docs/evidence/A4_FSCK_OWNERSHIP/**/*.log -text -whitespace
 docs/evidence/A4_FSCK_DIRECTORY/**/*.log -text -whitespace
 docs/evidence/A4_FSCK_SEMANTIC/**/*.log -text -whitespace
+docs/evidence/A_P4_BOOT_CONFIG/** -text -whitespace

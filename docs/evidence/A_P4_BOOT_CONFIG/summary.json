@@ -1,0 +1,15 @@
+{
+  "baseline": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+  "kernel_sha256": "6131f2524883237ef58de118ad3a00c2fc746e38c20b293631073f92eddd293c",
+  "qemu_smoke_runs": 2,
+  "qemu_matrix_runs": 40,
+  "host_cases": 14,
+  "result": "PASS within tested configuration parsing scope",
+  "limits": [
+    "No disk attached; no workload or recovery executed",
+    "B/C configuration distribution not integrated",
+    "Runtime event channel and transaction context not implemented here",
+    "Duplicate/malformed directory tests use Host transport substitute",
+    "IRQ-context error branch not dynamically tested"
+  ]
+}

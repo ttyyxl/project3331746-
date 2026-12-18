@@ -4,7 +4,7 @@ CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
 
 MODE ?= normal
-VALID_MODES := normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging block-timeout block-timeout-paging block-bad-id block-bad-id-paging kernel-irq-return kernel-irq-return-paging kernel-irq-fault plic-paging block-read-irq-paging block-write-irq-paging block-write-trace block-write-trace-paging block-write-trace-timeout block-write-trace-timeout-paging
+VALID_MODES := config-probe normal page double-free invalid-free panic pt aspace trap paging text-write data-exec paging-aspace user-roundtrip user-kernel-read user-trapframe-read user-regs timer-pending user-timer virtio-probe block-read block-write block-paging-layout block-read-paging block-write-paging block-timeout block-timeout-paging block-bad-id block-bad-id-paging kernel-irq-return kernel-irq-return-paging kernel-irq-fault plic-paging block-read-irq-paging block-write-irq-paging block-write-trace block-write-trace-paging block-write-trace-timeout block-write-trace-timeout-paging
 ifeq ($(filter $(MODE),$(VALID_MODES)),)
 $(error Unsupported MODE: $(MODE))
 endif
@@ -200,6 +200,10 @@ endif
 
 ifneq ($(filter $(MODE),block-write-trace-timeout block-write-trace-timeout-paging),)
 CFLAGS += -DTEST_BLOCK_TIMEOUT -DTEST_TRACE_WRITE_TIMEOUT
+endif
+
+ifeq ($(MODE),config-probe)
+SOURCES := arch/riscv/entry.S arch/riscv/irq.c arch/riscv/trampoline.S kernel/uart.c kernel/panic.c drivers/boot_config.c tests/boot_config_probe.c
 endif
 
 .PHONY: all run clean
