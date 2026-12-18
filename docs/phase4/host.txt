@@ -1,0 +1,8 @@
+test_damage (test_crash.Capture) ... ok
+test_raw_is_not_v1 (test_crash.Capture) ... ok
+test_real (test_crash.Capture) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.024s
+
+OK
