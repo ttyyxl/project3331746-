@@ -53,7 +53,7 @@ int shell_guest(void)
         if (text[i] != "ok now\nabc\nde\n"[i])
             return 2;
     if (sh_run("help; ps; meminfo; uptime", &io) || !contains("help echo ps meminfo uptime") ||
-        !contains("PID NAME") || !contains("1 init") || !contains("free/total pages ") ||
+        !contains("PID NAME USER_BYTES") || !contains("1 init") || !contains("free/total pages ") ||
         sh_run("echo x | wc", &io) != -ENOSYS ||
         sh_run("echo '", &io) != -EINVAL)
         return 3;

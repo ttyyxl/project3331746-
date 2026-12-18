@@ -120,12 +120,14 @@ static int builtin(struct command *c, const struct console *io)
         ssize_t n = ps(rows, 32);
         if (n < 0)
             return 1;
-        OUT(io->put("PID NAME"));
+        OUT(io->put("PID NAME USER_BYTES"));
         for (ssize_t i = 0; i < n; ++i) {
             OUT(io->put("\n"));
             OUT(number(io, rows[i].pid));
             OUT(io->put(" "));
             OUT(io->put(rows[i].name));
+            OUT(io->put(" "));
+            OUT(number(io, rows[i].user_bytes));
         }
     } else if (same(name, "meminfo")) {
         struct meminfo_v1 m;

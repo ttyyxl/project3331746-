@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <ulib.h>
 #include <uapi/errno.h>
 #include <uapi/syscall.h>
 
@@ -37,20 +38,44 @@ int main(void)
     if (probe_bss_marker != 1)
         return 9;
 
+    /* RX, RW and four stack pages. Exercise actual allocator exhaustion
+     * on the 128 MiB test VM, not just a rejected virtual address. */
+    struct procinfo_v1 rows[2];
+    struct meminfo_v1 before, after;
+    if (ps(rows, 2) != 1 || rows[0].user_bytes != 6 * 4096 ||
+        meminfo(&before) || sbrk(160L << 20) != -ENOMEM ||
+        meminfo(&after) || after.alloc_failures <= before.alloc_failures ||
+        after.free_pages != before.free_pages || sbrk(0) != 0x3000 ||
+        ps(rows, 2) != 1 || rows[0].user_bytes != 6 * 4096)
+        return 15;
+    pid_t child = fork();
+    if (child < 0) return 16;
+    if (child) {
+        int status = 0;
+        if (wait(&status) != child || status != 42 || ps(rows, 2) != 1 ||
+            rows[0].user_bytes != 6 * 4096 || meminfo(&after) ||
+            after.free_pages != before.free_pages)
+            return 17;
+        return 42;
+    }
     char *failure_argv[] = { "exec-probe", 0 };
 
     if (user_exec((const char *)PROBE_UNMAPPED_USER_ADDR, failure_argv) != -EFAULT)
         return 10;
     if (user_exec("/missing", failure_argv) != -ENOENT)
         return 11;
-    if (user_exec("/bad-elf", failure_argv) != -ENOEXEC)
-        return 12;
 
     /* A valid image plus an unmapped argv vector must fail before commit. */
     if (user_exec("/exec-target",
                   (char *const *)PROBE_UNMAPPED_USER_ADDR) != -EFAULT)
         return 13;
 
+    if (sbrk(4097) != 0x3000 || ps(rows, 2) != 2 ||
+        rows[1].pid != getpid() || rows[1].user_bytes != 8 * 4096 ||
+        user_exec("/bad-elf", failure_argv) != -ENOEXEC ||
+        ps(rows, 2) != 2 || rows[1].user_bytes != 8 * 4096 ||
+        rows[0].user_bytes != 6 * 4096)
+        return 18;
     char *target_argv[] = { "exec-target", "3", "hello", 0 };
     (void)user_exec("/exec-target", target_argv);
     return 14; /* Successful exec never returns to this image. */

@@ -174,6 +174,7 @@ void init_process_exit_trace(int32_t status)
             mem.allocated_pages != mem.total_pages - mem.free_pages)
             panic("B09: snapshot/accounting mismatch");
         uart_puts("P3-03-B09: process snapshot accounting PASS\n");
+        uart_puts("B user_bytes: heap fork zombie orphan PASS\n");
 #endif
 
     } else {

@@ -1338,7 +1338,8 @@ _Noreturn void proc_exit(int32_t status)
     // A live init owns both runnable and already-zombie descendants.
     // The bootstrap tests can terminate PID 1; only then use auto-reap.
     struct proc *adopter = NULL;
-#ifdef B_PHASE3
+    /* Both normal and phase3 boot the same INIT and wait for its orphans. */
+#if defined(B_PHASE3) || (defined(H2_BOOT) && !defined(H2_EXEC_PROBE))
     for (size_t j = 0; j < NPROC; ++j) {
         struct proc *p = &proc_table[j];
         if (p != old && p->pid == 1 &&
@@ -1729,7 +1730,13 @@ size_t proc_snapshot(struct procinfo_v1 *dst, size_t cap)
         out->state = (uint32_t)p->state;
         out->user_ticks = p->user_ticks;
         out->context_switches = p->context_switches;
-        out->user_bytes = p->user_bytes;
+#ifdef B_USER_BYTES
+        /* Single hart: table_lock masks IRQs for the entire walk. During
+         * EMBRYO rollback as_destroy can run while the binding is still
+         * registered. Busy slots must never be dereferenced here. */
+        if (!stacks[i].busy && p->aspace)
+            out->user_bytes = as_user_bytes(p->aspace);
+#endif
         for (size_t c = 0; c + 1 < sizeof(out->name) && p->name[c]; c++)
             out->name[c] = p->name[c];
     }

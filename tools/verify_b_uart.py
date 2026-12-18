@@ -1,6 +1,7 @@
-"""Isolated B11 + A UART candidate checks. No Console implementation or disk."""
+"""Isolated B + A UART candidate checks. No Console implementation or disk."""
 from pathlib import Path
 import json
+import os
 import shutil
 import socket
 import subprocess as sp
@@ -11,14 +12,14 @@ from b_serial import verdict
 
 ROOT = Path(__file__).resolve().parents[1]
 A = "721d7627804b32cfb46fc696f6e4e2633ba027a4"
-B = "e0576e19f59b2148cf97695a62763002cf2bdd6f"
+
 
 
 def prepare(src):
-    archive = sp.check_output(["git", "archive", B], cwd=ROOT)
-    sp.run(["tar", "-xf", "-"], input=archive, cwd=src, check=True)
-    for name in ("user/sh.c", "user/shell.c", "user/include/shell.h",
-                 "tests/shell_guest.c", "tests/b_shell_host.c", "tests/test_foreground.py"):
+    os.environ["B_MM_REPO"] = str(ROOT)
+    for folder in ("arch", "drivers", "include", "kernel", "mm", "tests", "tools", "user"):
+        shutil.copytree(ROOT/folder, src/folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for name in ("Makefile", "mkfs.py"):
         shutil.copyfile(ROOT/name, src/name)
     for name in ("arch/riscv/kernel_irq.c", "arch/riscv/proc_user_trap.c",
                  "arch/riscv/user_return.c", "mm/kvm.c", "mm/elf.c", "kernel/uart_rx.c",
@@ -106,7 +107,9 @@ def main():
     def run(name, cmd):
         with (out/name).open("xb") as log:
             print(*cmd, flush=True)
-            sp.run(cmd, cwd=src, check=True, stdout=log, stderr=sp.STDOUT, timeout=300)
+            result = sp.run(cmd, cwd=src, stdout=log, stderr=sp.STDOUT, timeout=300)
+            (out/(name+".exit")).write_text(str(result.returncode))
+            result.check_returncode()
 
     for tool in ("riscv64-unknown-elf-gcc", "qemu-system-riscv64"):
         run(tool+".version", [tool, "--version"])
@@ -129,8 +132,9 @@ def main():
         shutil.copyfile(src/"build"/folder/"kernel.elf", elf)
         run(tag+".nm", ["riscv64-unknown-elf-nm", str(elf)])
         symbols = (out/(tag+".nm")).read_text()
-        if " uart_external_irq\n" not in symbols or sp.check_output(
-                ["riscv64-unknown-elf-nm", "-u", elf]).strip():
+        run(tag+".undefined", ["riscv64-unknown-elf-nm", "-u", str(elf)])
+        if (" uart_external_irq\n" not in symbols or " as_user_bytes\n" not in symbols
+                or (out/(tag+".undefined")).read_text().strip()):
             raise RuntimeError(tag+" missing IRQ or unresolved symbols")
         if tag in ("phase3", "verify") and any(x in symbols for x in
                 ("uart_reader_probe", "uart_rx_verify_blocked", "uart_user_observed",
@@ -140,7 +144,7 @@ def main():
     run("host.log", ["python3", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"])
     if "skipped=" in (out/"host.log").read_text():
         raise RuntimeError("skipped tests")
-    (out/"result.txt").write_text("B11 + A UART checks passed (no Console)\n")
+    (out/"result.txt").write_text("B + A UART checks passed (no Console)\n")
 
 
 if __name__ == "__main__":

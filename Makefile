@@ -155,6 +155,17 @@ SOURCES += tests/init_loader.c
 endif
 endif
 
+# B consumes A's pinned provider without vendoring or editing A sources.
+# A full clone needs origin/feat/a-p3-user-bytes. Fail closed if unavailable.
+ifneq ($(filter normal phase3 exec-probe,$(MODE)),)
+B_MM := $(BUILD)/b-mm
+SOURCES := $(subst mm/aspace.c,$(B_MM)/mm/aspace.c,$(SOURCES))
+CFLAGS := -DB_USER_BYTES -I$(B_MM)/include -Imm $(CFLAGS)
+HEADERS += $(B_MM)/include/kernel/mm.h
+$(B_MM)/mm/aspace.c $(B_MM)/include/kernel/mm.h &: tools/b_mm.py Makefile
+	python3 -B tools/b_mm.py $(B_MM)
+endif
+
 .DEFAULT_GOAL := all
 .PHONY: all run clean
 all: $(KERNEL)
