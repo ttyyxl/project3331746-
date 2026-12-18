@@ -24,9 +24,14 @@ int b_configure(const struct b_launch *c)
         !(equal(c->mode,"workload") || equal(c->mode,"recovery-only"))) return -EINVAL;
     for (unsigned i=0; i<sizeof(names)/sizeof(*names); ++i) {
         if (!equal(names[i],c->scenario)) continue;
-        config = *c;
-        config.scenario = names[i];
+        /* A may discard its parsing buffers immediately after this call. */
         recovery_only = equal(c->mode,"recovery-only");
+        config = (struct b_launch){
+            .mode = recovery_only ? "recovery-only" : "workload",
+            .scenario = names[i],
+            .journal = equal(c->journal,"log") ? "log" : "no-log",
+            .writes = c->writes, .emit = c->emit, .finish = c->finish,
+        };
         return 0;
     }
     return -EINVAL;
@@ -39,7 +44,9 @@ void b_finish(int status)
 {
     if (!ended && config.finish && !active) {
         ended = true;
-        config.finish(status);
+        /* No authoritative recovery result adapter yet. A successful
+         * mount or stray finish(0) is insufficient evidence. */
+        config.finish(recovery_only && !status ? -ENOSYS : status);
     }
 }
 

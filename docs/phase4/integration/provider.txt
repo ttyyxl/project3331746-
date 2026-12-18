@@ -1,0 +1,9 @@
++ out=build/b46/a
++ mkdir build/b46/a
++ git archive 79e07d8 Makefile arch include kernel mm drivers tests docs/evidence/A_P4_BOOT_CONFIG/runs
++ tar xf - -C build/b46/a
++ make -C build/b46/a MODE=config-probe all
+make: Entering directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b46/a'
+make: *** No rule to make target 'tools/gen_asm_offsets.py', needed by 'include/kernel/asm_offsets.h'.  Stop.
+make: Leaving directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b46/a'
+2

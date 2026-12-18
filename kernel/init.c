@@ -128,6 +128,16 @@ void init_boot_start(void)
 #endif
 #ifdef B_WORKLOAD
     if (!b_scenario()) panic("missing workload configuration");
+    /* Stop before any side effects. Only standalone ENOSYS diagnostics
+     * may run without a storage provider. */
+    if (b_recovery_only()) {
+        b_finish(-ENOSYS);
+        return;
+    }
+#if !defined(B_FS_V1) && !defined(B_PROBE)
+    b_finish(-ENOSYS);
+    return;
+#endif
 #endif
 #ifdef B_FS_V1
     int mounted = fs_mount();
@@ -136,16 +146,6 @@ void init_boot_start(void)
         b_finish(mounted);
 #endif
         panic("V1 mount failed");
-    }
-#endif
-#ifdef B_WORKLOAD
-    if (b_recovery_only()) {
-#ifdef B_FS_V1
-        b_finish(0);
-#else
-        b_finish(-ENOSYS);
-#endif
-        return;
     }
 #endif
 #ifdef H2_INIT_PROBE
@@ -161,13 +161,22 @@ void init_boot_start(void)
 #endif
     uintptr_t image_start = (uintptr_t)init_elf_start;
     uintptr_t image_end = (uintptr_t)init_elf_end;
-    if (image_end <= image_start)
+    if (image_end <= image_start) {
+#ifdef B_WORKLOAD
+        b_finish(-ENOEXEC);
+#endif
         panic("cannot load empty embedded init ELF");
+    }
 
-    if (init_spawn_image((const void *)image_start,
-                         (size_t)(image_end - image_start),
-                         &boot_init) != 0)
+    int spawned = init_spawn_image((const void *)image_start,
+                                   (size_t)(image_end - image_start),
+                                   &boot_init);
+    if (spawned != 0) {
+#ifdef B_WORKLOAD
+        b_finish(spawned);
+#endif
         panic("cannot load embedded init ELF");
+    }
 
 #ifdef B_VERIFY
     extern void b_register_init(struct proc *);

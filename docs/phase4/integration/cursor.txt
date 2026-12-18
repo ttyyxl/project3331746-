@@ -1,0 +1,17 @@
++ a=build/b46/a2
++ out=build/b46/events
++ mkdir build/b46/events
++ cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -Wl,--gc-sections -fsanitize=undefined -fno-sanitize-recover=all -DTRACE_HOST_TEST -Iinclude -Ibuild/b46/a2/include tests/b46_trace.c kernel/workload_a.c kernel/workload.c build/b46/a2/drivers/trace.c build/b46/a2/drivers/trace_codec.c -o build/b46/events/events
++ timeout 5 build/b46/events/events
++ tee build/b46/events/trace.txt
+@@LITHE1 {"schema":1,"run_id":"fixture","boot_id":"host","seq":1,"event":"BOOT","git_commit":"host-only","disk_version":0,"profile":"model-ordered-512","trace_version":1}
+@@LITHE1 {"schema":1,"run_id":"fixture","boot_id":"host","seq":2,"event":"OP_BEGIN","op_id":1,"op":"write","path":"/probe","length":3}
+@@LITHE1 {"schema":1,"run_id":"fixture","boot_id":"host","seq":3,"event":"WRITE_OK","write_index":1,"block":60,"length":512,"data_b64":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","data_crc32":"b2aa7578","phase":"DIRECT_HOME","txn_id":1}
+@@LITHE1 {"schema":1,"run_id":"fixture","boot_id":"host","seq":4,"event":"OP_END","op_id":1,"return_value":3,"after_write_index":1}
+@@LITHE1 {"schema":1,"run_id":"fixture","boot_id":"host","seq":5,"event":"OP_BEGIN","op_id":2,"op":"write","path":"/probe","length":3}
+@@LITHE1 {"schema":1,"run_id":"fixture","boot_id":"host","seq":6,"event":"OP_END","op_id":2,"return_value":-5,"after_write_index":1}
+@@LITHE1 {"schema":1,"run_id":"fixture","boot_id":"host","seq":7,"event":"TRACE_END","success_write_count":1,"event_count":7}
++ PYTHONPATH=tools/crash
++ python3 -B - build/b46/events/trace.txt
+Synthetic shared cursor verified
+0

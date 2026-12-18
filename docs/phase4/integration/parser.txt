@@ -1,0 +1,339 @@
+kernel 6413c02231f050735fc4b719c99ea5d708e5fb047de9386c9d73fa2f5ac1cf20
+default ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/default.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf']
+default QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602016, "microseconds": 426538}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+default BOOT_CONFIG: ACCEPT checked
+workload ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-smoke/workload/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-smoke/workload/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-smoke/workload/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-smoke/workload/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-smoke/workload/journal']
+workload QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602017, "microseconds": 912905}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload BOOT_CONFIG: ACCEPT checked
+workload-create-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-create-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-log/journal']
+workload-create-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602019, "microseconds": 226399}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-create-log BOOT_CONFIG: ACCEPT checked
+workload-create-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-create-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-create-no-log/journal']
+workload-create-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602020, "microseconds": 35333}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-create-no-log BOOT_CONFIG: ACCEPT checked
+workload-overwrite-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-overwrite-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-log/journal']
+workload-overwrite-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602020, "microseconds": 911666}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-overwrite-log BOOT_CONFIG: ACCEPT checked
+workload-overwrite-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-overwrite-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-overwrite-no-log/journal']
+workload-overwrite-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602021, "microseconds": 760130}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-overwrite-no-log BOOT_CONFIG: ACCEPT checked
+workload-append-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-append-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-log/journal']
+workload-append-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602023, "microseconds": 560817}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-append-log BOOT_CONFIG: ACCEPT checked
+workload-append-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-append-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-append-no-log/journal']
+workload-append-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602024, "microseconds": 498137}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-append-no-log BOOT_CONFIG: ACCEPT checked
+workload-mkdir-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-mkdir-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-log/journal']
+workload-mkdir-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602025, "microseconds": 315545}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-mkdir-log BOOT_CONFIG: ACCEPT checked
+workload-mkdir-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-mkdir-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-mkdir-no-log/journal']
+workload-mkdir-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602026, "microseconds": 34897}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-mkdir-no-log BOOT_CONFIG: ACCEPT checked
+workload-unlink-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-unlink-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-log/journal']
+workload-unlink-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602027, "microseconds": 99544}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-unlink-log BOOT_CONFIG: ACCEPT checked
+workload-unlink-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-unlink-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-unlink-no-log/journal']
+workload-unlink-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602028, "microseconds": 111507}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-unlink-no-log BOOT_CONFIG: ACCEPT checked
+workload-reuse-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-reuse-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-log/journal']
+workload-reuse-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602028, "microseconds": 888166}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-reuse-log BOOT_CONFIG: ACCEPT checked
+workload-reuse-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/workload-reuse-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/workload-reuse-no-log/journal']
+workload-reuse-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602029, "microseconds": 716526}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+workload-reuse-no-log BOOT_CONFIG: ACCEPT checked
+recovery-only-create-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-create-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-log/journal']
+recovery-only-create-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602030, "microseconds": 645643}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-create-log BOOT_CONFIG: ACCEPT checked
+recovery-only-create-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-create-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-create-no-log/journal']
+recovery-only-create-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602031, "microseconds": 577595}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-create-no-log BOOT_CONFIG: ACCEPT checked
+recovery-only-overwrite-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-overwrite-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-log/journal']
+recovery-only-overwrite-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602032, "microseconds": 438577}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-overwrite-log BOOT_CONFIG: ACCEPT checked
+recovery-only-overwrite-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-overwrite-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-overwrite-no-log/journal']
+recovery-only-overwrite-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602033, "microseconds": 664020}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-overwrite-no-log BOOT_CONFIG: ACCEPT checked
+recovery-only-append-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-append-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-log/journal']
+recovery-only-append-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602035, "microseconds": 300587}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-append-log BOOT_CONFIG: ACCEPT checked
+recovery-only-append-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-append-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-append-no-log/journal']
+recovery-only-append-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602036, "microseconds": 715059}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-append-no-log BOOT_CONFIG: ACCEPT checked
+recovery-only-mkdir-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-mkdir-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-log/journal']
+recovery-only-mkdir-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602037, "microseconds": 587402}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-mkdir-log BOOT_CONFIG: ACCEPT checked
+recovery-only-mkdir-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-mkdir-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-mkdir-no-log/journal']
+recovery-only-mkdir-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602038, "microseconds": 622764}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-mkdir-no-log BOOT_CONFIG: ACCEPT checked
+recovery-only-unlink-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-unlink-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-log/journal']
+recovery-only-unlink-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602040, "microseconds": 135040}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-unlink-log BOOT_CONFIG: ACCEPT checked
+recovery-only-unlink-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-unlink-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-unlink-no-log/journal']
+recovery-only-unlink-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602041, "microseconds": 295993}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-unlink-no-log BOOT_CONFIG: ACCEPT checked
+recovery-only-reuse-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-reuse-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-log/journal']
+recovery-only-reuse-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602042, "microseconds": 11588}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-reuse-log BOOT_CONFIG: ACCEPT checked
+recovery-only-reuse-no-log ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/recovery-only-reuse-no-log.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-no-log/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-no-log/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-no-log/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-no-log/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/recovery-only-reuse-no-log/journal']
+recovery-only-reuse-no-log QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602042, "microseconds": 925799}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+recovery-only-reuse-no-log BOOT_CONFIG: ACCEPT checked
+normal-explicit ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/normal-explicit.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/normal-explicit/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/normal-explicit/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/normal-explicit/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/normal-explicit/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/normal-explicit/journal']
+normal-explicit QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602043, "microseconds": 824869}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+normal-explicit BOOT_CONFIG: ACCEPT checked
+legacy-block-probe ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/legacy-block-probe.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/legacy-block-probe/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/legacy-block-probe/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/legacy-block-probe/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/legacy-block-probe/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/legacy-block-probe/journal']
+legacy-block-probe QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602044, "microseconds": 736070}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+legacy-block-probe BOOT_CONFIG: ACCEPT checked
+missing-run_id ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/missing-run_id.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-run_id/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-run_id/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-run_id/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-run_id/journal']
+missing-run_id QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602045, "microseconds": 650897}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+missing-run_id BOOT_CONFIG: REJECT checked
+missing-boot_id ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/missing-boot_id.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-boot_id/run_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-boot_id/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-boot_id/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-boot_id/journal']
+missing-boot_id QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602047, "microseconds": 67710}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+missing-boot_id BOOT_CONFIG: REJECT checked
+missing-mode ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/missing-mode.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-mode/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-mode/boot_id', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-mode/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-mode/journal']
+missing-mode QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602048, "microseconds": 308440}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+missing-mode BOOT_CONFIG: REJECT checked
+missing-scenario ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/missing-scenario.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-scenario/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-scenario/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-scenario/mode', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-scenario/journal']
+missing-scenario QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602049, "microseconds": 74979}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+missing-scenario BOOT_CONFIG: REJECT checked
+missing-journal ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/missing-journal.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-journal/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-journal/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-journal/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/missing-journal/scenario']
+missing-journal QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602049, "microseconds": 786269}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+missing-journal BOOT_CONFIG: REJECT checked
+invalid-mode-31 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-mode-31.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-mode-31/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-mode-31/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-mode-31/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-mode-31/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-mode-31/journal']
+invalid-mode-31 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602050, "microseconds": 368404}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-mode-31 BOOT_CONFIG: REJECT checked
+invalid-scenario-32 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-scenario-32.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-scenario-32/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-scenario-32/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-scenario-32/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-scenario-32/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-scenario-32/journal']
+invalid-scenario-32 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602050, "microseconds": 976066}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-scenario-32 BOOT_CONFIG: REJECT checked
+invalid-journal-33 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-journal-33.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-journal-33/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-journal-33/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-journal-33/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-journal-33/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-journal-33/journal']
+invalid-journal-33 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602051, "microseconds": 663220}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-journal-33 BOOT_CONFIG: REJECT checked
+invalid-run_id-34 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-run_id-34.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-34/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-34/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-34/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-34/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-34/journal']
+invalid-run_id-34 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602052, "microseconds": 327672}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-run_id-34 BOOT_CONFIG: REJECT checked
+invalid-run_id-35 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-run_id-35.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-35/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-35/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-35/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-35/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-35/journal']
+invalid-run_id-35 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602052, "microseconds": 934552}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-run_id-35 BOOT_CONFIG: REJECT checked
+invalid-run_id-36 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-run_id-36.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-36/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-36/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-36/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-36/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-run_id-36/journal']
+invalid-run_id-36 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602053, "microseconds": 542765}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-run_id-36 BOOT_CONFIG: REJECT checked
+invalid-boot_id-37 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-boot_id-37.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-37/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-37/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-37/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-37/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-37/journal']
+invalid-boot_id-37 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602054, "microseconds": 163862}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-boot_id-37 BOOT_CONFIG: REJECT checked
+invalid-boot_id-38 ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/invalid-boot_id-38.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-38/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-38/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-38/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-38/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/invalid-boot_id-38/journal']
+invalid-boot_id-38 QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602054, "microseconds": 808717}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+invalid-boot_id-38 BOOT_CONFIG: REJECT checked
+unknown-key ['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/parser/unknown-key.txt', '-qmp', 'stdio', '-kernel', 'build/b46/a2/build/config-probe/kernel.elf', '-fw_cfg', 'name=opt/litheos/run_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/unknown-key/run_id', '-fw_cfg', 'name=opt/litheos/boot_id,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/unknown-key/boot_id', '-fw_cfg', 'name=opt/litheos/mode,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/unknown-key/mode', '-fw_cfg', 'name=opt/litheos/scenario,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/unknown-key/scenario', '-fw_cfg', 'name=opt/litheos/journal,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/unknown-key/journal', '-fw_cfg', 'name=opt/litheos/unexpected,file=build/b46/a2/docs/evidence/A_P4_BOOT_CONFIG/runs/config-matrix/unknown-key/unexpected']
+unknown-key QEMU exit 0
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797602055, "microseconds": 405146}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}
+
+unknown-key BOOT_CONFIG: REJECT checked
+42 configurations checked, accepted 28
+0

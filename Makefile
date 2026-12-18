@@ -21,6 +21,12 @@ ifneq ($(B_WORKLOAD),)
 ifneq ($(MODE):$(B_VERIFY),phase3:)
 $(error B_WORKLOAD requires MODE=phase3 without B_VERIFY)
 endif
+ifneq ($(words $(B_WORKLOAD)),1)
+$(error B_WORKLOAD requires exactly one scenario)
+endif
+ifneq ("$(B_WORKLOAD)","$(strip $(B_WORKLOAD))")
+$(error Unexpected whitespace in B_WORKLOAD)
+endif
 ifeq ($(filter create overwrite append mkdir unlink reuse runtime,$(B_WORKLOAD)),)
 $(error Unknown B_WORKLOAD)
 endif

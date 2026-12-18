@@ -1,0 +1,25 @@
++ git rev-parse origin/feat/a-p4-runtime-trace
+79e07d89f9e3cbd5a7bcf2c3cf8e703ab3d415ec
++ git cat-file -t 25f579f
+commit
++ git log -2 --oneline 79e07d8
+79e07d8 feat(trace): add serialized event and explicit block context candidate
+25f579f feat(config): add validated fw_cfg startup configuration candidate
++ git diff --stat cf309c6..79e07d8 -- drivers include Makefile tests
+ Makefile                           |  13 +-
+ drivers/block_write_test.c         |   6 +
+ drivers/boot_config.c              | 117 ++++++++++++++++++
+ drivers/trace.c                    | 244 +++++++++++++++++++++++++++++++++++--
+ drivers/virtio_blk.c               |  33 +++--
+ include/kernel/block.h             |   9 ++
+ include/kernel/boot_config.h       |  13 ++
+ include/kernel/trace.h             |  46 +++++--
+ tests/boot_config_host.c           |  65 ++++++++++
+ tests/boot_config_probe.c          |  23 ++++
+ tests/runtime_trace_context_host.c |  48 ++++++++
+ tests/runtime_trace_host.c         |  45 +++++++
+ tests/runtime_trace_tx_host.c      |  54 ++++++++
+ 13 files changed, 692 insertions(+), 24 deletions(-)
++ git hash-object kernel/workload.h kernel/workload.c
+92a27317e17a4a01b6da859e640d40bdd5bbeccc
+8fdf8fd7b16cccb82dff371c51581cc02b8c676e

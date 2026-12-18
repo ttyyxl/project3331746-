@@ -1,0 +1,213 @@
++ out=build/b46/retest
++ mkdir build/b46/retest
++ cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Iinclude tests/b46_launch.c kernel/workload.c -o build/b46/retest/launch
++ cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Iinclude tests/b4_launch.c kernel/workload.c -o build/b46/retest/old
++ for mode in workload recovery-only
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old workload create
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload create log
+workload create log invalid=16 events=2 finish=-5
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload create no-log
+workload create no-log invalid=16 events=2 finish=-5
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old workload overwrite
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload overwrite log
+workload overwrite log invalid=16 events=2 finish=-5
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload overwrite no-log
+workload overwrite no-log invalid=16 events=2 finish=-5
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old workload append
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload append log
+workload append log invalid=16 events=2 finish=-5
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload append no-log
+workload append no-log invalid=16 events=2 finish=-5
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old workload mkdir
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload mkdir log
+workload mkdir log invalid=16 events=2 finish=-5
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload mkdir no-log
+workload mkdir no-log invalid=16 events=2 finish=-5
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old workload unlink
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload unlink log
+workload unlink log invalid=16 events=2 finish=-5
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload unlink no-log
+workload unlink no-log invalid=16 events=2 finish=-5
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old workload reuse
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload reuse log
+workload reuse log invalid=16 events=2 finish=-5
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch workload reuse no-log
+workload reuse no-log invalid=16 events=2 finish=-5
++ for mode in workload recovery-only
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old recovery-only create
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only create log
+recovery-only create log invalid=16 events=0 finish=-38
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only create no-log
+recovery-only create no-log invalid=16 events=0 finish=-38
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old recovery-only overwrite
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only overwrite log
+recovery-only overwrite log invalid=16 events=0 finish=-38
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only overwrite no-log
+recovery-only overwrite no-log invalid=16 events=0 finish=-38
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old recovery-only append
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only append log
+recovery-only append log invalid=16 events=0 finish=-38
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only append no-log
+recovery-only append no-log invalid=16 events=0 finish=-38
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old recovery-only mkdir
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only mkdir log
+recovery-only mkdir log invalid=16 events=0 finish=-38
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only mkdir no-log
+recovery-only mkdir no-log invalid=16 events=0 finish=-38
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old recovery-only unlink
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only unlink log
+recovery-only unlink log invalid=16 events=0 finish=-38
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only unlink no-log
+recovery-only unlink no-log invalid=16 events=0 finish=-38
++ for name in create overwrite append mkdir unlink reuse
++ timeout 5 build/b46/retest/old recovery-only reuse
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only reuse log
+recovery-only reuse log invalid=16 events=0 finish=-38
++ for journal in log no-log
++ timeout 5 build/b46/retest/launch recovery-only reuse no-log
+recovery-only reuse no-log invalid=16 events=0 finish=-38
++ for bad in 'create bogus' 'create mkdir' 'create ' 'unknown'
++ rc=0
++ make -n MODE=phase3 'B_WORKLOAD=create bogus' all
+Makefile:25: *** B_WORKLOAD requires exactly one scenario.  Stop.
++ rc=2
++ test 2 = 2
++ for bad in 'create bogus' 'create mkdir' 'create ' 'unknown'
++ rc=0
++ make -n MODE=phase3 'B_WORKLOAD=create mkdir' all
+Makefile:25: *** B_WORKLOAD requires exactly one scenario.  Stop.
++ rc=2
++ test 2 = 2
++ for bad in 'create bogus' 'create mkdir' 'create ' 'unknown'
++ rc=0
++ make -n MODE=phase3 'B_WORKLOAD=create ' all
+Makefile:28: *** Unexpected whitespace in B_WORKLOAD.  Stop.
++ rc=2
++ test 2 = 2
++ for bad in 'create bogus' 'create mkdir' 'create ' 'unknown'
++ rc=0
++ make -n MODE=phase3 B_WORKLOAD=unknown all
+Makefile:31: *** Unknown B_WORKLOAD.  Stop.
++ rc=2
++ test 2 = 2
++ for mode in phase3
++ make -B MODE=phase3 all
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p build/phase3
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c user/syscall.c -o build/phase3/init.elf
+mkdir -p build/phase3
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DINIT_ELF_PATH='"build/phase3/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c -o build/phase3/kernel.elf
++ python3 -B tests/b46_boot.py phase3 build/phase3/kernel.elf build/b46/retest/phase3
+['qemu-system-riscv64', '-machine', 'virt', '-m', '128M', '-smp', '1', '-bios', 'default', '-display', 'none', '-serial', 'file:build/b46/retest/phase3/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3/kernel.elf']
+QEMU exit 0
+phase3 Phase3: INIT retired
++ make -B MODE=phase3 B_WORKLOAD=runtime all
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p build/phase3-workload-runtime
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o build/phase3-workload-runtime/init.elf
+mkdir -p build/phase3-workload-runtime
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_WORKLOAD -DINIT_ELF_PATH='"build/phase3-workload-runtime/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-workload-runtime/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c -o build/phase3-workload-runtime/kernel.elf
++ python3 -B tests/b46_boot.py missing build/phase3-workload-runtime/kernel.elf build/b46/retest/missing
+['qemu-system-riscv64', '-machine', 'virt', '-m', '128M', '-smp', '1', '-bios', 'default', '-display', 'none', '-serial', 'file:build/b46/retest/missing/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3-workload-runtime/kernel.elf']
+QEMU exit 0
+missing PANIC: missing workload configuration
++ bash docs/phase4/third/targets.sh build/b46/retest/guest
++ out=build/b46/retest/guest
++ mkdir build/b46/retest/guest
++ make -B MODE=phase3 B_VERIFY=1 all
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p build/phase3-verify
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include -DB_VERIFY -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c user/shell.c tests/shell_guest.c user/syscall.c -o build/phase3-verify/init.elf
+mkdir -p build/phase3-verify
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_VERIFY -DINIT_ELF_PATH='"build/phase3-verify/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-verify/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c tests/b_verify.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c -o build/phase3-verify/kernel.elf
++ for n in 1 2
++ python3 tools/crash/finish.py --kernel build/phase3-verify/kernel.elf --out build/b46/retest/guest/idle1
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/retest/guest/idle1/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3-verify/kernel.elf']
+{"exits": 44, "switches": 71, "user_ticks": 52, "multi_dispatch_with_ticks": 7, "free_pages": 28038}
+QEMU exit 0
++ for n in 1 2
++ python3 tools/crash/finish.py --kernel build/phase3-verify/kernel.elf --out build/b46/retest/guest/idle2
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/retest/guest/idle2/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3-verify/kernel.elf']
+{"exits": 44, "switches": 71, "user_ticks": 51, "multi_dispatch_with_ticks": 7, "free_pages": 28038}
+QEMU exit 0
++ bash docs/phase4/third/guest.sh build/b46/retest/guest
++ d=build/b46/retest/guest
++ for scenario in create mkdir
++ make MODE=phase3 B_WORKLOAD=create all
+mkdir -p build/phase3-workload-create
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_WORKLOAD -DB_PROBE -DB_SCENARIO='"create"' -DINIT_ELF_PATH='"build/phase3-workload-create/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-workload-create/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c tests/b_workload_probe.c -o build/phase3-workload-create/kernel.elf
++ python3 tools/crash/finish.py --workload --kernel build/phase3-workload-create/kernel.elf --out build/b46/retest/guest/create
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/retest/guest/create/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3-workload-create/kernel.elf']
+QEMU exit 0
++ f=build/b46/retest/guest/create/serial.txt
+++ grep -ac '^B4 OP_' build/b46/retest/guest/create/serial.txt
++ test 2 = 2
++ grep -a 'B4 OP_BEGIN 1 create /probe' build/b46/retest/guest/create/serial.txt
+B4 OP_BEGIN 1 create /probe result=0 after_write_index=0
++ grep -a 'B4 OP_END 1 create /probe result=-38 after_write_index=0' build/b46/retest/guest/create/serial.txt
+B4 OP_END 1 create /probe result=-38 after_write_index=0
++ grep -a 'B4 workload exit=1' build/b46/retest/guest/create/serial.txt
+B4 workload exit=1
++ for scenario in create mkdir
++ make MODE=phase3 B_WORKLOAD=mkdir all
+mkdir -p build/phase3-workload-mkdir
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_WORKLOAD -DB_PROBE -DB_SCENARIO='"mkdir"' -DINIT_ELF_PATH='"build/phase3-workload-mkdir/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-workload-mkdir/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c tests/b_workload_probe.c -o build/phase3-workload-mkdir/kernel.elf
++ python3 tools/crash/finish.py --workload --kernel build/phase3-workload-mkdir/kernel.elf --out build/b46/retest/guest/mkdir
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b46/retest/guest/mkdir/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3-workload-mkdir/kernel.elf']
+QEMU exit 0
++ f=build/b46/retest/guest/mkdir/serial.txt
+++ grep -ac '^B4 OP_' build/b46/retest/guest/mkdir/serial.txt
++ test 2 = 2
++ grep -a 'B4 OP_BEGIN 1 mkdir /probe' build/b46/retest/guest/mkdir/serial.txt
+B4 OP_BEGIN 1 mkdir /probe result=0 after_write_index=0
++ grep -a 'B4 OP_END 1 mkdir /probe result=-38 after_write_index=0' build/b46/retest/guest/mkdir/serial.txt
+B4 OP_END 1 mkdir /probe result=-38 after_write_index=0
++ grep -a 'B4 workload exit=1' build/b46/retest/guest/mkdir/serial.txt
+B4 workload exit=1
+0

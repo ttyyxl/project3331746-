@@ -1,0 +1,3 @@
+before: tests/b46_launch.c:52: main: Assertion `ends==1 && status==(recovery ? -ENOSYS : -EIO)' failed.
+/bin/bash: line 61:    14 Aborted                 (core dumped) build/b46/before recovery-only create log
+134

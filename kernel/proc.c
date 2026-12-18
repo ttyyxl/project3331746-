@@ -1743,7 +1743,13 @@ size_t proc_snapshot(struct procinfo_v1 *dst, size_t cap)
         out->state = (uint32_t)p->state;
         out->user_ticks = p->user_ticks;
         out->context_switches = p->context_switches;
+#ifdef B4_A_USER_BYTES
+        /* Single hart: table_lock keeps IRQs off through A's non-sleeping
+         * walk. Never inspect a space reserved for destruction. */
+        out->user_bytes = stacks[i].busy ? 0 : as_user_bytes(p->aspace);
+#else
         out->user_bytes = p->user_bytes;
+#endif
         for (size_t c = 0; c + 1 < sizeof(out->name) && p->name[c]; c++)
             out->name[c] = p->name[c];
     }
