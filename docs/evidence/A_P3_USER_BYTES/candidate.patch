@@ -1,0 +1,114 @@
+diff --git a/include/kernel/mm.h b/include/kernel/mm.h
+index 6fc693d..a727c30 100644
+--- a/include/kernel/mm.h
++++ b/include/kernel/mm.h
+@@ -48,6 +48,14 @@ int as_heap_init(struct aspace *as, uint64_t elf_end);
+ int as_resize_heap(struct aspace *as, int64_t delta,
+                    uint64_t *old_brk);
+ uint64_t as_satp(const struct aspace *as);
++/* Bytes mapped by 4 KiB user leaves: image, heap, user stack.
++ * Excludes page tables, supervisor trapframe/trampoline and kernel stack.
++ * NULL returns 0. Caller keeps as alive and mappings stable throughout:
++ * single hart, IRQs disabled without sleeping, or exclusively owned inactive
++ * space. No allocation, I/O, scheduling, lifetime pinning or locking inside.
++ * Count is page-rounded mapped bytes, not brk, global allocation or PSS. */
++uint64_t as_user_bytes(const struct aspace *as);
++
+ void mem_stats(struct meminfo_v1 *out);
+ 
+ /* Translate a contiguous supervisor RAM buffer for DMA. */
+diff --git a/mm/aspace.c b/mm/aspace.c
+index 16a387f..f5b53ae 100644
+--- a/mm/aspace.c
++++ b/mm/aspace.c
+@@ -399,3 +399,32 @@ struct trapframe *as_trapframe(struct aspace *as)
+ {
+     return as != NULL ? as->trapframe : NULL;
+ }
++
++/* Walk allocated page-table pages instead of scanning the whole VA range. */
++static uint64_t count_user_bytes(pagetable_t table, unsigned level,
++                                 uint64_t base)
++{
++    uint64_t bytes = 0;
++    for (unsigned i = 0; i < 512; ++i) {
++        uint64_t entry = table[i];
++        if (!(entry & 1UL)) continue;
++        uint64_t va = base | ((uint64_t)i << (12 + 9 * level));
++        if (entry & (PT_R | PT_W | PT_X)) {
++            if ((entry & PT_U) && level == 0 &&
++                va >= AS_USER_MIN && va < AS_USER_END)
++                bytes += PAGE_SIZE;
++        } else {
++            if (level == 0)
++                panic("invalid page table depth during user statistics");
++            pagetable_t next =
++                (pagetable_t)(uintptr_t)((entry >> 10) << 12);
++            bytes += count_user_bytes(next, level - 1, va);
++        }
++    }
++    return bytes;
++}
++
++uint64_t as_user_bytes(const struct aspace *as)
++{
++    return as != NULL ? count_user_bytes(as->root, 2, 0) : 0;
++}
+diff --git a/mm/aspace_test.c b/mm/aspace_test.c
+index 2524d1c..1103c48 100644
+--- a/mm/aspace_test.c
++++ b/mm/aspace_test.c
+@@ -711,6 +711,46 @@ static void memory_stats_selftest(void)
+     uart_puts("Memory statistics selftest: OK\n");
+ }
+ 
++static void user_bytes_selftest(void)
++{
++    uint64_t before = page_free_count(), old;
++    struct aspace *a = NULL, *b = NULL;
++    require(as_user_bytes(NULL) == 0, "NULL user bytes mismatch");
++    require(as_create(&a) == 0, "user bytes create failed");
++    require(as_user_bytes(a) == 0, "supervisor pages counted");
++    require(as_map_zero(a, 0x1000, PAGE_SIZE, U_READ | U_EXEC) == 0,
++            "user bytes text map failed");
++    require(as_map_zero(a, AS_USER_END - PAGE_SIZE, PAGE_SIZE,
++                        U_READ | U_WRITE) == 0, "user bytes stack map failed");
++    require(as_user_bytes(a) == 2 * PAGE_SIZE, "image/stack count wrong");
++    require(as_map_zero(a, 0x1000, PAGE_SIZE, U_READ) == -EEXIST &&
++            as_user_bytes(a) == 2 * PAGE_SIZE, "failed map changed count");
++    require(as_heap_init(a, 0x2000) == 0, "user bytes heap init failed");
++    require(as_resize_heap(a, 1, &old) == 0 &&
++            as_user_bytes(a) == 3 * PAGE_SIZE, "one byte heap count wrong");
++    require(as_resize_heap(a, PAGE_SIZE, &old) == 0 &&
++            as_user_bytes(a) == 4 * PAGE_SIZE, "heap boundary count wrong");
++    require(as_clone(a, &b) == 0 && as_user_bytes(b) == 4 * PAGE_SIZE,
++            "clone count wrong");
++    require(as_resize_heap(a, -(int64_t)(PAGE_SIZE + 1), &old) == 0 &&
++            as_user_bytes(a) == 2 * PAGE_SIZE &&
++            as_user_bytes(b) == 4 * PAGE_SIZE, "shrink/clone isolation wrong");
++    require(as_unmap(a, 0x1000, PAGE_SIZE) == 0 &&
++            as_user_bytes(a) == PAGE_SIZE, "unmap count wrong");
++    uint64_t stable = page_free_count();
++    require(as_user_bytes(a) == PAGE_SIZE && page_free_count() == stable,
++            "query allocated memory");
++    as_destroy(a);
++    /* A fresh replacement space must not inherit the old mapping count.
++     * Actual proc_exec_commit integration remains B's validation task. */
++    require(as_create(&a) == 0 && as_user_bytes(a) == 0,
++            "fresh replacement count wrong");
++    as_destroy(a);
++    as_destroy(b);
++    require(page_free_count() == before, "user bytes test leaked pages");
++    uart_puts("Per-address-space user bytes selftest: OK\n");
++}
++
+ void aspace_selftest(void)
+ {
+     uint64_t before = page_free_count();
+@@ -763,5 +803,6 @@ void aspace_selftest(void)
+     clone_failure_selftest();
+     heap_selftest();
+     memory_stats_selftest();
++    user_bytes_selftest();
+     uart_puts("Address space lifecycle selftest: OK\n");
+ }

@@ -1,0 +1,32 @@
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p build/aspace
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DTEST_ASPACE -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/aspace/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c mm/pt.c mm/aspace.c mm/uaccess.c mm/aspace_test.c -o build/aspace/kernel.elf
+mm/aspace_test.c: In function 'user_bytes_selftest':
+mm/aspace_test.c:751:15: error: missing terminating " character [-Werror]
+  751 |     uart_puts("Per-address-space user bytes selftest: OK
+      |               ^
+mm/aspace_test.c:751:15: error: missing terminating " character
+  751 |     uart_puts("Per-address-space user bytes selftest: OK
+      |               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mm/aspace_test.c:752:1: error: missing terminating " character [-Werror]
+  752 | ");
+      | ^
+mm/aspace_test.c:752:1: error: missing terminating " character
+  752 | ");
+      | ^~~
+mm/aspace_test.c:753:1: error: expected expression before '}' token
+  753 | }
+      | ^
+mm/aspace_test.c:751:15: error: expected ';' before '}' token
+  751 |     uart_puts("Per-address-space user bytes selftest: OK
+      |               ^
+      |               ;
+  752 | ");
+  753 | }
+      | ~              
+cc1: all warnings being treated as errors
+make: *** [Makefile:175: build/aspace/kernel.elf] Error 1

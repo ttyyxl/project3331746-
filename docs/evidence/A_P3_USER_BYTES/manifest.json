@@ -1,0 +1,11 @@
+{
+  "candidate.patch": "24ef21688e1d3144ba8cb3a8e4d74bf03d4259a6fbf74c050ce339744258e4a7",
+  "logs/user-bytes-build-v2.log": "1c1cd74d77284c4bdb522f64d1d649ad4ac77869e1f734fa7fd4a79919e8f898",
+  "logs/user-bytes-build.log": "25e0be315e1cb69d3049b8920da4d19438881f25827e95d150a3a6ac40d0941e",
+  "logs/user-bytes-exit.txt": "ca2ebdf97d7469496b1f4b78958f9dc8447efdcb623953fee7b6996b762f6fff",
+  "logs/user-bytes-host.log": "21b60211aca62e165cedabe33b6c4dfb84577815607c1772d07157b49638e63c",
+  "logs/user-bytes-qemu.log": "3b8c79fa0933f5b9508e60d023ef87f3e93ac3741599d4edac6f8763917606dd",
+  "logs/user-bytes-serial.log": "14a250deb942282c37a912829143b5176dd001ab83a3b4714d8c8926a16eba0f",
+  "source-sha256.json": "16f16f661ec335aa58c2f0c643f02f216ff29d243fe0ca1ab13eb794f7130cab",
+  "summary.json": "857860bfb8d64cdfe6a9dee39ade452415203c0b05c640c38c2f7d922ed6fd7a"
+}

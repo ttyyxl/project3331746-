@@ -711,6 +711,46 @@ static void memory_stats_selftest(void)
     uart_puts("Memory statistics selftest: OK\n");
 }
 
+static void user_bytes_selftest(void)
+{
+    uint64_t before = page_free_count(), old;
+    struct aspace *a = NULL, *b = NULL;
+    require(as_user_bytes(NULL) == 0, "NULL user bytes mismatch");
+    require(as_create(&a) == 0, "user bytes create failed");
+    require(as_user_bytes(a) == 0, "supervisor pages counted");
+    require(as_map_zero(a, 0x1000, PAGE_SIZE, U_READ | U_EXEC) == 0,
+            "user bytes text map failed");
+    require(as_map_zero(a, AS_USER_END - PAGE_SIZE, PAGE_SIZE,
+                        U_READ | U_WRITE) == 0, "user bytes stack map failed");
+    require(as_user_bytes(a) == 2 * PAGE_SIZE, "image/stack count wrong");
+    require(as_map_zero(a, 0x1000, PAGE_SIZE, U_READ) == -EEXIST &&
+            as_user_bytes(a) == 2 * PAGE_SIZE, "failed map changed count");
+    require(as_heap_init(a, 0x2000) == 0, "user bytes heap init failed");
+    require(as_resize_heap(a, 1, &old) == 0 &&
+            as_user_bytes(a) == 3 * PAGE_SIZE, "one byte heap count wrong");
+    require(as_resize_heap(a, PAGE_SIZE, &old) == 0 &&
+            as_user_bytes(a) == 4 * PAGE_SIZE, "heap boundary count wrong");
+    require(as_clone(a, &b) == 0 && as_user_bytes(b) == 4 * PAGE_SIZE,
+            "clone count wrong");
+    require(as_resize_heap(a, -(int64_t)(PAGE_SIZE + 1), &old) == 0 &&
+            as_user_bytes(a) == 2 * PAGE_SIZE &&
+            as_user_bytes(b) == 4 * PAGE_SIZE, "shrink/clone isolation wrong");
+    require(as_unmap(a, 0x1000, PAGE_SIZE) == 0 &&
+            as_user_bytes(a) == PAGE_SIZE, "unmap count wrong");
+    uint64_t stable = page_free_count();
+    require(as_user_bytes(a) == PAGE_SIZE && page_free_count() == stable,
+            "query allocated memory");
+    as_destroy(a);
+    /* A fresh replacement space must not inherit the old mapping count.
+     * Actual proc_exec_commit integration remains B's validation task. */
+    require(as_create(&a) == 0 && as_user_bytes(a) == 0,
+            "fresh replacement count wrong");
+    as_destroy(a);
+    as_destroy(b);
+    require(page_free_count() == before, "user bytes test leaked pages");
+    uart_puts("Per-address-space user bytes selftest: OK\n");
+}
+
 void aspace_selftest(void)
 {
     uint64_t before = page_free_count();
@@ -763,5 +803,6 @@ void aspace_selftest(void)
     clone_failure_selftest();
     heap_selftest();
     memory_stats_selftest();
+    user_bytes_selftest();
     uart_puts("Address space lifecycle selftest: OK\n");
 }

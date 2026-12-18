@@ -48,6 +48,14 @@ int as_heap_init(struct aspace *as, uint64_t elf_end);
 int as_resize_heap(struct aspace *as, int64_t delta,
                    uint64_t *old_brk);
 uint64_t as_satp(const struct aspace *as);
+/* Bytes mapped by 4 KiB user leaves: image, heap, user stack.
+ * Excludes page tables, supervisor trapframe/trampoline and kernel stack.
+ * NULL returns 0. Caller keeps as alive and mappings stable throughout:
+ * single hart, IRQs disabled without sleeping, or exclusively owned inactive
+ * space. No allocation, I/O, scheduling, lifetime pinning or locking inside.
+ * Count is page-rounded mapped bytes, not brk, global allocation or PSS. */
+uint64_t as_user_bytes(const struct aspace *as);
+
 void mem_stats(struct meminfo_v1 *out);
 
 /* Translate a contiguous supervisor RAM buffer for DMA. */
