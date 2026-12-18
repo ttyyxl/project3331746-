@@ -72,6 +72,11 @@ uint32_t inode_alloc(void);
 // 块分配与释放
 uint32_t block_alloc(void);
 void block_free(uint32_t bno);
+// 测试辅助（只读，不改变任何状态）：
+// block_alloc_peek 预视 block_alloc 下一次会分配的块号（配合 buf_read_fail_block
+// 定点注入“即将分配的新块”的读失败）；fs_bitmap_test 只读查询位图占用。
+uint32_t block_alloc_peek(void);
+int fs_bitmap_test(uint32_t bno);
 
 // 目录操作
 int dir_link(struct inode *dp, char *name, uint32_t ino);
