@@ -1,0 +1,3 @@
+/usr/bin/ld: /tmp/cccMy8Ik.o: in function `emit_op':
+workload_a.c:(.text+0x73): undefined reference to `panic'
+collect2: error: ld returned 1 exit status
