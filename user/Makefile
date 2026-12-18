@@ -68,7 +68,7 @@ clean:
 	      "$(OUT)/syscall_probe.o" "$(OUT)/init.elf" \
 	      "$(OUT)/syscall_probe.elf" "$(OUT)/init_blob.o"
 
-COMMANDS := ls cat echo mkdir rm ps wc
+COMMANDS := ls cat echo mkdir rm ps wc meminfo fsstat
 PROGRAMS := $(addprefix $(OUT)/bin/,$(COMMANDS) init sh)
 all: $(PROGRAMS)
 check: check-programs

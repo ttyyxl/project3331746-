@@ -1,0 +1,28 @@
+{
+  "scenario": "create",
+  "cut_index": 2,
+  "successful_writes_total": 2,
+  "input_image_sha256": "6b657773ca1a4d5f55cd29263b94be6999a07934cd6ffaa0b049adfde44a37f1",
+  "recovered_image_sha256": "6b657773ca1a4d5f55cd29263b94be6999a07934cd6ffaa0b049adfde44a37f1",
+  "recovery_boot_id": "86f30163e20642c9a1853cec7a53c858",
+  "recovery_exit": 0,
+  "fsck_exit": null,
+  "structural_ok": null,
+  "semantic_ok": null,
+  "status": "TRACE_INVALID",
+  "artifact_paths": {
+    "boot_id": "build/b45/negative/negative/create/cut-2/boot_id",
+    "expect.json": "build/b45/negative/negative/create/cut-2/expect.json",
+    "input.img": "build/b45/negative/negative/create/cut-2/input.img",
+    "journal": "build/b45/negative/negative/create/cut-2/journal",
+    "launch.json": "build/b45/negative/negative/create/cut-2/launch.json",
+    "manifest.json": "build/b45/negative/negative/create/cut-2/manifest.json",
+    "mode": "build/b45/negative/negative/create/cut-2/mode",
+    "recovered.img": "build/b45/negative/negative/create/cut-2/recovered.img",
+    "run_id": "build/b45/negative/negative/create/cut-2/run_id",
+    "scenario": "build/b45/negative/negative/create/cut-2/scenario",
+    "trace.txt": "build/b45/negative/negative/create/cut-2/trace.txt"
+  },
+  "duration_ms": 6184,
+  "detail": "version"
+}

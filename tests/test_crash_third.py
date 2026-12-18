@@ -8,6 +8,7 @@ from core import validate_ops, load, save, sha, verify_disk, SIZE
 from scenarios import NAMES, scenario
 from report import summarize
 import batch
+from test_crash_fifth import journal
 
 
 class Third(unittest.TestCase):
@@ -19,13 +20,7 @@ class Third(unittest.TestCase):
                              (cfg,load(path/(name+'.expect.json'))))
             events = []
             for op in cfg['operations']:
-                i = op['op_id']
-                events.extend([dict(event='OP_BEGIN',op_id=i,op=op['op'],path='/probe',length=len(op['data'])),
-                               dict(event='TX_BEGIN',op_id=i,txn_id=i,reserve=4),
-                               dict(event='WRITE_OK',txn_id=i,phase='LOG_COMMIT',block=2),
-                               dict(event='MODEL_FENCE'),
-                               dict(event='TX_COMMITTED',txn_id=i),dict(event='TX_CLEAN',txn_id=i),
-                               dict(event='OP_END',op_id=i,return_value=op['return_value'])])
+                events.extend(journal(op))
             validate_ops(events,cfg,'log')
             for altered in [[e for e in events if e['event']!='MODEL_FENCE'],events[:-1],events+events,[events[0]]+events,
                             [events[0],dict(events[1],op_id=0)]+events[2:],

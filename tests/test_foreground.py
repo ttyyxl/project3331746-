@@ -15,6 +15,7 @@ class Foreground(unittest.TestCase):
             bridge = work / 'bridge.c'
             bridge.write_text(r"""
 #include <unistd.h>
+#include <stdint.h>
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <string.h>
@@ -24,6 +25,20 @@ class Foreground(unittest.TestCase):
 // Never synthesize directory or process results in a host test.
 ssize_t getdents(int fd, void *p, size_t n) { abort(); }
 ssize_t ps(void *p, size_t n) { abort(); }
+// Formatting fixtures only. Never claim guest counters from the bridge.
+int meminfo(void *p) {
+    struct { uint32_t version, size; uint64_t fields[4]; } m =
+        {1, 40, {10, 4, 6, UINT64_MAX}};
+    memcpy(p, &m, sizeof m);
+    return 0;
+}
+int fsstat(void *p) {
+    struct { uint32_t version, size; uint64_t fields[9]; } s =
+        {1, 80, {100, 70, 32, 16, 2, 1, 3, 9, 513}};
+    if (getenv("BAD_SIZE")) s.size = 0;
+    memcpy(p, &s, sizeof s);
+    return getenv("NO_FS") ? -ENOSYS : 0;
+}
 int host_open(const char *p, int mode) {
     return open(p, mode ? O_CREAT|O_TRUNC|O_WRONLY : O_RDONLY, 0600);
 }
@@ -77,6 +92,11 @@ int main(int argc, char **argv) {
 
             self.assertEqual(run("echo hello > a; cat < a"), b'hello\n')
             self.assertEqual(run("cat a | wc"), b'1 1 6\n')
+            self.assertEqual(run("meminfo"), b"total_pages=10\nfree_pages=4\nallocated_pages=6\nalloc_failures=18446744073709551615\n")
+            self.assertEqual(run("fsstat"), b"total_data_blocks=100\nfree_data_blocks=70\ntotal_inodes=32\nfree_inodes=16\ncommitted_txns=2\naborted_txns=1\nreplayed_blocks=3\nraw_block_writes=9\nlogical_bytes_written=513\n")
+            self.assertEqual(run("fsstat", 1, "NO_FS"), b"")
+            self.assertEqual(run("fsstat", 1, "BAD_SIZE"), b"")
+            run("meminfo extra", 2)
             run("cat a | wc", 245, "FAIL_FIRST")
             run("cat a | wc", 245, "FAIL_SECOND")
             run("cd d | cat", 234)

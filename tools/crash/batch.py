@@ -12,15 +12,17 @@ STATUSES = 'PASS STRUCT_FAIL SEMANTIC_FAIL RECOVERY_FAIL TIMEOUT TRACE_INVALID E
 
 
 def verdict(code, report):
-    if code == 2:
+    if code not in (0,1,3,4):
         return 'ENV_ERROR'
     if code in (3,4):
         return 'RECOVERY_FAIL'
+    if code == 0 and report.get('structural_ok') is not True:
+        return 'ENV_ERROR'
     if report.get('structural_ok') is False:
         return 'STRUCT_FAIL'
     if report.get('structural_ok') is not True or report.get('semantic_checked') is not True:
         return 'ENV_ERROR'
-    if report.get('semantic_ok') is False:
+    if code == 1 and report.get('semantic_ok') is False:
         return 'SEMANTIC_FAIL'
     return 'PASS' if code == 0 and report.get('semantic_ok') is True else 'ENV_ERROR'
 
@@ -104,8 +106,8 @@ def sample(folder, image, digest, expected, m, k, count):
                       status=verdict(code,report))
         if 'parent_sha256' in m:
             result['idempotent'] = sha(disk)==m['parent_sha256']
-            if not result['idempotent'] and result['status']=='PASS':
-                result.update(status='SEMANTIC_FAIL',detail='second recovery diverged')
+            if (not result['idempotent'] or m.get('parent_status')!='PASS') and result['status']=='PASS':
+                result.update(status='SEMANTIC_FAIL',detail='parent failed or second recovery diverged')
     except (TimeoutError,sp.TimeoutExpired):
         result['status']='TIMEOUT'
     except (OSError,sp.CalledProcessError) as e:
@@ -225,6 +227,8 @@ def main(second=False):
             m.update(kernel=str(a.kernel.resolve()),fsck=str(a.fsck.resolve()))
             expectations = oracle(events,load(a.expect)['allowed_states'],m['mode'])
             statuses = execute(a.out,a.cuts,m,expectations)
-        return 2 if 'ENV_ERROR' in statuses else int(any(s!='PASS' for s in statuses))
+        if 'ENV_ERROR' in statuses:
+            return 2
+        return int(not statuses or bool(m.get('host_fixture')) or any(s!='PASS' for s in statuses))
     except (ValueError,KeyError,TypeError,OSError,IndexError,AttributeError) as e:
         p.error(str(e))

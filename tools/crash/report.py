@@ -2,6 +2,7 @@
 import argparse
 import csv
 from pathlib import Path
+from html import escape
 from batch import STATUSES, load, save
 from core import check, sha, parse, verify_disk
 from batch import recovery, verdict
@@ -45,6 +46,7 @@ def summarize(root, output):
             runs.append((path.parent,manifest))
     blocked = [str(f.relative_to(root)) for f in root.rglob('blocked.json')]
     incomplete = []
+    failed_steps = []
     for plan in root.rglob('plan.json'):
         names = load(plan)['scenarios']
         check(names and len(set(names))==len(names),'invalid suite plan')
@@ -53,7 +55,10 @@ def summarize(root, output):
                 case = plan.parent/mode/name
                 try:
                     for step in ['capture','rebuild','run'] + (['recovery_again'] if mode=='log' else []):
-                        check(load(case/(step+'.json'))['exit']==0,step+' failed')
+                        code = load(case/(step+'.json'))['exit']
+                        check(type(code) is int and code in (0,1),step+' environment error')
+                        if code:
+                            failed_steps.append(str((case/step).relative_to(root)))
                     n = load(case/'results/manifest.json')['requested']
                     if mode=='log':
                         stats = load(case/'second/second.json')
@@ -67,6 +72,7 @@ def summarize(root, output):
     counts = dict.fromkeys(STATUSES,0)
     fixtures = dict.fromkeys(STATUSES,0)
     rows = [['source','mode','scenario','case','status','ms','recovery_writes','idempotent','detail']]
+    groups = {}
     primary = again = executed = compared = matched = 0
     for folder,m in sorted(runs):
         second = 'original_cut' in m
@@ -97,19 +103,46 @@ def summarize(root, output):
                 fixtures[r['status']]+=1
                 continue
             counts[r['status']] += 1
+            stage = 'second' if second else 'original'
+            group = groups.setdefault((m['mode'],m['scenario'],stage),dict.fromkeys(STATUSES,0))
+            group[r['status']] += 1
             executed += bool(r.get('recovery_boot_id'))
             compared += 'idempotent' in r
             matched += r.get('idempotent') is True
     output.mkdir(parents=True)
     total = sum(counts.values())
     save(output/'summary.json',dict(counts=counts,fixtures=fixtures,total=total,blocked_parents=len(blocked),
-         incomplete_suites=incomplete,blocked_records=blocked,original=primary,participating=sum('original_cut' in m and not m.get('host_fixture') for _,m in runs),
+         failed_steps=failed_steps,incomplete_suites=incomplete,blocked_records=blocked,original=primary,participating=sum('original_cut' in m and not m.get('host_fixture') for _,m in runs),
          second_prefixes=again,boots=executed,compared=compared,matched=matched,
          denominator=total-counts['IO_UNCERTAIN']))
     with (output/'cases.csv').open('x',newline='') as stream:
         csv.writer(stream,lineterminator="\n").writerows(rows)
+    with (output/'comparison.csv').open('x',newline='') as stream:
+        writer = csv.writer(stream,lineterminator="\n")
+        writer.writerow(['mode','scenario','stage','total','denominator',*STATUSES])
+        for key, group in sorted(groups.items()):
+            size = sum(group.values())
+            writer.writerow([*key,size,size-group['IO_UNCERTAIN'],*group.values()])
+    # Static comparison uses the same audited groups as CSV. No boot is not a pass.
+    with (output/'comparison.html').open('x') as page:
+        page.write('<!doctype html><meta charset="utf-8"><title>Recovery results</title>'
+                   '<h1>Guest recovery results</h1>'
+                   '<p>PASS / eligible cases. IO_UNCERTAIN excluded. See summary.json for '
+                   'blocked cases and Host fixtures.</p>')
+        if not groups:
+            page.write('<p>No guest cases recorded.</p>')
+        for key, group in sorted(groups.items()):
+            eligible = sum(group.values()) - group['IO_UNCERTAIN']
+            passed = group['PASS']
+            page.write('<p>'+escape(' / '.join(key))+' ')
+            if eligible:
+                page.write(f'<meter min="0" max="{eligible}" value="{passed}"></meter> '
+                           f'{passed}/{eligible}')
+            else:
+                page.write('N/A')
+            page.write('</p>')
     print(counts)
-    return 2 if counts['ENV_ERROR'] or incomplete else int(bool(blocked) or not total or counts['PASS']!=total or any(fixtures.values()))
+    return 2 if counts['ENV_ERROR'] or incomplete else int(bool(blocked or failed_steps) or not total or counts['PASS']!=total or any(fixtures.values()))
 
 
 if __name__=='__main__':

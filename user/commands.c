@@ -35,6 +35,11 @@ static int number(uint64_t n)
     return emit(buf+i, sizeof buf-i);
 }
 
+static int field(const char *name, uint64_t value)
+{
+    return text(name) || text("=") || number(value) || text("\n");
+}
+
 static int stream(int fd, int count)
 {
     char buf[512];
@@ -81,6 +86,29 @@ int main(int argc, char **argv)
         for (int i = 1; i < argc; ++i)
             if ((i > 1 && text(" ")) || text(argv[i])) return 1;
         return text("\n");
+    }
+    if (same(cmd, "meminfo")) {
+        struct meminfo_v1 s;
+        if (argc != 1) return 2;
+        if (meminfo(&s) || s.version != UAPI_VERSION || s.size != sizeof s) return 1;
+        return field("total_pages", s.total_pages) ||
+               field("free_pages", s.free_pages) ||
+               field("allocated_pages", s.allocated_pages) ||
+               field("alloc_failures", s.alloc_failures);
+    }
+    if (same(cmd, "fsstat")) {
+        struct fsstat_v1 s;
+        if (argc != 1) return 2;
+        if (fsstat(&s) || s.version != UAPI_VERSION || s.size != sizeof s) return 1;
+        return field("total_data_blocks", s.total_data_blocks) ||
+               field("free_data_blocks", s.free_data_blocks) ||
+               field("total_inodes", s.total_inodes) ||
+               field("free_inodes", s.free_inodes) ||
+               field("committed_txns", s.committed_txns) ||
+               field("aborted_txns", s.aborted_txns) ||
+               field("replayed_blocks", s.replayed_blocks) ||
+               field("raw_block_writes", s.raw_block_writes) ||
+               field("logical_bytes_written", s.logical_bytes_written);
     }
     if (same(cmd, "ps")) {
         static struct procinfo_v1 rows[32];

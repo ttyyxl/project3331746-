@@ -1,0 +1,7 @@
+test_processes (test_foreground.Foreground) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.635s
+
+OK
+0

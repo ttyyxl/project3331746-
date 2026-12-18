@@ -42,6 +42,7 @@ def unique(pairs):
 
 def parse(path, identity=None, disk_version=1):
     events, writes = [], []
+    fences = 0
     with path.open('rb') as stream:
         for line in stream:
             if not line.startswith(PREFIX):
@@ -83,7 +84,8 @@ def parse(path, identity=None, disk_version=1):
                 check(kind in ('MODEL_FENCE FLUSH_OK OP_BEGIN OP_END TX_BEGIN TX_COMMITTED '
                                'TX_ABORT TX_CLEAN RECOVERY_BEGIN RECOVERY_END').split(), kind)
                 if kind in ('MODEL_FENCE','FLUSH_OK'):
-                    check(e['fence_index']>0,'fence')
+                    fences += 1
+                    check(kind=='MODEL_FENCE' and e['fence_index']==fences,'model fence')
                 if kind in ('MODEL_FENCE','FLUSH_OK','OP_END','TX_COMMITTED','TX_CLEAN','RECOVERY_END'):
                     check(e['after_write_index'] == len(writes), 'write boundary')
     check(events and events[-1]['event'] == 'TRACE_END', 'incomplete')
@@ -173,63 +175,93 @@ def verify_disk(base, writes, final):
     check(hashlib.sha256(image).hexdigest()==sha(final), 'untraced disk change')
 
 
+def validate_journal(body, op_id, last_tx):
+    """Check the observable V1 protocol. Disk metadata decoding belongs to fsck."""
+    from collections import Counter
+    check(body and body[0]['event']=='TX_BEGIN','missing transaction')
+    begin = body[0]
+    tx = begin['txn_id']
+    check(tx > last_tx and begin['op_id']==op_id and 1<=begin['reserve']<=16,
+          'transaction owner or reservation')
+    for e in body:
+        if e['event'] in ('WRITE_OK','TX_COMMITTED','TX_CLEAN'):
+            check(e['txn_id']==tx,'transaction id')
+    phases = [e['phase'] if e['event']=='WRITE_OK' else e['event'] for e in body]
+    n = phases.count('LOG_PAYLOAD')
+    check(1<=n<=begin['reserve'],'payload count')
+    expected = (['TX_BEGIN'] + ['LOG_PAYLOAD']*n +
+                ['LOG_DESC','MODEL_FENCE','LOG_COMMIT','MODEL_FENCE','TX_COMMITTED'] +
+                ['HOME_INSTALL']*n + ['MODEL_FENCE','LOG_CLEAR','MODEL_FENCE','TX_CLEAN'])
+    check(phases==expected,'journal phase or fence order')
+    payload = body[1:n+1]
+    desc,commit,clear = body[n+1],body[n+3],body[-3]
+    homes = body[n+6:n+6+n]
+    check(sorted(e['block'] for e in payload)==list(range(4,4+n)) and
+          desc['block']==3 and commit['block']==clear['block']==2,'journal locations')
+    check(base64.b64decode(commit['data_b64'])!=bytes(512) and
+          base64.b64decode(clear['data_b64'])==bytes(512),'commit or clear bytes')
+    check(len({e['block'] for e in homes})==n and all(20<=e['block']<32768 for e in homes),
+          'duplicate or invalid home')
+    check(Counter(e['data_b64'] for e in homes)==Counter(e['data_b64'] for e in payload),
+          'installed bytes differ from payload')
+    return tx
+
+
 def validate_ops(events, workload, mode):
-    """Fixed scenarios currently issue one transaction per mutation."""
+    """The six fixed scenarios each use one small mutation per operation."""
     specs = workload['operations']
-    current = tx = None
-    completed = commits = last_tx = 0
-    marker = fenced = False
-    for e in events:
-        kind = e['event']
-        if kind=='OP_BEGIN':
-            check(current is None and completed<len(specs),'nested or extra operation')
-            current = specs[completed]
-            check(e['op_id']==current['op_id'] and e['op']==current['op'] and
-                  e['path']==current['path'] and e['length']==len(current['data'].encode()),
-                  'operation arguments')
-            commits = direct = 0
-        elif kind=='TX_BEGIN':
-            check(current and tx is None and e['op_id']==current['op_id'] and
-                  1<=e['reserve']<=16,'transaction owner')
-            tx = e['txn_id']
-            check(tx>last_tx,'transaction reuse')
-            last_tx = tx
-            marker = fenced = False
-        elif kind in ('MODEL_FENCE','FLUSH_OK') and marker:
-            fenced = True
-        elif kind in ('TX_COMMITTED','TX_CLEAN','TX_ABORT'):
-            check(tx is not None and tx==e['txn_id'],'transaction id')
-            if kind=='TX_COMMITTED':
-                check(mode!='log' or (marker and fenced),'missing commit fence')
-                commits += 1
-            else:
-                check(kind!='TX_ABORT','aborted workload')
-                check(mode!='log' or commits==1,'clean without commit')
-                tx = None
-        elif kind=='WRITE_OK':
-            check(current is not None,'write outside operation')
-            if mode=='log':
-                check(tx is not None and e['txn_id']==tx and
-                      e['phase'] in ('LOG_PAYLOAD','LOG_DESC','LOG_COMMIT','HOME_INSTALL','LOG_CLEAR'),
-                      'unbound journal write')
-                if e['phase']=='LOG_COMMIT':
-                    check(not marker and e['block']==2,'invalid commit marker')
-                    marker = True
-                elif e['phase']=='LOG_CLEAR':
-                    check(e['block']==2 and commits==1,'premature clear')
-                elif e['phase']=='HOME_INSTALL':
-                    check(commits==1 and e['block']>=20,'premature install')
-                else:
-                    check(not marker and e['block']!=2,'unexpected log write')
-            else:
-                check(e['phase']=='DIRECT_HOME' and 20<=e['block']<32768,'unexpected journal write')
-                direct += 1
-        elif kind=='OP_END':
-            check(current and e['op_id']==current['op_id'] and tx is None,'operation end')
-            check(mode!='log' or commits==1,'transaction count per operation')
-            check(mode!='no-log' or direct>0,'mutation without home write')
-            ret = e['return_value']
-            check(0<=ret<16 if current['op']=='create' else ret==current['return_value'],'return')
-            completed += 1
-            current = None
-    check(current is None and completed==len(specs)>0,'incomplete operations')
+    check(specs and mode in ('log','no-log'),'workload')
+    stream = list(events)
+    if stream and stream[0]['event']=='BOOT':
+        check(stream[-1]['event']=='TRACE_END','missing end')
+        stream = stream[1:-1]
+    # A clean workload base may be mounted through an empty recovery.
+    if stream and stream[0]['event']=='RECOVERY_BEGIN':
+        check(len(stream)>=2 and stream[0]['commit_state']=='empty' and
+              stream[1]['event']=='RECOVERY_END' and stream[1]['result']==0 and
+              stream[1]['replayed_blocks']==0,'unclean workload base')
+        stream = stream[2:]
+    pos = last_tx = 0
+    for op in specs:
+        check(pos<len(stream) and stream[pos]['event']=='OP_BEGIN','operation start')
+        start = stream[pos]
+        check(start['op_id']==op['op_id'] and start['op']==op['op'] and
+              start['path']==op['path'] and start['length']==len(op['data'].encode()),
+              'operation arguments')
+        pos += 1
+        first = pos
+        while pos<len(stream) and stream[pos]['event']!='OP_END':
+            pos += 1
+        check(pos<len(stream) and stream[pos]['op_id']==op['op_id'],'operation end')
+        body = stream[first:pos]
+        if mode=='log':
+            last_tx = validate_journal(body,op['op_id'],last_tx)
+        else:
+            if body and body[0]['event']=='TX_BEGIN':
+                tx = body[0]['txn_id']
+                check(tx>last_tx and body[0]['op_id']==op['op_id'] and
+                      body[-1]['event']=='TX_CLEAN' and body[-1]['txn_id']==tx and
+                      all(e['txn_id']==tx for e in body if e['event']=='WRITE_OK'),
+                      'direct transaction')
+                last_tx = tx
+                body = body[1:-1]
+            writes = [e for e in body if e['event']!='MODEL_FENCE']
+            check(writes and all(e['event']=='WRITE_OK' and e['phase']=='DIRECT_HOME'
+                                 and 20<=e['block']<32768 for e in writes),'direct writes')
+        ret = stream[pos]['return_value']
+        check(0<=ret<16 if op['op']=='create' else ret==op['return_value'],'return')
+        pos += 1
+    check(pos==len(stream),'unexpected workload event')
+
+
+def metrics(events):
+    """One boot per record. Count successful writes, not submitted requests."""
+    writes = [e for e in events if e['event']=='WRITE_OK']
+    logical = sum(max(0,e['return_value']) for e in events if e['event']=='OP_END'
+                  and e['op_id'] in {b['op_id'] for b in events
+                                    if b['event']=='OP_BEGIN' and b['op']=='write'})
+    return dict(raw_block_writes=len(writes), logical_bytes_written=logical,
+                committed_txns=sum(e['event']=='TX_COMMITTED' for e in events),
+                aborted_txns=sum(e['event']=='TX_ABORT' for e in events),
+                replayed_blocks=sum(e['phase']=='RECOVERY_HOME' for e in writes),
+                write_amplification=len(writes)*512/logical if logical else None)

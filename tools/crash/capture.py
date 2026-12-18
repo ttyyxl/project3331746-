@@ -4,7 +4,7 @@ import shutil
 import uuid
 from pathlib import Path
 from scenarios import scenario
-from core import verify_disk, validate_ops, boot, check, load, sha, SIZE, save
+from core import metrics, verify_disk, validate_ops, boot, check, load, sha, SIZE, save
 
 p = argparse.ArgumentParser()
 for arg in ('base','workload','out'):
@@ -32,6 +32,7 @@ try:
         validate_ops(events,w,a.mode)
     else:
         check(not w['operations'] and writes,'probe')
+    save(a.out/'metrics.json',metrics(events))
     receipt = dict(final_sha256=sha(image),trace_sha256=sha(a.out/'trace.txt'), manifest_sha256=sha(a.out/'manifest.json'))
     if w['operations']:
         expected = a.workload.parent/w['allowed_states_file']

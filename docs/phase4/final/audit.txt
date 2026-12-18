@@ -1,0 +1,48 @@
++ out=build/b45/a
++ mkdir build/b45/a
+++ git rev-parse cf309c6
++ rev=cf309c6ab4f5bfb1660c2645d1c89db3cd97e828
++ tar xf - -C build/b45/a
++ git archive cf309c6ab4f5bfb1660c2645d1c89db3cd97e828 Makefile arch include kernel mm drivers tools
++ printf 'CFLAGS += -UTRACE_GIT_COMMIT -DTRACE_GIT_COMMIT=\\"%s\\"\n' cf309c6ab4f5bfb1660c2645d1c89db3cd97e828
++ make -C build/b45/a -f Makefile -f provenance.mk MODE=block-write-trace all
+make: Entering directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b45/a'
+make: Warning: File 'provenance.mk' has modification time 0.57 s in the future
+mkdir -p build/block-write-trace
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DTEST_BLOCK_WRITE -DCONFIG_BLOCK_TRACE -DTRACE_GIT_COMMIT=\"a9d4193214f388b7d1a85ebdc5308c02eca791fa\" -UTRACE_GIT_COMMIT -DTRACE_GIT_COMMIT=\"cf309c6ab4f5bfb1660c2645d1c89db3cd97e828\" -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/block-write-trace/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/trap_entry.S arch/riscv/trap.c arch/riscv/tlb.c arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c drivers/virtio_blk.c drivers/block_write_test.c drivers/trace.c drivers/trace_codec.c drivers/trace_host.c -o build/block-write-trace/kernel.elf
+make: warning:  Clock skew detected.  Your build may be incomplete.
+make: Leaving directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b45/a'
++ kernel=build/b45/a/build/block-write-trace/kernel.elf
++ python3 -B tools/crash/capture.py --base build/zero.img --workload tests/workloads/block-probe.json --kernel build/b45/a/build/block-write-trace/kernel.elf --out build/b45/a/probe
+capture writes 12
++ python3 -B tools/crash/rebuild.py --base build/zero.img --trace build/b45/a/probe/trace.txt --all --out build/b45/a/cuts
++ grep -a cf309c6ab4f5bfb1660c2645d1c89db3cd97e828 build/b45/a/probe/trace.txt
+@@LITHE1 {"schema":1,"run_id":"7857dda5d9ff4656bde50b2261382e9c","boot_id":"2958c3c1db95481da5af5d72c80b52f5","seq":1,"event":"BOOT","git_commit":"cf309c6ab4f5bfb1660c2645d1c89db3cd97e828","disk_version":0,"profile":"model-ordered-512","trace_version":1}
++ cmp build/b45/a/cuts/cut-12.img build/b45/a/probe/disk.img
++ python3 -B tools/crash/scenarios.py --base build/b45/c/base.img --out build/b45/a/spec
++ python3 -B - build/b45/a
+['/usr/bin/python3', '-B', 'build/b45/a/tools/fsck/main.py', '--image', 'build/b45/c/base.img', '--expect', 'build/b45/a/append.expect.initial.json', '--json', 'build/b45/a/append.expect.check.json']
+Status: PASS
+Report: build/b45/a/append.expect.check.json
+initial state fsck exit 0
+['/usr/bin/python3', '-B', 'build/b45/a/tools/fsck/main.py', '--image', 'build/b45/c/base.img', '--expect', 'build/b45/a/create.expect.initial.json', '--json', 'build/b45/a/create.expect.check.json']
+Status: PASS
+Report: build/b45/a/create.expect.check.json
+initial state fsck exit 0
+['/usr/bin/python3', '-B', 'build/b45/a/tools/fsck/main.py', '--image', 'build/b45/c/base.img', '--expect', 'build/b45/a/mkdir.expect.initial.json', '--json', 'build/b45/a/mkdir.expect.check.json']
+Status: PASS
+Report: build/b45/a/mkdir.expect.check.json
+initial state fsck exit 0
+['/usr/bin/python3', '-B', 'build/b45/a/tools/fsck/main.py', '--image', 'build/b45/c/base.img', '--expect', 'build/b45/a/overwrite.expect.initial.json', '--json', 'build/b45/a/overwrite.expect.check.json']
+Status: PASS
+Report: build/b45/a/overwrite.expect.check.json
+initial state fsck exit 0
+['/usr/bin/python3', '-B', 'build/b45/a/tools/fsck/main.py', '--image', 'build/b45/c/base.img', '--expect', 'build/b45/a/reuse.expect.initial.json', '--json', 'build/b45/a/reuse.expect.check.json']
+Status: PASS
+Report: build/b45/a/reuse.expect.check.json
+initial state fsck exit 0
+['/usr/bin/python3', '-B', 'build/b45/a/tools/fsck/main.py', '--image', 'build/b45/c/base.img', '--expect', 'build/b45/a/unlink.expect.initial.json', '--json', 'build/b45/a/unlink.expect.check.json']
+Status: PASS
+Report: build/b45/a/unlink.expect.check.json
+initial state fsck exit 0
+0

@@ -1,0 +1,2 @@
+mode,scenario,stage,total,denominator,PASS,STRUCT_FAIL,SEMANTIC_FAIL,RECOVERY_FAIL,TIMEOUT,TRACE_INVALID,ENV_ERROR,IO_UNCERTAIN
+log,create,original,3,3,0,0,0,0,0,3,0,0
