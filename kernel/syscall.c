@@ -47,8 +47,10 @@ static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
     uint32_t access = flags & 3u;
     if (access == 3u || ((flags & O_TRUNC) && access == O_RDONLY))
         return -EINVAL;
+#ifndef B_FS_V1
     if (flags & (O_CREATE | O_TRUNC))
         return -ENOTSUP;
+#endif
 
     char path[128];
     int err = copyinstr(p->aspace, path, user_path, sizeof(path));
@@ -62,11 +64,20 @@ static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
         component = path[i] == '/' ? 0 : component + 1;
         if (component > 27) return -ENAMETOOLONG;
     }
+    struct file *f = NULL;
+#ifdef B_FS_V1
+    /* Check capacity before a create/truncate can mutate the disk.
+     * A V1 process is single-threaded and owns its FD table. */
+    err = fd_check_capacity(p);
+    if (err < 0)
+        return err;
+    err = fs_open(p->cwd, path, flags, &f);
+#else
     uint32_t mode = access == O_RDONLY ? FS_FILE_READ :
                     access == O_WRONLY ? FS_FILE_WRITE :
                     (FS_FILE_READ | FS_FILE_WRITE);
-    struct file *f = NULL;
     err = fs_open_at(p->cwd, path, mode, &f);
+#endif
     if (err)
         return err;
     if (!f)
@@ -324,12 +335,22 @@ void syscall_dispatch(struct trapframe *tf)
 #endif
         break;
     case SYS_MKDIR:
-        /* 15: mkdir - TODO: v0.2 */
-        tf->a0 = enosys;
-        break;
     case SYS_UNLINK:
-        /* 16: unlink - TODO: v0.2 */
+#ifdef B_FS_V1
+    {
+        struct proc *p = proc_current();
+        char path[128];
+        int err = !p || !p->aspace || !p->cwd ? -EINVAL :
+            copyinstr(p->aspace, path, tf->a0, sizeof(path));
+        if (!err && !path[0])
+            err = -EINVAL;
+        if (!err)
+            err = tf->a7 == SYS_MKDIR ? fs_mkdir(p->cwd, path) : fs_unlink(p->cwd, path);
+        tf->a0 = (uint64_t)(int64_t)err;
+    }
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_CHDIR:
 #ifdef B_C_FS_MOUNT
@@ -363,8 +384,22 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = (uint64_t)sys_ps(tf->a0, tf->a1);
         break;
     case SYS_FSSTAT:
-        /* 22: fsstat - TODO: v0.2 */
+#ifdef B_FS_V1
+    {
+        struct proc *p = proc_current();
+        struct fsstat_v1 snapshot = {0};
+        if (!p || !p->aspace) {
+            tf->a0 = (uint64_t)(int64_t)-EINVAL;
+            break;
+        }
+        fs_stats(&snapshot);
+        snapshot.version = UAPI_VERSION;
+        snapshot.size = sizeof(snapshot);
+        tf->a0 = (uint64_t)(int64_t)copyout(p->aspace, tf->a0, &snapshot, sizeof(snapshot));
+    }
+#else
         tf->a0 = enosys;
+#endif
         break;
     default:
         /* Unknown syscall numbers also return -ENOSYS. */

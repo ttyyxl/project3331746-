@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "scenario": "append",
+  "base_image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "operations": [
+    {
+      "op_id": 1,
+      "op": "create",
+      "path": "/probe",
+      "data": "",
+      "return_value": 0
+    },
+    {
+      "op_id": 2,
+      "op": "write",
+      "path": "/probe",
+      "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "return_value": 511
+    },
+    {
+      "op_id": 3,
+      "op": "write",
+      "path": "/probe",
+      "data": "bc",
+      "return_value": 2
+    }
+  ],
+  "allowed_states_file": "append.expect.json"
+}

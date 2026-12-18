@@ -11,6 +11,9 @@ BUILD := build/$(MODE)
 ifeq ($(MODE):$(B_VERIFY),phase3:1)
 BUILD := build/phase3-verify
 endif
+ifeq ($(B_FS_V1),1)
+BUILD := $(BUILD)-v1
+endif
 KERNEL := $(BUILD)/kernel.elf
 
 CFLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
@@ -120,6 +123,10 @@ SOURCES += kernel/mutex.c kernel/pipe.c
 CFLAGS += -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close
 ifeq ($(MODE),phase3)
 CFLAGS += -DB_PHASE3
+ifeq ($(B_FS_V1),1)
+CFLAGS += -DB_FS_V1 -DB_C_FS_MOUNT
+SOURCES += kernel/fd.c $(V1_PROVIDER_SOURCES)
+endif
 ifeq ($(B_VERIFY),1)
 CFLAGS += -DB_VERIFY
 SOURCES += tests/b_verify.c
@@ -171,3 +178,22 @@ run: $(KERNEL)
 
 clean:
 	rm -f $(KERNEL) $(BUILD)/kernel.map
+
+.PHONY: crash-test recovery-test report
+crash-test:
+	python3 tools/crash/run.py --cuts "$(CUTS)" --kernel "$(KERNEL)" --expect "$(EXPECT)" --out "$(OUT)" --fsck "$(or $(FSCK),tools/fsck/main.py)"
+recovery-test:
+	python3 tools/crash/recovery_again.py --run "$(RUN)" --out "$(OUT)"
+report:
+	python3 tools/crash/report.py --input "$(RUN)" --output "$(OUT)"
+
+.PHONY: b4-consumer
+b4-consumer:
+	@mkdir -p build/b4
+	$(CC) $(CFLAGS) -Itests/b_contract -DB_FS_V1 -DB_C_FS_MOUNT -c kernel/syscall.c -o build/b4/syscall.o
+	$(CC) $(CFLAGS) -Itests/b_contract -c kernel/fd.c -o build/b4/fd.o
+
+.PHONY: crash-workload
+crash-workload:
+	@mkdir -p build/b4
+	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o build/b4/workload.elf

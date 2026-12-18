@@ -11,6 +11,7 @@ int fd_remove(struct proc *p, int fd, struct file **out);
 extern int fd_fail_slot;
 #endif
 // Success consumes f. Failure leaves it with the caller.
+int fd_check_capacity(struct proc *p);
 int fd_install(struct proc *p, struct file *f);
 /* Reserve two invisible FD slots, then atomically publish both file refs. */
 int fd_reserve_pair(struct proc *p, int out_fds[2]);

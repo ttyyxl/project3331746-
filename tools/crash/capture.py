@@ -3,7 +3,7 @@ import re
 import shutil
 import uuid
 from pathlib import Path
-from core import boot, check, load, sha, SIZE
+from core import boot, check, load, sha, SIZE, save
 
 p = argparse.ArgumentParser()
 for arg in ('base','workload','out'):
@@ -21,11 +21,25 @@ try:
     shutil.copyfile(a.workload,a.out/'workload.json')
     events, writes = boot(a.out,a.kernel,image,a.mode,w['scenario'],sha(a.workload),
                           'workload',uuid.uuid4().hex)
-    check([(e['op_id'],e['op']) for e in events if e['event']=='OP_BEGIN'] ==
-          [(op['op_id'],op['op']) for op in w['operations']], 'workload')
-    check([(e['op_id'],e['return_value']) for e in events if e['event']=='OP_END'] ==
-          [(op['op_id'],op['return_value']) for op in w['operations']], 'returns')
+    ops = [e for e in events if e['event'] in ('OP_BEGIN','OP_END')]
+    check(len(ops)==2*len(w['operations']), 'operation count')
+    for i, spec in enumerate(w['operations']):
+        begin,end = ops[2*i:2*i+2]
+        check(begin['event']=='OP_BEGIN' and end['event']=='OP_END'
+              and begin['op_id']==end['op_id']==spec['op_id']
+              and begin['op']==spec['op'], 'workload')
+        ret = end['return_value']
+        check(ret>=0 if spec['op']=='create' else ret==spec['return_value'], 'return')
+    check(w['operations'] or w['scenario']=='block-probe', 'empty workload')
+    receipt = dict(trace_sha256=sha(a.out/'trace.txt'), manifest_sha256=sha(a.out/'manifest.json'))
+    if w['operations']:
+        expected = a.workload.parent/w['allowed_states_file']
+        shutil.copyfile(expected,a.out/'expected.json')
+        receipt['expected_sha256']=sha(a.out/'expected.json')
+    save(a.out/'complete.json',receipt)
     print('capture writes',len(writes))
+except TimeoutError:
+    raise SystemExit("TIMEOUT")
 except OSError as exc:
     p.error(str(exc))
 except (TimeoutError,ValueError,KeyError,TypeError,AttributeError) as exc:

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "scenario": "overwrite",
+  "base_image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "operations": [
+    {
+      "op_id": 1,
+      "op": "create",
+      "path": "/probe",
+      "data": "",
+      "return_value": 0
+    },
+    {
+      "op_id": 2,
+      "op": "write",
+      "path": "/probe",
+      "data": "aaa",
+      "return_value": 3
+    },
+    {
+      "op_id": 3,
+      "op": "write",
+      "path": "/probe",
+      "data": "new",
+      "return_value": 3
+    }
+  ],
+  "allowed_states_file": "overwrite.expect.json"
+}

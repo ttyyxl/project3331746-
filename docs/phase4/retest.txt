@@ -1,0 +1,19 @@
++ python3 tools/crash/capture.py --base build/zero.img --workload tests/workloads/block-probe.json --kernel build/a4/build/block-write-trace/kernel.elf --out build/probe3
+capture writes 12
++ python3 tools/crash/rebuild.py --base build/zero.img --trace build/probe3/trace.txt --all --out build/cuts3
++ cmp build/zero.img build/cuts3/cut-0.img
++ cmp build/probe3/disk.img build/cuts3/cut-12.img
++ sha256sum build/cuts3/cut-0.img build/cuts3/cut-1.img build/cuts3/cut-10.img build/cuts3/cut-11.img build/cuts3/cut-12.img build/cuts3/cut-2.img build/cuts3/cut-3.img build/cuts3/cut-4.img build/cuts3/cut-5.img build/cuts3/cut-6.img build/cuts3/cut-7.img build/cuts3/cut-8.img build/cuts3/cut-9.img
+080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e  build/cuts3/cut-0.img
+b5cf934c31429d9688946d627c47c9b93641d6365589a11c36b585d301acd0a7  build/cuts3/cut-1.img
+4cbf25a35ca7358264a686fbf8a1b31328c0823ac5e3dde2b54aabbf1233ab7b  build/cuts3/cut-10.img
+ea7a2022b4b0249c5819362ebeb3b23f575edc9f689c97a7f99b847f5a1ba5ee  build/cuts3/cut-11.img
+6b657773ca1a4d5f55cd29263b94be6999a07934cd6ffaa0b049adfde44a37f1  build/cuts3/cut-12.img
+b54b2573c61c6a5304a560b3909dd4eae365ec6702f7cbe7952272777d4f9791  build/cuts3/cut-2.img
+f49affb445b63b8d8e82008b80572ae01c153b259fc30c377f797fbe940dbf0f  build/cuts3/cut-3.img
+0f12d5698ea52162e821274fe1a6c58487eb88755ce42d044fb2440b7898ef9a  build/cuts3/cut-4.img
+520bbaeca6e37b2a38936c36933f2f556f09c82d00aafca60cd9da49e5968df0  build/cuts3/cut-5.img
+2f3137e66a06bcd7be50b8010681d7e32c7a2b6253e3078934a6d4420522ec50  build/cuts3/cut-6.img
+d530fe48612c6fc340780aae56c16c3ca0c73579730c481cf77ac54e2c31c8c0  build/cuts3/cut-7.img
+b0c6f979eadf8ad33c4222768bbfbef2b90f35aa883c12ec5e199457cf1c1eec  build/cuts3/cut-8.img
+f1e6c7576183ed6be09067552db7ac3de9e6b2ebccebe36b529e17554e771860  build/cuts3/cut-9.img

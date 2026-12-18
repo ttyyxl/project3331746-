@@ -30,6 +30,7 @@ int main(void)
     fd_fail_slot = 1;
     assert(fd_inherit(&p, &child) == -ENOMEM);
     fd_rollback(&child);
+    assert(fd_check_capacity(&child) == 0);
     assert(cwd.refs == 1 && a.refs == 2 && b.refs == 1);
     fd_fail_slot = -1;
     assert(fd_inherit(&p, &child) == 0 && child.cwd == &cwd);
@@ -38,8 +39,10 @@ int main(void)
     fd_rollback(&p);
     assert(child.fds[0] == &a && a.refs == 2 && b.refs == 1 && cwd.refs == 1);
     for (int i = 3; i < NOFILE; ++i) assert(fd_dup(&child, 0) == i);
+    assert(fd_check_capacity(&child) == -EMFILE);
     assert(fd_dup(&child, 0) == -EMFILE && a.refs == NOFILE - 1);
     fd_rollback(&child);
+    assert(fd_check_capacity(&child) == 0);
     assert(!a.refs && !b.refs && !cwd.refs && !locked);
     return 0;
 }

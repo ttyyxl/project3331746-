@@ -1,0 +1,10 @@
++ make MODE=phase3 B_VERIFY=1 all
+make: Warning: File 'tests/b_verify.c' has modification time 1.9 s in the future
+mkdir -p build/phase3-verify
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_VERIFY -DINIT_ELF_PATH='"build/phase3-verify/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-verify/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c tests/b_verify.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c -o build/phase3-verify/kernel.elf
+tests/b_verify.c: In function 'b_role':
+tests/b_verify.c:49:38: error: 'PROC_ZOMBIE' undeclared (first use in this function)
+   49 |     if (phase == INIT && p->state == PROC_ZOMBIE) {
+      |                                      ^~~~~~~~~~~
+tests/b_verify.c:49:38: note: each undeclared identifier is reported only once for each function it appears in
+make: *** [Makefile:167: build/phase3-verify/kernel.elf] Error 1

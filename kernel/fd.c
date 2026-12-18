@@ -24,6 +24,14 @@ struct file *fd_get(struct proc *p, int fd)
     return f;
 }
 
+int fd_check_capacity(struct proc *p)
+{
+    spin_lock(&fd_lock);
+    int slot = free_slot(p);
+    spin_unlock(&fd_lock);
+    return slot < 0 ? slot : 0;
+}
+
 int fd_install(struct proc *p, struct file *f)
 {
     if (!f) return -EBADF;

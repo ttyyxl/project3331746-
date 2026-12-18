@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "scenario": "mkdir",
+  "base_image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "operations": [
+    {
+      "op_id": 1,
+      "op": "mkdir",
+      "path": "/probe",
+      "data": "",
+      "return_value": 0
+    }
+  ],
+  "allowed_states_file": "mkdir.expect.json"
+}

@@ -28,9 +28,31 @@ void b_register_init(struct proc *p)
     phase = INIT;
 }
 
+static uint64_t exits, switches, ticks, preempted;
+
+static void metric(const char *name, uint64_t n)
+{
+    char buf[21];
+    unsigned i = sizeof(buf);
+    buf[--i] = 0;
+    do {
+        buf[--i] = '0' + n % 10;
+        n /= 10;
+    } while (n);
+    uart_puts(name);
+    uart_puts(buf+i);
+}
+
 /* Under table_lock, before clear_slot. No reference to a retired PCB later. */
 int b_role(struct proc *p)
 {
+    if (phase == INIT && p->state == ZOMBIE) {
+        ++exits;
+        switches += p->context_switches;
+        ticks += p->user_ticks;
+        if (p->user_ticks && p->context_switches >= 2)
+            ++preempted;
+    }
     if (phase == INIT && initial == p && init_id == p->pid)
         return 1;
     if (phase == WORK)
@@ -97,6 +119,17 @@ void b_after_reap(int role, pid_t pid, int32_t status)
     CHECK(!proc_lookup_pid(pid));
     if (role == 1) {
         CHECK(phase == INIT && pid == init_id && status == 7);
+        metric("B4 exits=", exits);
+        metric(" switches=", switches);
+        metric(" user_ticks=", ticks);
+        metric(" multi_dispatch_with_ticks=", preempted);
+        metric(" free_pages=", page_free_count());
+        uart_puts("\n");
+#ifdef __riscv
+        CHECK(preempted >= 3);
+#else
+        CHECK(exits == 1 && switches >= 1); /* Host starts only INIT. */
+#endif
         initial = NULL;
         CHECK(proc_snapshot(&record, 1) == 0);
         CHECK(page_free_count() == b_initial_pages);

@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "scenario": "reuse",
+  "base_image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "operations": [
+    {
+      "op_id": 1,
+      "op": "create",
+      "path": "/probe",
+      "data": "",
+      "return_value": 0
+    },
+    {
+      "op_id": 2,
+      "op": "write",
+      "path": "/probe",
+      "data": "aaa",
+      "return_value": 3
+    },
+    {
+      "op_id": 3,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 4,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 5,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 6,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 7,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 8,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 9,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 10,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 11,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 12,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 13,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 14,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 15,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 16,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 17,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 18,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 19,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 20,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 21,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    },
+    {
+      "op_id": 22,
+      "op": "write",
+      "path": "/probe",
+      "data": "x",
+      "return_value": 1
+    }
+  ],
+  "allowed_states_file": "reuse.expect.json"
+}
