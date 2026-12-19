@@ -12,6 +12,10 @@ static int same_name(const char *a, const char *b) {
 }
 int main(void)
 {
+    struct fsstat_v1 stats;
+    if (fsstat(&stats) || stats.version != UAPI_VERSION ||
+        stats.size != sizeof(stats) || !stats.total_data_blocks)
+        return fail(17);
     int dir = open("/bin", O_RDONLY);
     if (dir < 0) return fail(14);
     int twin = dup(dir);

@@ -2,6 +2,7 @@
 #include <kernel/fd.h>
 #include <kernel/fs.h>
 #include <kernel/console.h>
+#include <kernel/sync.h>
 #include <kernel/uart.h>
 #endif
 #include <kernel/proc.h>
@@ -27,10 +28,7 @@ _Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
  * B-owned SYS_OPEN adapter.  C owns path lookup and file construction;
  * B only copies the user path, requests a C-owned file object, and installs
  * that reference into the current process FD table.
- *
- * The current C public cwd-aware API supports opening existing regular files
- * only.  O_CREATE/O_TRUNC are rejected until C publishes matching cwd-aware
- * operations; do not emulate them by reaching into C inode internals.
+ * Reserve the FD before creation or truncation can change the disk.
  */
 static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
 {
@@ -123,8 +121,10 @@ static int64_t sys_fsstat(uint64_t addr)
 {
     struct proc *p = proc_current();
     if (!p || !p->aspace) return -EINVAL;
-    struct fsstat_v1 st;
+    struct fsstat_v1 st = {0};
     fs_stats(&st);
+    if (st.version != UAPI_VERSION || st.size != sizeof(st))
+        return -EIO;
     return copyout(p->aspace, addr, &st, sizeof(st));
 }
 
@@ -186,6 +186,7 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
     int err = 0;
     size_t done = 0;
     void *buf = NULL;
+    struct mutex *request = NULL;
     // Validate access direction even on zero-length requests. V1 guarantees
     // no offset or blocking side effect for a zero byte transfer.
     {
@@ -199,6 +200,18 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
     }
     err = uaccess_check(p->aspace, addr, n, writing ? U_READ : U_WRITE);
     if (err) goto out;
+    if (f->type == FILE_TYPE_REG) {
+        /* V1 has 128 contiguous file slots. Serialize dup/fork users across
+         * the entire syscall, including reads that move the same offset.
+         * C takes its own I/O lock separately for each transfer. */
+        static struct mutex requests[128];
+        request = &requests[((uintptr_t)f / sizeof(*f)) % 128];
+        mutex_lock(request);
+        if (writing && (n > FS_MAX_BYTES || f->offset > FS_MAX_BYTES - n)) {
+            err = -EFBIG;
+            goto out;
+        }
+    }
     buf = page_alloc();
     if (!buf) {
         err = -ENOMEM;
@@ -216,6 +229,7 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
             break;
         }
         if (!writing && copyout(p->aspace, addr + done, buf, r)) {
+            if (request) mutex_unlock(request);
             page_free(buf);
             file_put(f);
             uart_puts("read: validated mapping lost\n");
@@ -225,6 +239,7 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
         if ((size_t)r < len) break;
     }
 out:
+    if (request) mutex_unlock(request);
     if (buf) page_free(buf);
     file_put(f);
     return done ? (int64_t)done : err;

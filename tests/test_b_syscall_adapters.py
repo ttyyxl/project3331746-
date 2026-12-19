@@ -18,18 +18,31 @@ class BSyscallAdapterTests(unittest.TestCase):
                             "tests/b_fd_contract.c", "-o", exe], cwd=ROOT, check=True)
             subprocess.run([exe], check=True)
 
+    def test_fsstat_rejects_invalid_provider_output_before_copyout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "fsstat"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            "-DB_C_FS_MOUNT", "-Itests/b_contract", "-Iinclude",
+                            "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                            "tests/b_fsstat_host.c", "-o", exe], cwd=ROOT, check=True)
+            subprocess.run([exe], check=True)
+
     def test_open_adapter_uses_only_public_c_file_api(self):
         src = (ROOT / "kernel/syscall.c").read_text()
         start = src.index("static int64_t sys_open(")
-        end = src.index("static int64_t sys_pipe(", start)
+        end = src.index("static int64_t sys_mutate(", start)
         body = src[start:end]
         self.assertIn("copyinstr(p->aspace, path, user_path, sizeof(path))", body)
-        self.assertIn("fs_open_at(p->cwd, path, mode, &f)", body)
-        self.assertIn("fd_install(p, f)", body)
+        reserve = body.index("fd_reserve_one(p)")
+        opened = body.index("fs_open_flags(p->cwd, path, flags, &f)")
+        self.assertLess(reserve, opened)
+        self.assertIn("if (fd < 0) return fd", body[reserve:opened])
+        self.assertLess(opened, body.index("fd_commit_one(p, fd, f)"))
+        self.assertIn("fd_cancel_pair(p, cancel)", body)
         self.assertIn("file_put(f)", body)
         self.assertNotIn("struct inode", body)
         self.assertNotIn("disk_inode", body)
-        self.assertIn("if (flags & (O_CREATE | O_TRUNC))", body)
+        self.assertIn("3u | O_CREATE | O_TRUNC", body)
 
     def test_open_dispatch_is_gated_by_filesystem_integration(self):
         src = (ROOT / "kernel/syscall.c").read_text()
@@ -48,7 +61,7 @@ class BSyscallAdapterTests(unittest.TestCase):
     def test_redirection_closes_unexpectedly_allocated_fd(self):
         src = (ROOT / "user/foreground.c").read_text()
         start = src.index("static int redirect(")
-        end = src.index("static void drop_pipe", start)
+        end = src.index("static _Noreturn void launch", start)
         body = src[start:end]
         self.assertIn("close_result != -EBADF", body)
         self.assertIn("if (fd != target)", body)

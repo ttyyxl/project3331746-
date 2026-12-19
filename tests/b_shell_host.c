@@ -32,7 +32,9 @@ int main(void)
     CHECK(p.cmd[0].pipe_next && !strcmp(p.cmd[0].input,"a"));
     CHECK(!strcmp(p.cmd[1].output,"my file") && p.cmd[2].argc==3);
     CHECK(!strcmp(p.cmd[2].argv[1],"a|b") && !*p.cmd[2].argv[2]);
-    const char *bad[]={"a|b|c","|","a||b","a >","echo '","a;","a >b >c","x\\","a|","<x","a;b;c;d;e;f;g;h;i"};
+    CHECK(sh_parse("a|b|c",&p)==3);
+    CHECK(p.cmd[0].pipe_next && p.cmd[1].pipe_next && !p.cmd[2].pipe_next);
+    const char *bad[]={"a|b|c|","|","a||b","a >","echo '","a;","a >b >c","x\\","a|","<x","a;b;c;d;e;f;g;h;i"};
     for (size_t i=0;i<sizeof(bad)/sizeof(*bad);i++)
         CHECK(sh_parse(bad[i],&p)<0);
     char huge[300];
