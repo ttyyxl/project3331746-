@@ -1,5 +1,7 @@
 # LitheOS
 
+ABC 文档导航见 [docs/README.md](docs/README.md)。
+
 ## Phase 3 production user-mode boot
 
 P3-02 adds a separate production build mode while retaining the existing
@@ -19,8 +21,8 @@ The expected user-mode acceptance line is:
 P3-02: init exit status=7; user syscall probe PASS
 ```
 
-See `docs/phase3/P3_02_PRODUCTION_USER_BOOT.md` and
-`P3_02_PATCH_MANIFEST.txt` for implementation scope, validation boundaries,
+See `docs/members/B/phase3/development/P3_02_PRODUCTION_USER_BOOT.md` and
+`docs/members/B/phase3/development/P3_02_PATCH_MANIFEST.txt` for implementation scope, validation boundaries,
 and the remaining Ubuntu/QEMU runtime acceptance step.
 
 Existing build modes and historical evidence are retained. The P3-02
