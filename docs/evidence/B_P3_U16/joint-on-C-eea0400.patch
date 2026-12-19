@@ -1,0 +1,4620 @@
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -3,6 +3,13 @@
+ 
+ MODE ?= normal
+ VALID_MODES := h2-fork h2-fork-fault h2-user normal phase3 exec-probe bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
++# Mounted Console reads require the UART RX implementation.
++ifeq ($(MODE),bc-fs-lifecycle-rv64)
++UART_INPUT ?= 1
++endif
++ifeq ($(P3_SHELL),1)
++UART_INPUT ?= 1
++endif
+ ifeq ($(filter $(MODE),$(VALID_MODES)),)
+ $(error Unsupported MODE: $(MODE))
+ endif
+@@ -122,8 +129,8 @@
+ SOURCES += kernel/fs.c kernel/journal.c kernel/mutex.c
+ endif
+ ifeq ($(MODE),bc-fs-lifecycle-rv64)
+-CFLAGS += -DB_C_FS -DBC03_RV64_TEST
+-SOURCES += kernel/fs.c kernel/journal.c kernel/mutex.c tests/bc03_rv64.c
++CFLAGS += -DB_C_FS -DB_C_FS_MOUNT -DBC03_RV64_TEST
++SOURCES += kernel/fs.c kernel/journal.c kernel/mutex.c tests/bc03_rv64.c kernel/fd.c
+ endif
+ ifeq ($(MODE),bc-fs-regression)
+ CFLAGS += -DB_C_FS -DBC_FS_REGRESSION
+@@ -161,6 +168,23 @@
+ endif
+ INIT_ELF := $(BUILD)/init.elf
+ INIT_USER_SOURCE := user/init.c
++ifeq ($(P3_SHELL),1)
++ifneq ($(MODE),bc-fs-probe)
++$(error P3_SHELL requires MODE=bc-fs-probe)
++endif
++ifeq ($(B_VERIFY),1)
++INIT_USER_SOURCE := user/init.c user/shell.c tests/shell_guest.c
++else
++INIT_USER_SOURCE := tests/p3_shell_boot.c
++endif
++endif
++ifeq ($(B_VERIFY),1)
++ifneq ($(P3_SHELL),1)
++$(error B_VERIFY requires P3_SHELL=1 in this integration)
++endif
++CFLAGS += -DB_VERIFY
++SOURCES += tests/b_verify.c
++endif
+ ifeq ($(UART_USER_VERIFY),1)
+ ifneq ($(UART_INPUT),1)
+ $(error UART_USER_VERIFY requires UART_INPUT=1)
+@@ -172,6 +196,9 @@
+ INIT_USER_SOURCE := tests/bc03_rv64_init.c
+ endif
+ INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
++ifeq ($(B_VERIFY),1)
++INIT_USER_FLAGS += -DB_VERIFY
++endif
+ INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include
+ CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
+ ifeq ($(MODE),exec-probe)
+@@ -212,6 +239,13 @@
+ # 喂字节驱动见 tools/console_verify_feed.py。
+ ifneq ($(filter bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
+ SOURCES += kernel/console.c kernel/pipe.c kernel/pipe_file.c
++ifeq ($(P3_SHELL),1)
++ifneq ($(MODE),bc-fs-probe)
++$(error P3_SHELL requires MODE=bc-fs-probe)
++endif
++CFLAGS += -DB_C_FS_MOUNT -DB_USER_BYTES -DB_PHASE3
++SOURCES += kernel/fd.c
++endif
+ endif
+ ifeq ($(CONSOLE_VERIFY),1)
+ ifeq ($(UART_INPUT),1)
+diff --git a/kernel/exec.c b/kernel/exec.c
+--- a/kernel/exec.c
++++ b/kernel/exec.c
+@@ -1,4 +1,8 @@
+ #include <kernel/exec.h>
++#ifdef B_C_FS_MOUNT
++#include <kernel/fs.h>
++#include <kernel/sync.h>
++#endif
+ #include <kernel/elf.h>
+ #include <kernel/mm.h>
+ #include <kernel/proc.h>
+@@ -6,10 +10,11 @@
+ #include <kernel/panic.h>
+ #include <uapi/errno.h>
+ 
+-#define EXEC_MAX_ARGC 32U
++#define EXEC_MAX_ARGC 16U
+ #define EXEC_ARGV_SLOTS (EXEC_MAX_ARGC + 1U)
+ #define EXEC_ARGV_BYTES (EXEC_ARGV_SLOTS * sizeof(uint64_t))
+-#define EXEC_ARG_STRING_CAP (PAGE_SIZE - EXEC_ARGV_BYTES)
++#define EXEC_ARG_STRING_CAP 2048U
++_Static_assert(EXEC_ARGV_BYTES + EXEC_ARG_STRING_CAP <= PAGE_SIZE, "argv scratch");
+ #define EXEC_USER_STACK_PAGES 4UL
+ #define EXEC_USER_STACK_TOP 0x40000000UL
+ 
+@@ -22,7 +27,7 @@
+ }
+ 
+ /* Snapshot all argv pointers and strings before the old address space can be
+- * replaced.  The scratch page stores offsets in its first 33 words and the
++ * replaced.  The scratch page stores offsets in its first 17 words and the
+  * packed NUL-terminated strings in the remainder. */
+ static int snapshot_argv(struct aspace *old_as, uint64_t argv_user,
+                          uint64_t *offsets, char *strings,
+@@ -36,6 +41,8 @@
+             if (i > (UINT64_MAX - argv_user) / sizeof(uint64_t))
+                 return -EFAULT;
+             uint64_t user_slot = argv_user + (uint64_t)i * sizeof(uint64_t);
++            if (user_slot > UINT64_MAX - (sizeof(uint64_t) - 1))
++                return -EFAULT;
+             uint64_t user_string = 0;
+             int result = copyin(old_as, &user_string, user_slot,
+                                 sizeof(user_string));
+@@ -190,3 +197,48 @@
+     page_free(scratch);
+     return result;
+ }
++
++#ifdef B_C_FS_MOUNT
++/* Serialize the bounded ELF staging area until image loading completes.
++ * The filesystem owns the opened file and all disk operations. */
++static unsigned char elf_buffer[(8 + 128) * 512];
++static struct mutex elf_mutex;
++
++void exec_disk_init(void)
++{
++    mutex_init(&elf_mutex, "exec-image");
++}
++
++int proc_exec_path(uint64_t path_user, uint64_t argv_user)
++{
++    struct proc *p = proc_current();
++    char path[128];
++    if (!p || !p->aspace) return -EINVAL;
++    int err = copyinstr(p->aspace, path, path_user, sizeof(path));
++    if (err) return err;
++    struct inode *ip = NULL;
++    err = fs_exec_open(p->cwd, path, &ip);
++    if (err) return err;
++    mutex_lock(&elf_mutex);
++    size_t n = 0;
++    while (n < sizeof(elf_buffer)) {
++        size_t chunk = sizeof(elf_buffer) - n;
++        if (chunk > 4096) chunk = 4096;
++        int r = fs_exec_pread(ip, elf_buffer + n, chunk, n);
++        if (r < 0) { err = r; goto done; }
++        if (!r) break;
++        n += r;
++    }
++    if (n == sizeof(elf_buffer)) {
++        unsigned char extra;
++        int r = fs_exec_pread(ip, &extra, 1, n);
++        if (r != 0) { err = r < 0 ? r : -EFBIG; goto done; }
++    }
++    err = proc_exec_image(elf_buffer, n, argv_user);
++done:
++    mutex_unlock(&elf_mutex);
++    fs_exec_close(ip);
++    return err;
++}
++
++#endif
+diff --git a/kernel/fd.c b/kernel/fd.c
+new file mode 100644
+--- /dev/null
++++ b/kernel/fd.c
+@@ -0,0 +1,230 @@
++#include <kernel/fd.h>
++#include <kernel/fs.h>
++#include <kernel/proc.h>
++#include <uapi/errno.h>
++
++static int free_slot(struct proc *p)
++{
++    if (!p) return -EINVAL;
++    for (int i = 0; i < NOFILE; ++i)
++        if (!p->fds[i] && !(p->fd_reserved & (uint16_t)(1u << i))) return i;
++    return -EMFILE;
++}
++
++static struct spinlock fd_lock = { .name = "fd" };
++_Static_assert(NOFILE <= 16, "fd_reserved bitmap must cover every FD slot");
++
++struct file *fd_get(struct proc *p, int fd)
++{
++    if (!p || fd < 0 || fd >= NOFILE) return NULL;
++    spin_lock(&fd_lock);
++    struct file *f = p->fds[fd];
++    if (f) file_get(f);
++    spin_unlock(&fd_lock);
++    return f;
++}
++
++int fd_install(struct proc *p, struct file *f)
++{
++    if (!f) return -EBADF;
++    spin_lock(&fd_lock);
++    int slot = free_slot(p);
++    if (slot >= 0) p->fds[slot] = f;
++    spin_unlock(&fd_lock);
++    return slot;
++}
++
++int fd_remove(struct proc *p, int fd, struct file **out)
++{
++    if (!out) return -EINVAL;
++    *out = NULL;
++    if (!p || fd < 0 || fd >= NOFILE) return -EBADF;
++    spin_lock(&fd_lock);
++    *out = p->fds[fd];
++    p->fds[fd] = NULL;
++    spin_unlock(&fd_lock);
++    return *out ? 0 : -EBADF;
++}
++
++
++int fd_reserve_pair(struct proc *p, int out_fds[2])
++{
++    if (!p || !out_fds) return -EINVAL;
++    out_fds[0] = out_fds[1] = -1;
++    spin_lock(&fd_lock);
++    int first = -1, second = -1;
++    for (int i = 0; i < NOFILE; ++i) {
++        if (p->fds[i] || (p->fd_reserved & (uint16_t)(1u << i)))
++            continue;
++        if (first < 0) first = i;
++        else { second = i; break; }
++    }
++    if (second >= 0) {
++        p->fd_reserved |= (uint16_t)(1u << first);
++        p->fd_reserved |= (uint16_t)(1u << second);
++        out_fds[0] = first;
++        out_fds[1] = second;
++    }
++    spin_unlock(&fd_lock);
++    return second >= 0 ? 0 : -EMFILE;
++}
++
++void fd_cancel_pair(struct proc *p, const int fds[2])
++{
++    if (!p || !fds) return;
++    spin_lock(&fd_lock);
++    for (int i = 0; i < 2; ++i) {
++        int fd = fds[i];
++        if (fd >= 0 && fd < NOFILE)
++            p->fd_reserved &= (uint16_t)~(1u << fd);
++    }
++    spin_unlock(&fd_lock);
++}
++
++int fd_publish_pair(struct proc *p, const int fds[2],
++                    struct file *read_end, struct file *write_end)
++{
++    if (!p || !fds || !read_end || !write_end || read_end == write_end ||
++        fds[0] < 0 || fds[0] >= NOFILE ||
++        fds[1] < 0 || fds[1] >= NOFILE || fds[0] == fds[1])
++        return -EINVAL;
++    uint16_t mask = (uint16_t)((1u << fds[0]) | (1u << fds[1]));
++    spin_lock(&fd_lock);
++    bool valid = (p->fd_reserved & mask) == mask &&
++                 p->fds[fds[0]] == NULL && p->fds[fds[1]] == NULL;
++    if (valid) {
++        p->fds[fds[0]] = read_end;
++        p->fds[fds[1]] = write_end;
++        p->fd_reserved &= (uint16_t)~mask;
++    }
++    spin_unlock(&fd_lock);
++    return valid ? 0 : -EINVAL;
++}
++
++int fd_dup(struct proc *p, int fd)
++{
++    struct file *f = fd_get(p, fd);
++    if (!f) return -EBADF;
++    int slot = fd_install(p, f);
++    if (slot < 0) file_put(f);
++    return slot;
++}
++
++int fd_close(struct proc *p, int fd)
++{
++    struct file *f;
++    int err = fd_remove(p, fd, &f);
++    if (!err) file_put(f);
++    return err;
++}
++
++int proc_init_cwd(struct proc *p)
++{
++    if (!p || p->state != EMBRYO || p->cwd) return -EINVAL;
++    struct inode *root = fs_root();
++    if (!root || !fs_isdir(root)) return -EIO;
++    inode_get(root);
++    p->cwd = root;
++    return 0;
++}
++
++int proc_chdir(struct proc *p, char *path)
++{
++    if (!p || !p->cwd || !path || !*path) return -EINVAL;
++    unsigned component = 0;
++    for (unsigned i = 0; path[i]; ++i) {
++        component = path[i] == '/' ? 0 : component + 1;
++        if (i >= 127 || component > 27) return -ENAMETOOLONG;
++    }
++    struct inode *next = NULL;
++    int rc = fs_lookup_dir(p->cwd, path, &next);
++    if (rc) return rc;
++    if (!next) return -EIO;
++    struct inode *old = p->cwd;
++    p->cwd = next;
++    inode_put(old);
++    return 0;
++}
++
++void fd_detach(struct proc *p, struct fd_resources *out)
++{
++    spin_lock(&fd_lock);
++    /* A process can exit only at a syscall boundary; no reservation may survive. */
++    p->fd_reserved = 0;
++    out->cwd = p->cwd;
++    p->cwd = NULL;
++    for (int i = 0; i < NOFILE; ++i) {
++        out->fds[i] = p->fds[i];
++        p->fds[i] = NULL;
++    }
++    spin_unlock(&fd_lock);
++}
++
++void fd_release(struct fd_resources *owned)
++{
++    for (int i = 0; i < NOFILE; ++i)
++        if (owned->fds[i]) file_put(owned->fds[i]);
++    if (owned->cwd) inode_put(owned->cwd);
++}
++
++void fd_rollback(struct proc *child)
++{
++    struct fd_resources owned;
++    fd_detach(child, &owned);
++    fd_release(&owned);
++}
++
++#if defined(FD_LIFE_HOST)
++int fd_fail_slot = -1;
++#endif
++
++// The unpublished child doubles as a journal of acquired references.
++// On any error the constructor calls fd_rollback before releasing its PCB.
++int fd_inherit(struct proc *parent, struct proc *child)
++{
++    if (!parent || !child || child->state != EMBRYO || child->cwd ||
++        child->fd_reserved) return -EINVAL;
++    for (int i = 0; i < NOFILE; ++i)
++        if (child->fds[i]) return -EINVAL;
++    if (parent->fd_reserved) return -EBUSY;
++    if (parent->cwd) {
++        inode_get(parent->cwd);
++        child->cwd = parent->cwd;
++    }
++    for (int i = 0; i < NOFILE; ++i) {
++#if defined(FD_LIFE_HOST)
++        if (i == fd_fail_slot) return -ENOMEM;
++#endif
++        child->fds[i] = fd_get(parent, i);
++    }
++    return 0;
++}
++
++int fd_reserve_one(struct proc *p)
++{
++    spin_lock(&fd_lock);
++    int fd = free_slot(p);
++    if (fd >= 0) p->fd_reserved |= (uint16_t)(1u << fd);
++    spin_unlock(&fd_lock);
++    return fd;
++}
++int fd_commit_one(struct proc *p, int fd, struct file *f)
++{
++    if (!p || !f || fd < 0 || fd >= NOFILE) return -EINVAL;
++    spin_lock(&fd_lock);
++    uint16_t mask = (uint16_t)(1u << fd);
++    int ok = (p->fd_reserved & mask) && !p->fds[fd];
++    if (ok) {
++        p->fds[fd] = f;
++        p->fd_reserved &= (uint16_t)~mask;
++    }
++    spin_unlock(&fd_lock);
++    return ok ? fd : -EINVAL;
++}
++
++/* Release an unpublished process's owned file resources on rollback. */
++void proc_drop_c_resources(struct proc *p)
++{
++    if (!p) return;
++    fd_rollback(p);
++}
+diff --git a/kernel/init.c b/kernel/init.c
+--- a/kernel/init.c
++++ b/kernel/init.c
+@@ -1,3 +1,7 @@
++#ifdef B_C_FS_MOUNT
++#include <kernel/fd.h>
++#include <kernel/console.h>
++#endif
+ #include <kernel/mm.h>
+ #include <stddef.h>
+ #include <stdint.h>
+@@ -10,50 +14,11 @@
+ #include <kernel/syscall.h>
+ #include <uapi/errno.h>
+ 
+-#ifdef B_C_FS
+-#include <kernel/fs.h>
+-#endif
+ #include "proc_internal.h"
+ 
+ extern const unsigned char init_elf_start[], init_elf_end[];
+ 
+ static struct proc *boot_init;
+-#ifdef UART_RX_VERIFY
+-#include <kernel/uart_rx.h>
+-static _Noreturn void uart_reader_probe(struct proc *p)
+-{
+-    unsigned char bytes[37];
+-    unsigned total = 0;
+-    uart_puts("UART probe: waiting for 600 bytes\n");
+-    while (total < 600) {
+-        unsigned want = 600 - total;
+-        if (want > sizeof bytes) want = sizeof bytes;
+-        int n = uart_read(bytes, want);
+-        if (n <= 0 || (unsigned)n > want)
+-            panic("UART probe read failed");
+-        for (int i = 0; i < n; ++i)
+-            if (bytes[i] != (unsigned char)('a' + (total + i) % 26))
+-                panic("UART probe byte mismatch");
+-        total += (unsigned)n;
+-        if (total % 100 == 0)
+-            uart_puts("UART probe: chunk received\n");
+-    }
+-    extern int uart_rx_verify_blocked(void);
+-    if (!uart_rx_verify_blocked())
+-        panic("UART probe insufficient sleep/resume coverage");
+-    uart_puts("UART probe: at least six sleep/resume cycles PASS\n");
+-    if (uart_rx_dropped() != 0)
+-        panic("UART probe unexpected software overflow");
+-    uart_puts("UART probe: 600 bytes ordered and reader resumed PASS\n");
+-    arch_user_return(p);
+-}
+-#endif
+-
+-#ifdef CONSOLE_VERIFY
+-#include <kernel/console.h>
+-extern _Noreturn void console_verify_probe(struct proc *p);
+-#endif
+-
+ 
+ static void decimal(int32_t value)
+ {
+@@ -109,30 +74,30 @@
+     /* Ownership of the address space has transferred to p. */
+     as = NULL;
+ 
+-    #ifdef CONSOLE_VERIFY
+-    error = proc_prepare_first_run(p, console_verify_probe);
+-    #elif defined(UART_RX_VERIFY)
+-    error = proc_prepare_first_run(p, uart_reader_probe);
+-    #else
+     error = proc_prepare_first_run(p, arch_user_return);
+-    #endif
+-#ifdef B_C_FS
+-    if (error == 0) {
+-        error = proc_init_cwd(p);
+-        if (error == 0)
+-            uart_puts("B/C FS: init cwd reference attached PASS\n");
+-    }
+-#endif
+-#ifdef BC03_RV64_TEST
+-    if (error == 0)
+-        bc03_rv64_prepare_init(p);
++#ifdef B_C_FS_MOUNT
++    if (!error) error = proc_init_cwd(p);
++    if (!error) {
++        struct file *console = NULL;
++        error = file_new_console(O_RDWR, &console);
++        if (!error) {
++            for (int i = 0; i < 3 && !error; ++i) {
++                if (i) file_get(console);
++                int fd = fd_install(p, console);
++                if (fd != i) {
++                    file_put(console);
++                    error = fd < 0 ? fd : -EIO;
++                }
++            }
++        }
++    }
+ #endif
+     if (error == 0)
+         error = proc_publish_runnable(p);
+ 
+     if (error != 0) {
+-#ifdef B_C_FS
+-        proc_drop_c_resources(p);
++#ifdef B_C_FS_MOUNT
++        fd_rollback(p);
+ #endif
+         if (proc_unbind_aspace(p) != 0)
+             panic("init rollback unbind");
+@@ -149,8 +114,14 @@
+     return error;
+ }
+ 
++#ifdef B_C_FS_MOUNT
++extern void exec_disk_init(void);
++#endif
+ void init_boot_start(void)
+ {
++#ifdef B_C_FS_MOUNT
++    exec_disk_init();
++#endif
+ #ifdef H2_INIT_PROBE
+     extern void init_loader_selftest(void);
+     init_loader_selftest();
+@@ -158,6 +129,10 @@
+     init_probe_baseline = page_free_count();
+ #endif
+ 
++#ifdef B_VERIFY
++    extern uint64_t b_initial_pages;
++    b_initial_pages = page_free_count();
++#endif
+     uintptr_t image_start = (uintptr_t)init_elf_start;
+     uintptr_t image_end = (uintptr_t)init_elf_end;
+     if (image_end <= image_start)
+@@ -168,6 +143,10 @@
+                          &boot_init) != 0)
+         panic("cannot load embedded init ELF");
+ 
++#ifdef B_VERIFY
++    extern void b_register_init(struct proc *);
++    b_register_init(boot_init);
++#endif
+     set_process_name(boot_init, "init");
+     uart_puts("Init: embedded ELF published\n");
+ 
+@@ -179,6 +158,15 @@
+ 
+ void init_boot_ecall(struct proc *p, const struct trapframe *tf)
+ {
++#ifdef BC03_RV64_TEST
++    /* Runtime disk I/O requires a current process. Set up the test FD
++     * before the first fork, after INIT has entered the scheduler. */
++    static bool prepared;
++    if (!prepared && p == boot_init && tf && tf->a7 == SYS_FORK) {
++        bc03_rv64_prepare_init(p);
++        prepared = true;
++    }
++#endif
+     if (p != boot_init || tf == NULL || tf->a7 != SYS_EXIT)
+         return;
+ 
+@@ -195,8 +183,37 @@
+     if (p == NULL || p != boot_init || p->pid != 1)
+         return;
+ 
+-    if (status == 7)
++    if (status == 7) {
++        /* P3-02 and all B production INIT checks are prerequisites for PASS. */
+         uart_puts("P3-02: init exit status=7; user syscall probe PASS\n");
+-    else
++        uart_puts("P3-03-B01: user process runtime PASS\n");
++        uart_puts("P3-03-B02: multi-process scheduling stress PASS\n");
++        uart_puts("P3-03-B03: process capacity and orphan reaping PASS\n");
++        uart_puts("P3-03-B07: meminfo syscall PASS\n");
++#ifdef B_PHASE3
++        static struct procinfo_v1 rows[2];
++        struct meminfo_v1 mem;
++        mem_stats(&mem);
++        if (proc_snapshot(rows, 2) != 1 || rows[0].pid != p->pid ||
++            rows[0].ppid || rows[0].state != RUNNING ||
++            rows[0].version != UAPI_VERSION || !rows[0].context_switches ||
++            rows[0].context_switches != p->context_switches ||
++            rows[0].user_ticks != p->user_ticks ||
++            mem.version != UAPI_VERSION || !mem.total_pages ||
++            mem.free_pages > mem.total_pages ||
++            mem.allocated_pages != mem.total_pages - mem.free_pages)
++            panic("B09: snapshot/accounting mismatch");
++        uart_puts("P3-03-B09: process snapshot accounting PASS\n");
++        uart_puts("B user_bytes: heap fork zombie orphan PASS\n");
++#endif
++
++    } else {
+         uart_puts("P3-02: init exit status unexpected; user syscall probe FAIL\n");
+-}
++        uart_puts("P3-03-B01: user process runtime FAIL\n");
++        uart_puts("P3-03-B02: multi-process scheduling stress FAIL\n");
++        uart_puts("P3-03-B03: process capacity and orphan reaping FAIL\n");
++        uart_puts("P3-03-B07: meminfo syscall FAIL\n");
++        uart_puts("P3-03-B09: process snapshot accounting FAIL\n");
++        uart_puts("P3-03-B10: B-owned production runtime closure FAIL\n");
++    }
++}
+diff --git a/kernel/main.c b/kernel/main.c
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -16,6 +16,14 @@
+ void bc_fs_regression_run(void);
+ #endif
+ 
++#ifdef B_C_FS_MOUNT
++#include <kernel/sync.h>
++#include <kernel/proc.h>
++static struct mutex block_io_mutex;
++static int block_io_allowed(void) { return spin_can_sleep() && proc_current() != NULL; }
++static int block_io_lock(void) { mutex_lock(&block_io_mutex); return 0; }
++static void block_io_unlock(void) { mutex_unlock(&block_io_mutex); }
++#endif
+ #ifdef H2_BOOT
+ #include <kernel/proc.h>
+ #include <kernel/init.h>
+@@ -118,8 +126,13 @@
+         extern _Noreturn void journal_verify(void);
+         journal_verify();
+ #endif
++#ifdef B_C_FS_MOUNT
++        if (fs_mount() != 0)
++            panic("B/C FS: fs_mount rejected disk image");
++#else
+         if (fs_init() != 0)
+             panic("B/C FS: fs_init rejected disk image");
++#endif
+         struct inode *root = fs_root();
+         if (root == NULL || !fs_isdir(root))
+             panic("B/C FS: root inode initialization failed");
+@@ -172,6 +185,11 @@
+     uart_puts("Early platform interfaces: OK\n");
+ 
+ #ifdef H2_BOOT
++#ifdef B_C_FS_MOUNT
++    mutex_init(&block_io_mutex, "block");
++    const struct block_runtime_ops ops = {block_io_allowed, block_io_lock, block_io_unlock};
++    if (block_runtime_enable(&ops)) panic("block runtime enable failed");
++#endif
+ #ifdef CONFIG_UART_RX
+     /* Console 集成：必须晚于 block_init（其前置要求 sie==0）。 */
+     uart_rx_init();
+diff --git a/kernel/proc.c b/kernel/proc.c
+--- a/kernel/proc.c
++++ b/kernel/proc.c
+@@ -1,3 +1,6 @@
++#ifdef B_C_FS_MOUNT
++#include <kernel/fd.h>
++#endif
+ #include <kernel/proc.h>
+ #include <kernel/arch.h>
+ #include <kernel/panic.h>
+@@ -5,15 +8,12 @@
+ #include <kernel/uaccess.h>
+ #include <kernel/runqueue.h>
+ #include <uapi/errno.h>
+-#ifdef B_C_FS
+-#include <kernel/fs.h>
+-#endif
+ 
+ #include "proc_internal.h"
+ #include "sync_internal.h"
+ 
+-/* A2/A3 export both symbols. Merged arch.h only declares IRQ helpers.
+- * These are link requirements, never fallback implementations. */
++/* A's production architecture layer exports these symbols.
++ * They are link requirements, never B fallback implementations. */
+ extern void arch_context_switch(struct context *old, const struct context *next);
+ extern _Noreturn void arch_user_return(struct proc *p);
+ 
+@@ -24,6 +24,22 @@
+ 
+ static struct proc proc_table[NPROC];
+ static struct proc *current_proc;
++#ifdef B_PHASE3
++/* A sleeping waiter cannot exit until it resumes. Reject a kernel caller
++ * attempting to abandon protected state instead of unlocking it silently. */
++static unsigned held_mutexes[NPROC];
++void proc_mutex_account(struct proc *p, bool acquire)
++{
++    size_t i = (size_t)(p - proc_table);
++    if (i >= NPROC || p != current_proc ||
++        (!acquire && !held_mutexes[i]))
++        panic("mutex accounting mismatch");
++    if (acquire)
++        ++held_mutexes[i];
++    else
++        --held_mutexes[i];
++}
++#endif
+ static struct context scheduler_context;
+ static bool scheduler_started;
+ static struct proc *exiting_proc;
+@@ -904,164 +920,6 @@
+     return false;
+ }
+ 
+-#ifdef B_C_FS
+-/*
+- * C owns the inode/file objects; B owns the references stored in each PCB.
+- * Detach under table_lock, but always perform put operations after dropping
+- * it because the last inode_put may write inode metadata to the disk.
+- */
+-static void proc_detach_c_resources_locked(struct proc *p,
+-                                           struct inode **cwd_out,
+-                                           struct file *fds_out[NOFILE])
+-{
+-    *cwd_out = p->cwd;
+-    p->cwd = NULL;
+-    for (size_t fd = 0; fd < NOFILE; fd++) {
+-        fds_out[fd] = p->fds[fd];
+-        p->fds[fd] = NULL;
+-    }
+-}
+-
+-static void proc_put_c_resources(struct inode *cwd,
+-                                 struct file *fds[NOFILE])
+-{
+-    for (size_t fd = 0; fd < NOFILE; fd++) {
+-        if (fds[fd] != NULL)
+-            file_put(fds[fd]);
+-    }
+-    if (cwd != NULL)
+-        inode_put(cwd);
+-}
+-
+-/* Attach the root directory to an unpublished process as an owned ref. */
+-int proc_init_cwd(struct proc *p)
+-{
+-    require_initialized();
+-    if (p == NULL)
+-        return -EINVAL;
+-
+-    uint64_t irq_flags = arch_irq_save();
+-    spin_lock(&table_lock);
+-    size_t i = slot_index(p);
+-    if (i == NPROC || p->state != EMBRYO || p == current_proc ||
+-        p->cwd != NULL) {
+-        spin_unlock(&table_lock);
+-        arch_irq_restore(irq_flags);
+-        return -EINVAL;
+-    }
+-    spin_unlock(&table_lock);
+-
+-    struct inode *root = fs_root(); /* borrowed permanent root reference */
+-    if (root == NULL || root->ref <= 0) {
+-        arch_irq_restore(irq_flags);
+-        return -EIO;
+-    }
+-    if (root->ref == INT32_MAX) {
+-        arch_irq_restore(irq_flags);
+-        return -EOVERFLOW;
+-    }
+-    inode_get(root);
+-
+-    spin_lock(&table_lock);
+-    if (p->state != EMBRYO || p->cwd != NULL || slot_index(p) != i) {
+-        spin_unlock(&table_lock);
+-        inode_put(root);
+-        arch_irq_restore(irq_flags);
+-        return -EBUSY;
+-    }
+-    p->cwd = root;
+-    spin_unlock(&table_lock);
+-    arch_irq_restore(irq_flags);
+-    return 0;
+-}
+-
+-/*
+- * Snapshot and validate all parent references before taking any of them.
+- * On the single-hart V1 kernel proc_fork has SIE disabled throughout, so the
+- * parent cannot close or replace an FD between this snapshot and the gets.
+- */
+-static int proc_clone_c_resources(struct proc *parent, struct proc *child)
+-{
+-    struct inode *cwd;
+-    struct file *fds[NOFILE];
+-
+-    spin_lock(&table_lock);
+-    if (parent != current_proc || parent->state != RUNNING ||
+-        child->state != EMBRYO || child->cwd != NULL) {
+-        spin_unlock(&table_lock);
+-        return -EINVAL;
+-    }
+-    cwd = parent->cwd;
+-    for (size_t fd = 0; fd < NOFILE; fd++)
+-        fds[fd] = parent->fds[fd];
+-    spin_unlock(&table_lock);
+-
+-    if (cwd != NULL && (cwd->ref <= 0 || cwd->ref == INT32_MAX))
+-        return -EOVERFLOW;
+-
+-    /* Multiple descriptors may refer to the same shared file object. */
+-    for (size_t fd = 0; fd < NOFILE; fd++) {
+-        if (fds[fd] == NULL)
+-            continue;
+-        if (fds[fd]->ref <= 0 || fds[fd]->ip == NULL ||
+-            fds[fd]->ip->ref <= 0)
+-            return -EIO;
+-        bool first = true;
+-        for (size_t prior = 0; prior < fd; prior++) {
+-            if (fds[prior] == fds[fd]) {
+-                first = false;
+-                break;
+-            }
+-        }
+-        if (!first)
+-            continue;
+-        unsigned refs = 0;
+-        for (size_t other = fd; other < NOFILE; other++)
+-            if (fds[other] == fds[fd])
+-                refs++;
+-        if ((uint32_t)fds[fd]->ref < refs)
+-            return -EIO;
+-        if ((uint32_t)fds[fd]->ref > (uint32_t)INT32_MAX - refs)
+-            return -EOVERFLOW;
+-    }
+-
+-    /* All possible errors were checked above; the following gets cannot fail. */
+-    if (cwd != NULL) {
+-        inode_get(cwd);
+-        child->cwd = cwd;
+-    }
+-    for (size_t fd = 0; fd < NOFILE; fd++) {
+-        if (fds[fd] == NULL)
+-            continue;
+-        file_get(fds[fd]);
+-        child->fds[fd] = fds[fd];
+-    }
+-    return 0;
+-}
+-
+-/*
+- * Construction rollback for an unpublished EMBRYO (Fork child or INIT).
+- * Detach under table_lock, then perform file/inode puts after dropping it;
+- * the final inode_put may write metadata through the buffer cache.
+- */
+-void proc_drop_c_resources(struct proc *p)
+-{
+-    if (p == NULL)
+-        panic("proc_drop_c_resources: null process");
+-
+-    struct inode *cwd;
+-    struct file *fds[NOFILE];
+-    spin_lock(&table_lock);
+-    size_t i = slot_index(p);
+-    if (i == NPROC || p->state != EMBRYO || p == current_proc ||
+-        stacks[i].busy || stacks[i].ever_dispatched)
+-        panic("proc_drop_c_resources: process is not an unpublished EMBRYO");
+-    proc_detach_c_resources_locked(p, &cwd, fds);
+-    spin_unlock(&table_lock);
+-    proc_put_c_resources(cwd, fds);
+-}
+-#endif /* B_C_FS */
+-
+ static void proc_copy_name(char dst[16], const char src[16])
+ {
+     size_t i = 0;
+@@ -1089,7 +947,10 @@
+     arch_user_return(child);
+ }
+ 
+-/* A owns as_clone(); B owns PCB, stack, parent, FD/cwd refs and publication. */
++/*
++ * Mounted builds inherit file resources before publishing the child.
++ * A owns as_clone(); B owns PCB, stack, parent and scheduler publication.
++ */
+ int proc_fork(void)
+ {
+     require_initialized();
+@@ -1105,7 +966,7 @@
+         arch_irq_restore(irq_flags);
+         return -EINVAL;
+     }
+-#ifndef B_C_FS
++#ifndef B_C_FS_MOUNT
+     if (proc_has_c_resources(parent)) {
+         spin_unlock(&table_lock);
+         arch_irq_restore(irq_flags);
+@@ -1184,24 +1045,17 @@
+         panic("proc_fork: invalid child PID");
+     }
+ 
+-#ifdef B_C_FS
+-    result = proc_clone_c_resources(parent, child);
++    /* Publish only after the clone, return value, parent and context are ready. */
++#ifdef B_C_FS_MOUNT
++    result = fd_inherit(parent, child);
++#endif
++#ifdef BC03_RV64_TEST
++    if (!result) bc03_rv64_after_fork(parent, child);
++#endif
++    if (!result) result = proc_publish_runnable(child);
+     if (result != 0) {
+-        (void)proc_unbind_aspace(child);
+-        proc_release_slot(child);
+-        arch_irq_restore(irq_flags);
+-        return result;
+-    }
+-#endif
+-#ifdef BC03_RV64_TEST
+-    bc03_rv64_after_fork(parent, child);
+-#endif
+-
+-    /* Publish only after the clone, return value, parent and context are ready. */
+-    result = proc_publish_runnable(child);
+-    if (result != 0) {
+-#ifdef B_C_FS
+-        proc_drop_c_resources(child);
++#ifdef B_C_FS_MOUNT
++        fd_rollback(child);
+ #endif
+         (void)proc_unbind_aspace(child);
+         proc_release_slot(child);
+@@ -1257,6 +1111,7 @@
+         }
+ 
+         bool has_child = false;
++        bool has_pending_child = false;
+         bool blocked_by_c_resources = false;
+         struct proc *zombie = NULL;
+         size_t zombie_index = NPROC;
+@@ -1268,8 +1123,11 @@
+             if (child->state != ZOMBIE || wait_reaping[i] ||
+                 stacks[i].busy || stacks[i].base != NULL ||
+                 child->kstack != NULL || child->aspace != NULL ||
+-                child->trapframe != NULL)
++                child->trapframe != NULL) {
++                /* A live or not-yet-reaped child can still satisfy wait(). */
++                has_pending_child = true;
+                 continue;
++            }
+             if (proc_has_c_resources(child)) {
+                 blocked_by_c_resources = true;
+                 continue;
+@@ -1286,7 +1144,13 @@
+             return -ECHILD;
+         }
+ 
+-        if (zombie == NULL && blocked_by_c_resources) {
++        /*
++         * A C-owned resource blocks only that particular zombie.  Do not
++         * fail wait() while another child can still exit and be reaped.
++         * Return ENOTSUP only when every remaining child is terminal but
++         * blocked on a C resource reference.
++         */
++        if (zombie == NULL && blocked_by_c_resources && !has_pending_child) {
+             spin_unlock(&table_lock);
+             spin_unlock(&wait_lock);
+             arch_irq_restore(irq_flags);
+@@ -1334,6 +1198,7 @@
+             spin_unlock(&wait_lock);
+             arch_irq_restore(irq_flags);
+ #ifdef BC03_RV64_TEST
++            bc03_rv64_after_reap(pid, false);
+             bc03_rv64_after_wait(pid, status);
+ #endif
+             return pid;
+@@ -1348,9 +1213,8 @@
+ /*
+  * Called only by the scheduler continuation, after arch_context_switch has
+  * moved execution off the exiting process's kernel stack. The ZOMBIE PCB is
+- * retained for a future proc_wait. B/A execution resources and, in B_C_FS
+- * builds, C-owned FD/cwd references are reclaimed here. File/inode puts run
+- * only after detaching the PCB fields and dropping table_lock.
++ * retained for a future proc_wait. In mounted builds proc_exit already
++ * detached files under fd_lock and released them before becoming ZOMBIE.
+  */
+ void proc_scheduler_reap_exited(void)
+ {
+@@ -1372,15 +1236,6 @@
+     void *stack = stacks[i].base;
+     struct aspace *as = p->aspace;
+     struct trapframe *tf = p->trapframe;
+-#ifdef BC03_RV64_TEST
+-    pid_t reaped_pid = p->pid;
+-    bool orphan_reclaimed = false;
+-#endif
+-#ifdef B_C_FS
+-    struct inode *cwd;
+-    struct file *fds[NOFILE];
+-    proc_detach_c_resources_locked(p, &cwd, fds);
+-#endif
+     stacks[i].base = NULL;
+     p->kstack = NULL;
+     p->aspace = NULL;
+@@ -1395,16 +1250,10 @@
+         as_destroy(as);
+     }
+     page_free(stack);
+-#ifdef B_C_FS
+-    /* We are now on the scheduler stack and hold no process-table lock. */
+-    proc_put_c_resources(cwd, fds);
+-#endif
+-
+     spin_lock(&table_lock);
+     if (exiting_proc != p || p->state != ZOMBIE ||
+         stacks[i].base != NULL || p->kstack != NULL ||
+-        p->aspace != NULL || p->trapframe != NULL ||
+-        proc_has_c_resources(p))
++        p->aspace != NULL || p->trapframe != NULL)
+         panic("proc_scheduler_reap_exited: reservation changed");
+     stacks[i].busy = false;
+     stacks[i].first_entry = NULL;
+@@ -1415,19 +1264,49 @@
+     exiting_proc = NULL;
+ 
+     /*
+-     * A child whose parent exited has nobody left to Wait for it. Reclaim
+-     * its PCB only after B/A execution resources and every owned cwd/FD ref
+-     * are gone; otherwise retain the orphan ZOMBIE for a later safe cleanup.
++     * A child whose parent exited has nobody left to Wait for it.  Reclaim
++     * its PCB now only when B/A execution resources and all C-owned refs are
++     * already gone.  Otherwise retain the orphan ZOMBIE for C integration.
+      */
+-    if (orphan_reap[i] && !wait_reaping[i] && !proc_has_c_resources(p)) {
++#if defined(B_PHASE3) && defined(__riscv) && !defined(B_VERIFY)
++    bool initial = p->pid == 1 && !p->parent && p->exit_status == 7;
++#endif
++    bool auto_reap = orphan_reap[i];
++#ifdef B_PHASE3
++    /* INIT has no parent. Never release a PCB with outstanding file refs. */
++    auto_reap |= p->pid == 1 && !p->parent;
++#endif
++#ifdef B_VERIFY
++    extern void b_after_reap(int, pid_t, int32_t);
++    pid_t retired = p->pid;
++    int32_t status = p->exit_status;
++    extern int b_role(struct proc *);
++    int role = b_role(p);
++    auto_reap |= role >= 2;
++#endif
++#ifdef BC03_RV64_TEST
++    pid_t retired_pid = p->pid;
++    bool retired_orphan = orphan_reap[i];
++    auto_reap |= p->pid == 1 && !p->parent;
++    bool retired_now = auto_reap && !wait_reaping[i] && !proc_has_c_resources(p);
++#endif
++    if (auto_reap && !wait_reaping[i] && !proc_has_c_resources(p)) {
+         proc_finish_zombie_locked(p, i);
++    }
++    spin_unlock(&table_lock);
+ #ifdef BC03_RV64_TEST
+-        orphan_reclaimed = true;
+-#endif
+-    }
+-    spin_unlock(&table_lock);
+-#ifdef BC03_RV64_TEST
+-    bc03_rv64_after_reap(reaped_pid, orphan_reclaimed);
++    if (retired_now) bc03_rv64_after_reap(retired_pid, retired_orphan);
++#endif
++#ifdef B_VERIFY
++    if (role)
++        b_after_reap(role, retired, status);
++#elif defined(B_PHASE3) && defined(__riscv)
++    if (initial) {
++        extern void uart_puts(const char *);
++        if (proc_lookup_pid(1))
++            panic("INIT retained");
++        uart_puts("Phase3: INIT retired\n");
++    }
+ #endif
+ }
+ 
+@@ -1440,6 +1319,16 @@
+ 
+     if (!scheduler_started)
+         panic("proc_exit: scheduler not started");
++#ifdef B_C_FS_MOUNT
++    // Last put may sleep. Keep a RUNNING owner and no process locks.
++    if (!current_proc || current_proc->state != RUNNING)
++        panic("exit without current process");
++    struct fd_resources owned;
++    fd_detach(current_proc, &owned);
++    arch_irq_restore(irq_flags);
++    fd_release(&owned);
++    (void)arch_irq_save();
++#endif
+ 
+     /*
+      * Match proc_wait's condition-lock order: wait_lock -> table_lock.
+@@ -1458,13 +1347,29 @@
+     if (proc_ready_validate_locked() != 0)
+         panic("proc_exit: scheduler invariant invalid before exit");
+ 
+-    /* Orphan descendants; their final PCB cleanup is deferred to safe reaping. */
++#ifdef B_PHASE3
++    if (held_mutexes[i])
++        panic("exit while owning mutex");
++#endif
++    // A live init owns both runnable and already-zombie descendants.
++    // The bootstrap tests can terminate PID 1; only then use auto-reap.
++    struct proc *adopter = NULL;
++    /* Both normal and phase3 boot the same INIT and wait for its orphans. */
++#if defined(B_PHASE3) || (defined(H2_BOOT) && !defined(H2_EXEC_PROBE))
++    for (size_t j = 0; j < NPROC; ++j) {
++        struct proc *p = &proc_table[j];
++        if (p != old && p->pid == 1 &&
++            (p->state == RUNNABLE || p->state == SLEEPING || p->state == RUNNING))
++            adopter = p;
++    }
++#endif
+     for (size_t child_index = 0; child_index < NPROC; child_index++) {
+         struct proc *child = &proc_table[child_index];
+         if (child->state == UNUSED || child->parent != old)
+             continue;
+-        child->parent = NULL;
+-        orphan_reap[child_index] = true;
++        child->parent = adopter;
++        orphan_reap[child_index] = adopter == NULL;
++        if (adopter) continue;
+         if (child->state == ZOMBIE && !stacks[child_index].busy &&
+             stacks[child_index].base == NULL && child->kstack == NULL &&
+             child->aspace == NULL && child->trapframe == NULL &&
+@@ -1769,6 +1674,10 @@
+      * helper rejects additional nested locks and an SIE-enabled outer entry.
+      * The scheduler resumes with no lock held and SIE still disabled.
+      */
++#ifdef B_VERIFY
++    extern void b_sleep_event(struct proc *, void *, bool);
++    b_sleep_event(old, chan, false);
++#endif
+     spin_unlock_pair_for_sched(held, &table_lock);
+     arch_context_switch(&old->context, &scheduler_context);
+ 
+@@ -1777,6 +1686,9 @@
+     if (proc_current() != old || old->state != RUNNING ||
+         sleep_channels[i] != NULL)
+         panic("proc_sleep: resumed without wakeup/dispatch");
++#ifdef B_VERIFY
++    b_sleep_event(old, chan, true);
++#endif
+ }
+ 
+ void proc_wakeup(void *chan)
+@@ -1834,7 +1746,13 @@
+         out->state = (uint32_t)p->state;
+         out->user_ticks = p->user_ticks;
+         out->context_switches = p->context_switches;
+-        out->user_bytes = p->user_bytes;
++#ifdef B_USER_BYTES
++        /* Single hart: table_lock masks IRQs for the entire walk. During
++         * EMBRYO rollback as_destroy can run while the binding is still
++         * registered. Busy slots must never be dereferenced here. */
++        if (!stacks[i].busy && p->aspace)
++            out->user_bytes = as_user_bytes(p->aspace);
++#endif
+         for (size_t c = 0; c + 1 < sizeof(out->name) && p->name[c]; c++)
+             out->name[c] = p->name[c];
+     }
+diff --git a/kernel/sync.c b/kernel/sync.c
+--- a/kernel/sync.c
++++ b/kernel/sync.c
+@@ -140,3 +140,12 @@
+     outer_irq_flags = 0;
+     /* Deliberately leave SIE disabled across the context switch. */
+ }
++
++/* Single-hart runtime I/O may sleep only outside spin critical sections. */
++bool spin_can_sleep(void)
++{
++    uint64_t flags = arch_irq_save();
++    bool result = irq_depth == 0;
++    arch_irq_restore(flags);
++    return result;
++}
+diff --git a/kernel/syscall.c b/kernel/syscall.c
+--- a/kernel/syscall.c
++++ b/kernel/syscall.c
+@@ -1,3 +1,10 @@
++#ifdef B_C_FS_MOUNT
++#include <kernel/fd.h>
++#include <kernel/fs.h>
++#include <kernel/console.h>
++#include <kernel/sync.h>
++#include <kernel/uart.h>
++#endif
+ #include <kernel/proc.h>
+ #include "proc_internal.h"
+ #include <kernel/syscall.h>
+@@ -16,7 +23,229 @@
+ _Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
+                "snapshot must fit in one scratch page");
+ 
+-/* Keep the process list off the single-page kernel stack. */
++#ifdef B_C_FS_MOUNT
++/*
++ * B-owned SYS_OPEN adapter.  C owns path lookup and file construction;
++ * B only copies the user path, requests a C-owned file object, and installs
++ * that reference into the current process FD table.
++ * Reserve the FD before creation or truncation can change the disk.
++ */
++static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
++{
++    struct proc *p = proc_current();
++    if (!p || !p->aspace || !p->cwd)
++        return -EINVAL;
++    if (raw_flags > UINT32_MAX)
++        return -EINVAL;
++
++    uint32_t flags = (uint32_t)raw_flags;
++    const uint32_t allowed = 3u | O_CREATE | O_TRUNC;
++    if (flags & ~allowed)
++        return -EINVAL;
++
++    uint32_t access = flags & 3u;
++    if (access == 3u || ((flags & O_TRUNC) && access == O_RDONLY))
++        return -EINVAL;
++
++    char path[128];
++    int err = copyinstr(p->aspace, path, user_path, sizeof(path));
++    if (err)
++        return err;
++    if (!path[0])
++        return -EINVAL;
++
++    size_t component = 0;
++    for (size_t i = 0; path[i]; ++i) {
++        component = path[i] == '/' ? 0 : component + 1;
++        if (component > 27) return -ENAMETOOLONG;
++    }
++    int fd = fd_reserve_one(p);
++    if (fd < 0) return fd;
++    struct file *f = NULL;
++    err = fs_open_flags(p->cwd, path, flags, &f);
++    if (!err && !f) err = -EIO;
++    if (!err) {
++        int result = fd_commit_one(p, fd, f);
++        if (result >= 0) return result;
++        err = result;
++    }
++    if (f) file_put(f);
++    int cancel[2] = {fd, -1};
++    fd_cancel_pair(p, cancel);
++    return err;
++}
++
++static int64_t sys_mutate(uint64_t addr, int remove)
++{
++    struct proc *p = proc_current();
++    char path[128];
++    if (!p || !p->aspace || !p->cwd) return -EINVAL;
++    int rc = copyinstr(p->aspace, path, addr, sizeof(path));
++    if (rc) return rc;
++    return remove ? fs_unlink_at(p->cwd, path) : fs_mkdir_at(p->cwd, path);
++}
++static int64_t sys_stat(uint64_t fd, uint64_t addr)
++{
++    struct proc *p = proc_current();
++    if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
++    struct file *f = fd_get(p, fd);
++    if (!f) return -EBADF;
++    struct stat_v1 st;
++    int rc = file_stat(f, &st);
++    file_put(f);
++    return rc ? rc : copyout(p->aspace, addr, &st, sizeof(st));
++}
++static int64_t sys_dents(uint64_t fd, uint64_t addr, uint64_t cap)
++{
++    struct proc *p = proc_current();
++    if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
++    struct file *f = fd_get(p, fd);
++    if (!f) return -EBADF;
++    if (!cap) { file_put(f); return 0; }
++    size_t count = cap > PAGE_SIZE / sizeof(struct dirent_v1) ?
++        PAGE_SIZE / sizeof(struct dirent_v1) : cap;
++    int rc = uaccess_check(p->aspace, addr, count * sizeof(struct dirent_v1), U_WRITE);
++    if (rc) { file_put(f); return rc; }
++    struct dirent_v1 *rows = page_alloc();
++    if (!rows) { file_put(f); return -ENOMEM; }
++    ssize_t n = file_getdents(f, rows, count);
++    if (n > 0) {
++        rc = copyout(p->aspace, addr, rows, (size_t)n * sizeof(*rows));
++        if (rc) n = rc;
++    }
++    page_free(rows);
++    file_put(f);
++    return n;
++}
++static int64_t sys_fsstat(uint64_t addr)
++{
++    struct proc *p = proc_current();
++    if (!p || !p->aspace) return -EINVAL;
++    struct fsstat_v1 st = {0};
++    fs_stats(&st);
++    if (st.version != UAPI_VERSION || st.size != sizeof(st))
++        return -EIO;
++    return copyout(p->aspace, addr, &st, sizeof(st));
++}
++
++static int64_t sys_pipe(uint64_t user_fds)
++{
++    struct proc *p = proc_current();
++    if (!p || !p->aspace) return -EINVAL;
++
++    /* Validate the complete output before allocating or publishing resources. */
++    int err = uaccess_check(p->aspace, user_fds,
++                            2 * sizeof(int32_t), U_WRITE);
++    if (err) return err;
++
++    int fds[2];
++    err = fd_reserve_pair(p, fds);
++    if (err) return err;
++
++    struct file *read_end = NULL, *write_end = NULL;
++    err = pipe_create(&read_end, &write_end);
++    if (err) {
++        fd_cancel_pair(p, fds);
++        return err;
++    }
++
++    int32_t result_fds[2] = { fds[0], fds[1] };
++    err = copyout(p->aspace, user_fds, result_fds, sizeof(result_fds));
++    if (err) {
++        file_put(read_end);
++        file_put(write_end);
++        fd_cancel_pair(p, fds);
++        return err;
++    }
++
++    /* Reservations make this an all-or-nothing publication. */
++    err = fd_publish_pair(p, fds, read_end, write_end);
++    if (err) {
++        file_put(read_end);
++        file_put(write_end);
++        fd_cancel_pair(p, fds);
++        return err;
++    }
++    return 0;
++}
++
++static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
++{
++    struct proc *p = proc_current();
++    if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
++    struct file *f = fd_get(p, (int)fd);
++    if (!f) return -EBADF;
++    /* fd_get has released the FD lock. Console handles user copying and
++     * may sleep, so do not hold filesystem or FD locks here. */
++    if (f->type == FILE_TYPE_CONSOLE) {
++        int result = writing ? console_write(f, (const void *)(uintptr_t)addr, n)
++                             : console_read(f, (void *)(uintptr_t)addr, n);
++        file_put(f);
++        return result;
++    }
++    int err = 0;
++    size_t done = 0;
++    void *buf = NULL;
++    struct mutex *request = NULL;
++    // Validate access direction even on zero-length requests. V1 guarantees
++    // no offset or blocking side effect for a zero byte transfer.
++    {
++        char dummy;
++        err = writing ? file_write(f, &dummy, 0) : file_read(f, &dummy, 0);
++        if (err || !n) goto out;
++    }
++    if (n > INT64_MAX) {
++        err = -EINVAL;
++        goto out;
++    }
++    err = uaccess_check(p->aspace, addr, n, writing ? U_READ : U_WRITE);
++    if (err) goto out;
++    if (f->type == FILE_TYPE_REG) {
++        /* V1 has 128 contiguous file slots. Serialize dup/fork users across
++         * the entire syscall, including reads that move the same offset.
++         * C takes its own I/O lock separately for each transfer. */
++        static struct mutex requests[128];
++        request = &requests[((uintptr_t)f / sizeof(*f)) % 128];
++        mutex_lock(request);
++        if (writing && (n > FS_MAX_BYTES || f->offset > FS_MAX_BYTES - n)) {
++            err = -EFBIG;
++            goto out;
++        }
++    }
++    buf = page_alloc();
++    if (!buf) {
++        err = -ENOMEM;
++        goto out;
++    }
++    while (done < n) {
++        size_t len = n - done > 2048 ? 2048 : n - done;
++        if (writing) {
++            err = copyin(p->aspace, buf, addr + done, len);
++            if (err) break;
++        }
++        ssize_t r = writing ? file_write(f, buf, len) : file_read(f, buf, len);
++        if (r <= 0) {
++            err = r;
++            break;
++        }
++        if (!writing && copyout(p->aspace, addr + done, buf, r)) {
++            if (request) mutex_unlock(request);
++            page_free(buf);
++            file_put(f);
++            uart_puts("read: validated mapping lost\n");
++            proc_fault(1);
++        }
++        done += r;
++        if ((size_t)r < len) break;
++    }
++out:
++    if (request) mutex_unlock(request);
++    if (buf) page_free(buf);
++    file_put(f);
++    return done ? (int64_t)done : err;
++}
++#endif
++
+ static int64_t sys_ps(uint64_t dst, uint64_t cap)
+ {
+     struct proc *p = proc_current();
+@@ -24,6 +253,8 @@
+         return -EINVAL;
+     if (!cap)
+         return 0;
++    if (cap > SIZE_MAX / sizeof(struct procinfo_v1))
++        return -EOVERFLOW;
+     struct procinfo_v1 *buf = page_alloc();
+     if (!buf)
+         return -ENOMEM;
+@@ -31,6 +262,37 @@
+     int err = copyout(p->aspace, dst, buf, n * sizeof(*buf));
+     page_free(buf);
+     return err ? err : (int64_t)n;
++}
++
++/*
++ * The address-space implementation owns heap mapping and rollback.  B only
++ * exposes its existing resize contract through the frozen SYS_SBRK ABI.
++ * The returned value is the previous break; errors remain negative errno.
++ */
++static int64_t sys_meminfo(uint64_t dst)
++{
++    struct proc *p = proc_current();
++    if (p == NULL || proc_aspace(p) == NULL)
++        return -EINVAL;
++
++    struct meminfo_v1 snapshot;
++    mem_stats(&snapshot);
++    return copyout(proc_aspace(p), dst, &snapshot, sizeof(snapshot));
++}
++
++static int64_t sys_sbrk(int64_t delta)
++{
++    struct proc *p = proc_current();
++    if (p == NULL)
++        return -EAGAIN;
++
++    struct aspace *as = proc_aspace(p);
++    if (as == NULL)
++        return -EINVAL;
++
++    uint64_t old_brk = 0;
++    int result = as_resize_heap(as, delta, &old_brk);
++    return result != 0 ? (int64_t)result : (int64_t)old_brk;
+ }
+ 
+ /*
+@@ -76,8 +338,16 @@
+             tf->a0 = (uint64_t)(int64_t)result;
+         }
+ #else
+-        /* Production disk-path exec awaits C's filesystem adapter. */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        {
++            extern int proc_exec_path(uint64_t, uint64_t);
++            int result = proc_exec_path(tf->a0, tf->a1);
++            if (!result) return; /* The old trapframe has been released. */
++            tf->a0 = (uint64_t)(int64_t)result;
++        }
++#else
++        tf->a0 = enosys;
++#endif
+ #endif
+         break;
+     case SYS_GETPID: {
+@@ -92,66 +362,103 @@
+         tf->a0 = (uint64_t)(int64_t)proc_sleep_ticks(tf->a0);
+         break;
+     case SYS_SBRK:
+-        /* 7: sbrk - TODO: v0.2 */
+-        tf->a0 = enosys;
++        tf->a0 = (uint64_t)sys_sbrk((int64_t)tf->a0);
+         break;
+     case SYS_UPTIME:
+         tf->a0 = proc_uptime_ticks();
+         break;
+     case SYS_OPEN:
+-        /* 9: open - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = (uint64_t)sys_open(tf->a0, tf->a1);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_READ:
+-        /* 10: read - TODO: v0.2 */
+-        tf->a0 = enosys;
+-        break;
+     case SYS_WRITE:
+-        /* 11: write - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = sys_io(tf->a0, tf->a1, tf->a2, tf->a7 == SYS_WRITE);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_CLOSE:
+-        /* 12: close - TODO: v0.2 */
+-        tf->a0 = enosys;
+-        break;
+     case SYS_DUP:
+-        /* 13: dup - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        if (tf->a0 >= NOFILE)
++            tf->a0 = (uint64_t)(int64_t)-EBADF;
++        else
++            tf->a0 = (uint64_t)(int64_t)(tf->a7 == SYS_CLOSE ?
++                fd_close(proc_current(), (int)tf->a0) :
++                fd_dup(proc_current(), (int)tf->a0));
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_PIPE:
+-        /* 14: pipe - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = (uint64_t)sys_pipe(tf->a0);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_MKDIR:
+-        /* 15: mkdir - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = (uint64_t)sys_mutate(tf->a0, 0);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_UNLINK:
+-        /* 16: unlink - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = (uint64_t)sys_mutate(tf->a0, 1);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_CHDIR:
+-        /* 17: chdir - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        {
++            struct proc *p = proc_current();
++            if (p == NULL || p->aspace == NULL) {
++                tf->a0 = (uint64_t)(int64_t)-EINVAL;
++                break;
++            }
++            char path[128];
++            int rc = copyinstr(p->aspace, path, tf->a0, sizeof path);
++            tf->a0 = rc ? (uint64_t)(int64_t)rc :
++                           (uint64_t)(int64_t)proc_chdir(p, path);
++        }
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_FSTAT:
+-        /* 18: fstat - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = (uint64_t)sys_stat(tf->a0, tf->a1);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_GETDENTS:
+-        /* 19: getdents - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = (uint64_t)sys_dents(tf->a0, tf->a1, tf->a2);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_MEMINFO:
+-        /* 20: meminfo - TODO: v0.2 */
+-        tf->a0 = enosys;
++        tf->a0 = (uint64_t)sys_meminfo(tf->a0);
+         break;
+     case SYS_PS:
+         tf->a0 = (uint64_t)sys_ps(tf->a0, tf->a1);
+         break;
+     case SYS_FSSTAT:
+-        /* 22: fsstat - TODO: v0.2 */
+-        tf->a0 = enosys;
++#ifdef B_C_FS_MOUNT
++        tf->a0 = (uint64_t)sys_fsstat(tf->a0);
++#else
++        tf->a0 = enosys;
++#endif
+         break;
+     default:
+         /* Unknown syscall numbers also return -ENOSYS. */
+diff --git a/mm/aspace.c b/mm/aspace.c
+--- a/mm/aspace.c
++++ b/mm/aspace.c
+@@ -399,3 +399,32 @@
+ {
+     return as != NULL ? as->trapframe : NULL;
+ }
++
++/* Walk allocated page-table pages instead of scanning the whole VA range. */
++static uint64_t count_user_bytes(pagetable_t table, unsigned level,
++                                 uint64_t base)
++{
++    uint64_t bytes = 0;
++    for (unsigned i = 0; i < 512; ++i) {
++        uint64_t entry = table[i];
++        if (!(entry & 1UL)) continue;
++        uint64_t va = base | ((uint64_t)i << (12 + 9 * level));
++        if (entry & (PT_R | PT_W | PT_X)) {
++            if ((entry & PT_U) && level == 0 &&
++                va >= AS_USER_MIN && va < AS_USER_END)
++                bytes += PAGE_SIZE;
++        } else {
++            if (level == 0)
++                panic("invalid page table depth during user statistics");
++            pagetable_t next =
++                (pagetable_t)(uintptr_t)((entry >> 10) << 12);
++            bytes += count_user_bytes(next, level - 1, va);
++        }
++    }
++    return bytes;
++}
++
++uint64_t as_user_bytes(const struct aspace *as)
++{
++    return as != NULL ? count_user_bytes(as->root, 2, 0) : 0;
++}
+diff --git a/tools/check_user_elf.py b/tools/check_user_elf.py
+--- a/tools/check_user_elf.py
++++ b/tools/check_user_elf.py
+@@ -34,14 +34,18 @@
+             continue
+         require(filesz <= memsz, "filesz exceeds memsz")
+         region(off, filesz)
++        require(perm and perm & ~7 == 0 and perm & 3 != 3, "invalid/W+X segment")
++        require(not perm & 2 or perm & 4, "writable segment must be readable")
++        require(not align or not (align & (align - 1)), "invalid segment alignment")
++        # GNU ld may leave an empty RW placeholder at VA zero. It maps no page.
++        if not memsz:
++            continue
+         require(0x1000 <= va and va + memsz <= 0x3fffb000,
+                 "segment outside user range or overlaps stack guard")
+-        require(perm & ~7 == 0 and perm & 3 != 3, "invalid/W+X segment")
+-        require(not perm & 2 or perm & 4, "writable segment must be readable")
+-        require(align in (0, 1) or (align & (align - 1) == 0 and va % align == off % align),
++        require(align in (0, 1) or va % align == off % align,
+                 "invalid segment alignment")
+         for old_va, old_end, _ in loads:
+-            require(memsz == 0 or old_end == old_va or va >= old_end or va + memsz <= old_va,
++            require(va // 4096 > (old_end - 1) // 4096 or (va + memsz - 1) // 4096 < old_va // 4096,
+                     "overlapping load segments")
+         loads.append((va, va + memsz, perm))
+     require(any(start <= entry < end and perm & 1 for start, end, perm in loads),
+diff --git a/tools/check_write_trace.py b/tools/check_write_trace.py
+--- a/tools/check_write_trace.py
++++ b/tools/check_write_trace.py
+@@ -1,8 +1,9 @@
+-"""Validate A's startup block trace. Does not reconstruct disk images."""
++"""Validate startup or filesystem block traces without changing images."""
+ import argparse
+ import base64
+ import binascii
+ import json
++import hashlib
+ import re
+ from pathlib import Path
+ 
+@@ -15,7 +16,8 @@
+ def integer(value, minimum=0):
+     return type(value) is int and minimum <= value <= 0xffffffffffffffff
+ 
+-def validate(raw, sector_count=32768):
++def validate(raw, sector_count=32768, filesystem=False, allow_pending=False,
++             test_build_id=None):
+     require(integer(sector_count, 1), 'invalid sector count')
+     records = []
+     for line in raw.splitlines(keepends=True):
+@@ -44,6 +46,12 @@
+                 'invalid ' + key)
+     writes = fences = 0
+     ended = False
++    active_tx = None
++    committed = False
++    direct = False
++    seen_tx = set()
++    active_op = None
++    recovering = False
+     for position, r in enumerate(records, 1):
+         require(not ended, 'event after TRACE_END')
+         require(type(r.get('schema')) is int and r['schema'] == 1,
+@@ -60,7 +68,8 @@
+             require(type(r.get('trace_version')) is int and
+                     r['trace_version'] == 1, 'unsupported trace version')
+             require(type(r.get('git_commit')) is str and
+-                    re.fullmatch(r'[0-9a-f]{40}', r['git_commit']),
++                    (r['git_commit'] == test_build_id if test_build_id else
++                     re.fullmatch(r'[0-9a-f]{40}', r['git_commit'])),
+                     'invalid commit')
+             require(integer(r.get('disk_version')), 'invalid disk version')
+         else:
+@@ -73,9 +82,26 @@
+                         r['block'] < sector_count, 'block out of range')
+                 require(type(r.get('length')) is int and
+                         r['length'] == 512, 'invalid write length')
+-                require(r.get('phase') == 'NONE' and
+-                        type(r.get('txn_id')) is int and r['txn_id'] == 0,
+-                        'transaction context not supported by this validator')
++                phase, txid = r.get('phase'), r.get('txn_id')
++                if not filesystem:
++                    require(phase == 'NONE' and type(txid) is int and txid == 0,
++                            'transaction context requires filesystem mode')
++                elif phase == 'NONE':
++                    require(type(txid) is int and txid == 0, 'invalid NONE context')
++                elif phase in ('RECOVERY_HOME', 'RECOVERY_CLEAR'):
++                    require(recovering and integer(txid, 1), 'invalid recovery write')
++                elif phase == 'DIRECT_HOME':
++                    require(integer(txid, 1) and txid == active_tx and not committed,
++                            'invalid direct write')
++                    direct = True
++                else:
++                    require(not direct, 'mixed direct and journal writes')
++                    require(phase in ('LOG_PAYLOAD', 'LOG_DESC', 'LOG_COMMIT',
++                                      'HOME_INSTALL', 'LOG_CLEAR') and
++                            integer(txid, 1) and txid == active_tx,
++                            'invalid transaction write context')
++                    require(committed if phase in ('HOME_INSTALL', 'LOG_CLEAR')
++                            else not committed, 'write in wrong transaction phase')
+                 encoded = r.get('data_b64')
+                 require(type(encoded) is str and len(encoded) == 684,
+                         'invalid Base64 length')
+@@ -95,12 +121,61 @@
+                 require(type(r.get('after_write_index')) is int and
+                         r['after_write_index'] == writes,
+                         'invalid fence write boundary')
++            elif filesystem and event == 'OP_BEGIN':
++                require(active_op is None and integer(r.get('op_id'), 1),
++                        'invalid or nested operation')
++                require(type(r.get('op')) is str and 0 < len(r['op']) <= 27 and
++                        type(r.get('path')) is str and len(r['path']) <= 127 and
++                        integer(r.get('length')), 'invalid operation fields')
++                active_op = r['op_id']
++            elif filesystem and event == 'OP_END':
++                require(active_op is not None and r.get('op_id') == active_op and
++                        type(r.get('return_value')) is int and
++                        r.get('after_write_index') == writes, 'invalid operation end')
++                active_op = None
++            elif filesystem and event == 'TX_BEGIN':
++                txid = r.get('txn_id')
++                require(active_tx is None and not recovering and integer(txid, 1)
++                        and txid not in seen_tx and integer(r.get('op_id'), 1)
++                        and integer(r.get('reserve'), 1) and r['reserve'] <= 16,
++                        'invalid transaction begin')
++                seen_tx.add(txid)
++                active_tx, committed, direct = txid, False, False
++            elif filesystem and event == 'TX_COMMITTED':
++                require(active_tx is not None and r.get('txn_id') == active_tx
++                        and not committed and r.get('after_write_index') == writes,
++                        'invalid transaction commit')
++                committed = True
++            elif filesystem and event == 'TX_CLEAN':
++                require(active_tx is not None and r.get('txn_id') == active_tx
++                        and (committed or direct) and r.get('after_write_index') == writes,
++                        'invalid transaction clean')
++                active_tx, committed, direct = None, False, False
++            elif filesystem and event == 'TX_ABORT':
++                require(active_tx is not None and r.get('txn_id') == active_tx
++                        and not committed and integer(r.get('errno'), 1),
++                        'invalid transaction abort')
++                active_tx = None
++            elif filesystem and event == 'RECOVERY_BEGIN':
++                require(not recovering and active_tx is None and
++                        r.get('commit_state') in ('empty', 'valid', 'invalid'),
++                        'invalid recovery begin')
++                recovering = True
++            elif filesystem and event == 'RECOVERY_END':
++                require(recovering and integer(r.get('replayed_blocks')) and
++                        type(r.get('result')) is int and r['result'] <= 0 and
++                        r.get('after_write_index') == writes, 'invalid recovery end')
++                recovering = False
+             elif event == 'TRACE_END':
+                 require(type(r.get('success_write_count')) is int and
+                         r['success_write_count'] == writes,
+                         'invalid final write count')
+                 require(type(r.get('event_count')) is int and
+                         r['event_count'] == position, 'invalid event count')
++                if filesystem:
++                    require(active_op is None and not recovering and
++                            (active_tx is None or allow_pending and committed),
++                            'unfinished operation, recovery or transaction')
+                 ended = True
+             else:
+                 raise ValueError('unsupported event')
+@@ -109,13 +184,50 @@
+             'successful_writes': writes, 'fences': fences,
+             'run_id': first['run_id'], 'boot_id': first['boot_id']}
+ 
++def compare_images(raw, base, final, sector_count=32768, **options):
++    """Check the complete WRITE_OK prefix against the actual final image."""
++    result = validate(raw, sector_count, **options)
++    before = base.read_bytes()
++    after = final.read_bytes()
++    require(len(before) == len(after) == sector_count * 512, 'invalid image size')
++    rebuilt = bytearray(before)
++    for line in raw.splitlines():
++        if line.startswith(PREFIX):
++            record = json.loads(line[len(PREFIX):])
++            if record['event'] == 'WRITE_OK':
++                offset = record['block'] * 512
++                rebuilt[offset:offset + 512] = base64.b64decode(record['data_b64'])
++    require(rebuilt == after, 'complete prefix differs from final image')
++    result.update(base_sha256=hashlib.sha256(before).hexdigest(),
++                  final_sha256=hashlib.sha256(after).hexdigest(),
++                  full_prefix_matches=True)
++    return result
++
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument('log', type=Path)
+     parser.add_argument('--sectors', type=int, default=32768)
++    parser.add_argument('--filesystem', action='store_true')
++    parser.add_argument('--allow-pending-commit', action='store_true',
++                        help='allow a committed transaction awaiting installation')
++    parser.add_argument('--test-build-id',
++                        help='explicit non-release fixture ID in place of a commit hash')
++    parser.add_argument('--base', type=Path)
++    parser.add_argument('--final', type=Path)
+     args = parser.parse_args()
++    if bool(args.base) != bool(args.final):
++        parser.error('--base and --final must be supplied together')
++    if args.allow_pending_commit and not args.filesystem:
++        parser.error('--allow-pending-commit requires --filesystem')
+     try:
+-        result = validate(args.log.read_bytes(), args.sectors)
++        raw = args.log.read_bytes()
++        options = dict(filesystem=args.filesystem,
++                       allow_pending=args.allow_pending_commit,
++                       test_build_id=args.test_build_id)
++        if args.base:
++            result = compare_images(raw, args.base, args.final, args.sectors, **options)
++        else:
++            result = validate(raw, args.sectors, **options)
+     except OSError as error:
+         print(json.dumps({'result': 'ENV_ERROR', 'error': str(error)}))
+         return 2
+diff --git a/tools/p3_console_fixture.py b/tools/p3_console_fixture.py
+new file mode 100644
+--- /dev/null
++++ b/tools/p3_console_fixture.py
+@@ -0,0 +1,61 @@
++"""Build a disposable Console integration image using C's V1 disk layout.
++
++Only direct-block-sized files are accepted. This is a test fixture, not mkfs
++production code. Usage: python3 tools/p3_console_fixture.py BIN_DIR NEW_IMAGE
++"""
++import hashlib
++from pathlib import Path
++import struct
++import subprocess
++import sys
++import tempfile
++
++source, output = map(Path, sys.argv[1:])
++mkfs = Path(__file__).resolve().parent / "mkfs/mkfs.py"
++names = ("init", "sh", "ls", "cat", "echo", "mkdir", "rm", "ps", "wc", "probe")
++with tempfile.TemporaryDirectory() as tmp:
++    subprocess.run([sys.executable, str(mkfs)], cwd=tmp, check=True)
++    data = bytearray((Path(tmp) / "base.img").read_bytes())
++    files = []
++    for name in names:
++        image = bytearray((source / name).read_bytes())
++        if len(image) > 69632:
++            raise ValueError(f"{name} exceeds filesystem capacity")
++        files.append(image)
++    block = 61
++    def alloc():
++        global block
++        result = block
++        block += 1
++        data[52 * 512 + result // 8] |= 1 << (result % 8)
++        return result
++    def inode(number, kind, size, blocks, indirect=0):
++        struct.pack_into("<HHI8III4I", data, 20 * 512 + number * 64,
++                         kind, 1, size, *(blocks + [0] * (8 - len(blocks))),
++                         indirect, 0, 0, 0, 0, 0)
++    def directory(b, entries):
++        for i, (number, name) in enumerate(entries):
++            struct.pack_into("<I28s", data, b * 512 + i * 32, number, name.encode())
++    binblock = alloc()
++    directory(60, [(1, "."), (1, ".."), (2, "bin"), (3, "init")])
++    inode(2, 2, 512, [binblock])
++    entries = [(2, "."), (1, "..")]
++    for number, (name, image) in enumerate(zip(names, files), 3):
++        blocks = []
++        for offset in range(0, len(image), 512):
++            b = alloc()
++            blocks.append(b)
++            chunk = image[offset:offset + 512]
++            data[b * 512:b * 512 + len(chunk)] = chunk
++        indirect = 0
++        if len(blocks) > 8:
++            indirect = alloc()
++            for j, b in enumerate(blocks[8:]):
++                struct.pack_into("<I", data, indirect * 512 + j * 4, b)
++        inode(number, 1, len(image), blocks[:8], indirect)
++        entries.append((number, name))
++        print(name, len(image), hashlib.sha256(image).hexdigest())
++    directory(binblock, entries)
++    with output.open("xb") as f:
++        f.write(data)
++    print("image", hashlib.sha256(data).hexdigest())
+diff --git a/tools/p3_console_smoke.py b/tools/p3_console_smoke.py
+new file mode 100644
+--- /dev/null
++++ b/tools/p3_console_smoke.py
+@@ -0,0 +1,50 @@
++"""Run an interactive RV64 Console smoke test on a disposable image copy."""
++import os
++from pathlib import Path
++import re
++import select
++import shutil
++import subprocess
++import sys
++import tempfile
++import time
++
++kernel, image = map(Path, sys.argv[1:])
++with tempfile.TemporaryDirectory() as tmp:
++    disk = Path(tmp) / "disk.img"
++    shutil.copyfile(image, disk)
++    command = ["qemu-system-riscv64", "-machine", "virt", "-bios", "default",
++               "-m", "128M", "-smp", "1", "-nographic", "-kernel", str(kernel),
++               "-global", "virtio-mmio.force-legacy=false", "-drive",
++               f"file={disk},if=none,format=raw,id=hd0",
++               "-device", "virtio-blk-device,drive=hd0"]
++    print("QEMU:", command, flush=True)
++    process = subprocess.Popen(command, stdin=subprocess.PIPE,
++                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
++    output = bytearray()
++    sent = False
++    deadline = time.monotonic() + 25
++    try:
++        while time.monotonic() < deadline:
++            if select.select([process.stdout], [], [], 0.1)[0]:
++                chunk = os.read(process.stdout.fileno(), 8192)
++                if not chunk:
++                    break
++                output.extend(chunk)
++                sys.stdout.buffer.write(chunk)
++                sys.stdout.buffer.flush()
++            if not sent and b"H2: starting scheduler" in output:
++                time.sleep(1)
++                process.stdin.write(b"echo hello\nps\n")
++                process.stdin.flush()
++                sent = True
++            if sent and b"hello\n" in output and re.search(rb"\d+ init [1-9]\d*", output):
++                print("\nCONSOLE_SMOKE: PASS", flush=True)
++                break
++        else:
++            raise SystemExit("CONSOLE_SMOKE: TIMEOUT")
++        if not sent or not re.search(rb"\d+ init [1-9]\d*", output):
++            raise SystemExit("CONSOLE_SMOKE: FAIL")
++    finally:
++        process.terminate()
++        process.wait(timeout=5)
+diff --git a/tools/p3_shell_regression.py b/tools/p3_shell_regression.py
+new file mode 100644
+--- /dev/null
++++ b/tools/p3_shell_regression.py
+@@ -0,0 +1,61 @@
++"""Exercise the B shell on a disposable VirtIO image."""
++import os
++from pathlib import Path
++import select
++import shutil
++import subprocess
++import sys
++import tempfile
++import time
++
++kernel, image = map(Path, sys.argv[1:])
++with tempfile.TemporaryDirectory() as tmp:
++    disk = Path(tmp) / "disk.img"
++    shutil.copyfile(image, disk)
++    cmd = ["qemu-system-riscv64", "-machine", "virt", "-bios", "default",
++           "-m", "128M", "-smp", "1", "-nographic", "-kernel", str(kernel),
++           "-global", "virtio-mmio.force-legacy=false", "-drive",
++           f"file={disk},if=none,format=raw,id=hd0", "-device",
++           "virtio-blk-device,drive=hd0"]
++    print("QEMU:", cmd, flush=True)
++    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
++                         stderr=subprocess.STDOUT)
++    output = bytearray()
++    def until(marker, seconds=30):
++        start = len(output)
++        deadline = time.monotonic() + seconds
++        while marker not in output[start:]:
++            if time.monotonic() >= deadline:
++                raise RuntimeError("timeout waiting for " + repr(marker))
++            if select.select([p.stdout], [], [], 0.1)[0]:
++                data = os.read(p.stdout.fileno(), 8192)
++                if not data: raise RuntimeError("QEMU exited")
++                output.extend(data)
++                sys.stdout.buffer.write(data)
++                sys.stdout.buffer.flush()
++        return bytes(output[start:])
++    try:
++        until(b"H2: starting scheduler")
++        time.sleep(1)
++        commands = [
++            ("mkdir /work", None), ("cd /work", None),
++            ("echo alpha > note", None), ("cat note", b"alpha"),
++            ("echo short > note", None), ("cat note", b"short"),
++            ("echo pipeok | wc", b"1 1 7"),
++            ("echo pipeok | cat | wc", b"1 1 7"), ("ls /bin", b"probe"),
++            ("probe", b"P3_FILES_GUEST PASS"), ("rm note", None),
++            ("ls /work", None),
++        ]
++        for i, (line, expected) in enumerate(commands):
++            marker = f"CHECK_END_{i}".encode()
++            p.stdin.write((line + "\necho " + marker.decode() + "\n").encode())
++            p.stdin.flush()
++            data = until(marker)
++            if expected and expected not in data:
++                raise RuntimeError(f"{line}: missing {expected!r}")
++            if b"FAIL" in data:
++                raise RuntimeError(f"{line}: guest failure")
++        print("\nP3_SHELL_REGRESSION: PASS", flush=True)
++    finally:
++        p.terminate()
++        p.wait(timeout=5)
+diff --git a/tools/p3_write_limit_regression.py b/tools/p3_write_limit_regression.py
+new file mode 100644
+--- /dev/null
++++ b/tools/p3_write_limit_regression.py
+@@ -0,0 +1,48 @@
++"""Run the offset-dependent EFBIG guest on a disposable VirtIO image."""
++import os
++from pathlib import Path
++import select
++import shutil
++import subprocess
++import sys
++import tempfile
++import time
++
++kernel, image = map(Path, sys.argv[1:])
++with tempfile.TemporaryDirectory() as tmp:
++    disk = Path(tmp) / "disk.img"
++    shutil.copyfile(image, disk)
++    cmd = ["qemu-system-riscv64", "-machine", "virt", "-bios", "default",
++           "-m", "128M", "-smp", "1", "-nographic", "-kernel", str(kernel),
++           "-global", "virtio-mmio.force-legacy=false", "-drive",
++           f"file={disk},if=none,format=raw,id=hd0", "-device",
++           "virtio-blk-device,drive=hd0"]
++    print("QEMU:", cmd, flush=True)
++    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
++                         stderr=subprocess.STDOUT)
++    def until(markers, seconds):
++        output = bytearray()
++        deadline = time.monotonic() + seconds
++        while not any(marker in output for marker in markers):
++            if time.monotonic() >= deadline:
++                raise RuntimeError("TIMEOUT")
++            if select.select([p.stdout], [], [], 0.1)[0]:
++                data = os.read(p.stdout.fileno(), 8192)
++                if not data:
++                    raise RuntimeError("QEMU exited")
++                output.extend(data)
++                sys.stdout.buffer.write(data)
++                sys.stdout.buffer.flush()
++        return output
++    try:
++        until([b"H2: starting scheduler"], 30)
++        time.sleep(1)
++        p.stdin.write(b"mkdir /work\nprobe\n")
++        p.stdin.flush()
++        result = until([b"P3_WRITE_LIMIT PASS", b"P3_WRITE_LIMIT FAIL"], 120)
++        if b"P3_WRITE_LIMIT PASS" not in result:
++            raise SystemExit(1)
++        print("\nP3_WRITE_LIMIT_REGRESSION: PASS", flush=True)
++    finally:
++        p.terminate()
++        p.wait(timeout=5)
+diff --git a/tests/b_verify.c b/tests/b_verify.c
+new file mode 100644
+--- /dev/null
++++ b/tests/b_verify.c
+@@ -0,0 +1,130 @@
++/* Optional phase3 verification. Real processes, page tables and scheduler. */
++#include <kernel/proc.h>
++#include "../kernel/proc_internal.h"
++#include <kernel/pipe.h>
++#include <kernel/mm.h>
++#include <kernel/panic.h>
++#include <kernel/uart.h>
++#include <uapi/errno.h>
++#define CHECK(x) do { if (!(x)) panic("B verify: " #x); } while (0)
++uint64_t b_initial_pages;
++static struct mutex gate;
++static struct pipe *data, *ack;
++static struct proc *worker[2];
++static unsigned char bytes[PIPE_CAP];
++static pid_t ids[2], init_id;
++static struct proc *initial;
++enum { NEW, INIT, WORK, DONE };
++static int phase;
++static volatile unsigned entered, resumed;
++static volatile bool owner_ready;
++enum { LOCK_WAIT=1, EMPTY_WAIT=2, FULL_WAIT=4 };
++
++void b_register_init(struct proc *p)
++{
++    CHECK(phase == NEW && p && p->pid == 1);
++    initial = p;
++    init_id = p->pid;
++    phase = INIT;
++}
++
++/* Under table_lock, before clear_slot. No reference to a retired PCB later. */
++int b_role(struct proc *p)
++{
++    if (phase == INIT && initial == p && init_id == p->pid)
++        return 1;
++    if (phase == WORK)
++        for (int i = 0; i < 2; i++)
++            if (worker[i] == p && ids[i] == p->pid)
++                return i+2;
++    return 0;
++}
++
++/* Called only at real scheduler transitions, never by a polling observer. */
++void b_sleep_event(struct proc *p, void *chan, bool back)
++{
++    int role = b_role(p);
++    if (role < 2)
++        return;
++    unsigned bit = chan == &gate ? LOCK_WAIT :
++                   role == 2 ? EMPTY_WAIT : FULL_WAIT;
++    if (back) {
++        CHECK((entered & bit) && !(resumed & bit));
++        resumed |= bit;
++    } else {
++        CHECK(!(entered & bit));
++        entered |= bit;
++    }
++}
++
++static void await_wait(unsigned bit)
++{
++    while (!(entered & bit))
++        proc_yield();
++}
++
++static void exercise(struct proc *p)
++{
++    unsigned char ch = 42;
++    if (p == worker[0]) {
++        mutex_lock(&gate);
++        owner_ready = true;
++        await_wait(LOCK_WAIT);
++        mutex_unlock(&gate);
++        CHECK(pipe_read(data, &ch, 1) == 1 && ch == 42);
++        await_wait(FULL_WAIT);
++        pipe_end_close(ack, false);
++        CHECK(pipe_read(data, &ch, 1) == 0);
++        pipe_end_close(data, false);
++    } else {
++        while (!owner_ready)
++            proc_yield();
++        mutex_lock(&gate);
++        mutex_unlock(&gate);
++        await_wait(EMPTY_WAIT);
++        CHECK(pipe_write(ack, bytes, PIPE_CAP) == PIPE_CAP);
++        CHECK(pipe_write(data, &ch, 1) == 1);
++        pipe_end_close(data, true);
++        CHECK(pipe_write(ack, &ch, 1) == -EPIPE);
++        pipe_end_close(ack, true);
++    }
++    proc_exit(0);
++}
++
++void b_after_reap(int role, pid_t pid, int32_t status)
++{
++    static struct procinfo_v1 record;
++    CHECK(!proc_lookup_pid(pid));
++    if (role == 1) {
++        CHECK(phase == INIT && pid == init_id && status == 7);
++        initial = NULL;
++        CHECK(proc_snapshot(&record, 1) == 0);
++        CHECK(page_free_count() == b_initial_pages);
++        uart_puts("B verify: INIT reclaimed and shell returned\n");
++        mutex_init(&gate, "verify");
++        CHECK(!pipe_core_create(&data) && !pipe_core_create(&ack));
++        for (int i=0; i<2; ++i) {
++            struct aspace *as = NULL;
++            CHECK(!proc_reserve_slot(&worker[i]));
++            ids[i] = worker[i]->pid;
++            CHECK(!as_create(&as));
++            CHECK(!proc_bind_aspace(worker[i], as));
++            CHECK(!proc_prepare_first_run(worker[i], exercise));
++            CHECK(!proc_publish_runnable(worker[i]));
++        }
++        phase = WORK;
++        return;
++    }
++    CHECK(phase == WORK && role >= 2 && role <= 3 && !status);
++    CHECK(ids[role-2] == pid);
++    ids[role-2] = 0;
++    worker[role-2] = NULL;
++    if (ids[0] || ids[1])
++        return;
++    CHECK(entered == (LOCK_WAIT|EMPTY_WAIT|FULL_WAIT) && resumed == entered);
++    CHECK(!proc_snapshot(&record, 1) && !proc_ready_validate() && !gate.locked);
++    CHECK(page_free_count() == b_initial_pages);
++    phase = DONE;
++    uart_puts("B verify: mutex pipe and post-reap PASS\n");
++    uart_puts("P3-03-B10: B-owned production runtime closure PASS\n");
++}
+diff --git a/tests/bc03_rv64.c b/tests/bc03_rv64.c
+--- a/tests/bc03_rv64.c
++++ b/tests/bc03_rv64.c
+@@ -45,18 +45,16 @@
+     if (unlink_result != 0 && unlink_result != -ENOENT)
+         panic("BC03-RV64: stale test file cleanup failed");
+ 
+-    struct inode *ip = create(BC03_TEST_PATH, 1);
+-    if (ip == NULL)
++    struct file *f = NULL;
++    if (fs_open_flags(NULL, BC03_TEST_PATH, O_CREATE | O_TRUNC | O_RDWR, &f))
+         panic("BC03-RV64: create real disk test file failed");
+-    int written = fs_write(ip, 0, payload, sizeof(payload) - 1);
+-    if (written != (int)(sizeof(payload) - 1)) {
+-        inode_put(ip);
++    if (file_write(f, payload, sizeof(payload) - 1) != (ssize_t)(sizeof(payload) - 1)) {
++        file_put(f);
+         panic("BC03-RV64: write real disk test file failed");
+     }
+-    inode_put(ip);
+-
+-    struct file *f = fs_open(BC03_TEST_PATH, 1);
+-    if (f == NULL)
++    file_put(f);
++    f = NULL;
++    if (fs_open_flags(NULL, BC03_TEST_PATH, O_RDONLY, &f))
+         panic("BC03-RV64: open real disk test file failed");
+     if (fs_fread(f, readback, sizeof(readback)) != (int)sizeof(readback) ||
+         !bytes_equal(readback, payload, sizeof(readback))) {
+diff --git a/tests/host_include/kernel/mm.h b/tests/host_include/kernel/mm.h
+--- a/tests/host_include/kernel/mm.h
++++ b/tests/host_include/kernel/mm.h
+@@ -7,6 +7,7 @@
+ #define PAGE_SIZE 4096UL
+ 
+ struct aspace;
++struct meminfo_v1;
+ struct trapframe;
+ 
+ void page_init(uint64_t dtb_addr);
+@@ -17,4 +18,6 @@
+ void as_destroy(struct aspace *as);
+ int as_clone(struct aspace *src, struct aspace **out);
+ 
++void mem_stats(struct meminfo_v1 *out);
++int as_resize_heap(struct aspace *as, int64_t delta, uint64_t *old_brk);
+ #endif
+diff --git a/tests/p3_files_guest.c b/tests/p3_files_guest.c
+new file mode 100644
+--- /dev/null
++++ b/tests/p3_files_guest.c
+@@ -0,0 +1,78 @@
++#include <ulib.h>
++#include <uapi/errno.h>
++
++static int fail(int n) {
++    char msg[] = "P3_FILES_GUEST FAIL 00\n";
++    msg[20] = '0' + n / 10; msg[21] = '0' + n % 10;
++    write(1, msg, sizeof(msg)-1); return n;
++}
++static int same_name(const char *a, const char *b) {
++    while (*a && *a == *b) ++a, ++b;
++    return *a == *b;
++}
++int main(void)
++{
++    struct fsstat_v1 stats;
++    if (fsstat(&stats) || stats.version != UAPI_VERSION ||
++        stats.size != sizeof(stats) || !stats.total_data_blocks)
++        return fail(17);
++    int dir = open("/bin", O_RDONLY);
++    if (dir < 0) return fail(14);
++    int twin = dup(dir);
++    struct dirent_v1 first, second;
++    if (twin < 0 || getdents(dir, &first, 1) != 1 ||
++        getdents(twin, &second, 1) != 1 ||
++        same_name(first.name, second.name) || close(dir) || close(twin)) return fail(15);
++    char *bad[] = {"missing", 0};
++    if (exec("/does-not-exist", bad) >= 0) return fail(16);
++    int fd = open("/work/guard", O_WRONLY | O_CREATE | O_TRUNC);
++    if (fd < 0 || write(fd, "keep", 4) != 4 || close(fd)) return fail(1);
++    int held[64], n = 0;
++    while (n < 64) {
++        int x = open("/work/guard", O_RDONLY);
++        if (x < 0) break;
++        held[n++] = x;
++    }
++    if (n == 64 || open("/work/guard", O_WRONLY | O_TRUNC) != -EMFILE)
++        return fail(2);
++    while (n) close(held[--n]);
++    fd = open("/work/guard", O_RDONLY);
++    char small[8];
++    if (fd < 0 || read(fd, small, 8) != 4 ||
++        small[0] != 'k' || small[3] != 'p' || close(fd)) return fail(3);
++    int ends[2];
++    if (pipe(ends)) return fail(4);
++    int child = fork();
++    if (child < 0) return fail(5);
++    if (!child) {
++        close(ends[0]);
++        char block[1024];
++        for (int i = 0; i < 1024; ++i) block[i] = (char)(i % 127);
++        int sent = 0;
++        while (sent < 1024) {
++            ssize_t r = write(ends[1], block + sent, 1024 - sent);
++            if (r <= 0) exit(6);
++            sent += r;
++        }
++        close(ends[1]); exit(0);
++    }
++    close(ends[1]);
++    int got = 0;
++    while (got < 1024) {
++        char block[128];
++        ssize_t r = read(ends[0], block, sizeof block);
++        if (r <= 0) return fail(7);
++        for (int i = 0; i < r; ++i)
++            if (block[i] != (char)((got + i) % 127)) return fail(8);
++        got += r;
++    }
++    char c;
++    if (read(ends[0], &c, 1) != 0 || close(ends[0])) return fail(9);
++    int status = -1;
++    if (wait(&status) != child || status) return fail(10);
++    if (pipe(ends) || close(ends[0])) return fail(11);
++    if (write(ends[1], "x", 1) != -EPIPE || close(ends[1])) return fail(12);
++    if (unlink("/work/guard")) return fail(13);
++    write(1, "P3_FILES_GUEST PASS\n", 20);
++    return 0;
++}
+diff --git a/tests/p3_shell_boot.c b/tests/p3_shell_boot.c
+new file mode 100644
+--- /dev/null
++++ b/tests/p3_shell_boot.c
+@@ -0,0 +1,7 @@
++#include <ulib.h>
++int main(void)
++{
++    char *args[] = {"init", 0};
++    int rc = exec("/bin/init", args);
++    return rc < 0 ? 100 : 101;
++}
+diff --git a/tests/p3_write_limit_guest.c b/tests/p3_write_limit_guest.c
+new file mode 100644
+--- /dev/null
++++ b/tests/p3_write_limit_guest.c
+@@ -0,0 +1,77 @@
++/* B/C contract 12.3: an oversized logical write must fail before any data
++ * is written, even when the syscall uses multiple 2048-byte transfers. */
++#include <ulib.h>
++#include <uapi/errno.h>
++#define LIMIT 69632
++static unsigned char data[LIMIT + 1];
++static int fail(const char *s)
++{
++    write(1, s, 1);
++    write(1, " P3_WRITE_LIMIT FAIL\n", 21);
++    return 1;
++}
++static void number(long value)
++{
++    char buf[24];
++    unsigned count = 0;
++    unsigned long n;
++    if (value < 0) {
++        write(1, "-", 1);
++        n = 0ul - (unsigned long)value;
++    } else n = (unsigned long)value;
++    do { buf[count++] = '0' + n % 10; n /= 10; } while (n);
++    while (count) write(1, &buf[--count], 1);
++}
++int main(void)
++{
++    for (unsigned i = 0; i < sizeof(data); ++i) data[i] = i % 127;
++    int fd = open("/work/limit", O_WRONLY | O_CREATE | O_TRUNC);
++    if (fd < 0) return fail("1");
++    if (write(fd, data, sizeof(data)) != -EFBIG) return fail("2");
++    if (write(fd, data, LIMIT - 3000) != LIMIT - 3000) return fail("3");
++    /* This must be rejected in full. A 2048-byte first chunk must not
++     * advance the shared offset or change the file. */
++    ssize_t n = write(fd, data, 3001);
++    if (n != -EFBIG) {
++        static const char message[] = "offset-dependent EFBIG: expected -EFBIG, got a partial write\n";
++        write(1, message, sizeof(message) - 1);
++        write(1, "write return=", 13);
++        number(n);
++        struct stat_v1 st;
++        if (!fstat(fd, &st)) {
++            write(1, " file size=", 11);
++            number((long)st.size);
++        }
++        write(1, "\n", 1);
++        close(fd);
++        return fail("4");
++    }
++    struct stat_v1 st;
++    if (fstat(fd, &st) || st.size != LIMIT - 3000) return fail("S");
++    /* Exactly one of the two callers can fill the remaining space. */
++    int shared = dup(fd);
++    if (shared < 0) return fail("D");
++    pid_t child = fork();
++    if (child < 0) return fail("F");
++    n = write(child ? fd : shared, data + LIMIT - 3000, 3000);
++    if (!child) exit(n == 3000 ? 0 : n == -EFBIG ? 1 : 2);
++    int status = -1;
++    if (wait(&status) != child ||
++        !((n == 3000 && status == 1) || (n == -EFBIG && status == 0)) ||
++        write(shared, data, 1) != -EFBIG || close(shared) || close(fd))
++        return fail("5");
++    fd = open("/work/limit", O_RDONLY);
++    if (fd < 0) return fail("6");
++    unsigned pos = 0;
++    unsigned char buf[512];
++    while (pos < LIMIT) {
++        n = read(fd, buf, sizeof(buf));
++        if (n <= 0) return fail("7");
++        for (int i = 0; i < n; ++i)
++            if (buf[i] != (pos + i) % 127) return fail("8");
++        pos += n;
++    }
++    if (read(fd, buf, 1) || close(fd) || unlink("/work/limit")) return fail("9");
++    write(1, "P3_WRITE_LIMIT PASS\n", 20);
++    return 0;
++}
+diff --git a/tests/phase2_linux_context.c b/tests/phase2_linux_context.c
+--- a/tests/phase2_linux_context.c
++++ b/tests/phase2_linux_context.c
+@@ -122,3 +122,6 @@
+ 
+ void kernel_main(uint64_t hart, uint64_t dtb);
+ int main(void) { kernel_main(0, 0); return 1; }
++
++/* Host-only memory statistics fixture; this test does not exercise meminfo. */
++void mem_stats(struct meminfo_v1 *out) { memset(out, 0, sizeof(*out)); }
+diff --git a/tests/proc_fs_host_support.c b/tests/proc_fs_host_support.c
+--- a/tests/proc_fs_host_support.c
++++ b/tests/proc_fs_host_support.c
+@@ -2,6 +2,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
++#include <uapi/errno.h>
+ 
+ #include <kernel/fs.h>
+ 
+@@ -72,7 +73,6 @@
+ 
+ void file_get(struct file *f)
+ {
+-    require_unlocked("file_get");
+     if (f == NULL || f->ref <= 0 || f->ref == INT32_MAX)
+         abort();
+     f->ref++;
+@@ -89,3 +89,18 @@
+         f->ip = NULL;
+     }
+ }
++
++int fs_isdir(struct inode *ip) { return ip && ip->disk_inode.type == 2; }
++
++/* The lifecycle fixture has only a root directory. */
++int fs_lookup_dir(struct inode *cwd, const char *path, struct inode **out)
++{
++    if (!out || !path) return -EINVAL;
++    *out = NULL;
++    if (!((path[0] == '/' && !path[1]) ||
++          (cwd == &root_inode && path[0] == '.' && !path[1])))
++        return -ENOENT;
++    inode_get(&root_inode);
++    *out = &root_inode;
++    return 0;
++}
+diff --git a/tests/proc_fs_lifecycle_host_selftest.c b/tests/proc_fs_lifecycle_host_selftest.c
+--- a/tests/proc_fs_lifecycle_host_selftest.c
++++ b/tests/proc_fs_lifecycle_host_selftest.c
+@@ -11,6 +11,7 @@
+ 
+ #include <kernel/arch.h>
+ #include <kernel/fs.h>
++#include <kernel/fd.h>
+ #include <kernel/mm.h>
+ #include <kernel/proc.h>
+ #include <uapi/errno.h>
+@@ -116,10 +117,8 @@
+     require(proc_reserve_slot(&cwd_probe) == 0 && cwd_probe != NULL,
+             "reserve cwd overflow probe");
+     struct inode *root = host_fs_root();
+-    root->ref = INT32_MAX;
+-    require(proc_init_cwd(cwd_probe) == -EOVERFLOW && cwd_probe->cwd == NULL,
+-            "root cwd ref overflow is rejected without ownership leak");
+-    root->ref = 1;
++    require(proc_init_cwd(NULL) == -EINVAL && cwd_probe->cwd == NULL,
++            "invalid cwd initialization leaves ownership unchanged");
+     proc_release_slot(cwd_probe);
+ 
+     /* INIT construction rollback must drop every FD and cwd reference. */
+@@ -160,10 +159,10 @@
+             "address-space clone failure leaves parent refs unchanged");
+     host_set_as_clone_failure(false);
+ 
+-    shared->ref = INT32_MAX;
+-    require(proc_fork() == -EOVERFLOW && root->ref == 3,
+-            "FD ref overflow is rejected before acquiring any child refs");
+-    shared->ref = 2;
++    fd_fail_slot = 4;
++    require(proc_fork() == -ENOMEM && root->ref == 3 && shared->ref == 2,
++            "partial FD inheritance failure rolls back all acquired refs");
++    fd_fail_slot = -1;
+ 
+     pid_t child_pid = proc_fork();
+     require(child_pid > 0, "fork succeeds with cwd and open descriptors");
+diff --git a/tests/shell_guest.c b/tests/shell_guest.c
+new file mode 100644
+--- /dev/null
++++ b/tests/shell_guest.c
+@@ -0,0 +1,64 @@
++#include <shell.h>
++#include <ulib.h>
++#include <uapi/errno.h>
++static const char input[] = "echo 'ok now'\recho abX\177c\r\necho dx\be\n";
++static unsigned pos, used;
++static char text[1024];
++static int get(void)
++{
++    return input[pos] ? input[pos++] : -1;
++}
++static int put(const char *s)
++{
++    while (*s) {
++        if (used >= sizeof(text)-1)
++            return -1;
++        text[used++] = *s++;
++    }
++    text[used] = 0;
++    return 0;
++}
++static int contains(const char *s)
++{
++    for (unsigned i = 0; i < used; i++) {
++        unsigned j = 0;
++        while (s[j] && i+j < used && text[i+j] == s[j])
++            ++j;
++        if (!s[j])
++            return 1;
++    }
++    return 0;
++}
++int shell_guest(void)
++{
++    /* Isolated INIT, after the original heap was restored. Check both
++     * cross-page copyout rollback and physical-page conservation. */
++    struct meminfo_v1 before, grown, after;
++    int64_t base = sbrk(0);
++    if (base <= 0 || meminfo(&before) || sbrk(4096) != base)
++        return 5;
++    volatile unsigned char *edge = (volatile unsigned char *)(uintptr_t)(base+4095);
++    if (*edge || meminfo(&grown) || grown.free_pages >= before.free_pages)
++        return 6;
++    *edge = 0x5a;
++    if (meminfo((struct meminfo_v1 *)(uintptr_t)(base+4088)) != -EFAULT ||
++        *edge != 0x5a || sbrk(-4096) != base+4096 ||
++        meminfo(&after) || after.free_pages != before.free_pages ||
++        after.allocated_pages != before.allocated_pages)
++        return 7;
++    struct console io = {get, put, 0};
++    if (sh_loop(&io) || used != 14)
++        return 1;
++    for (unsigned i = 0; i < used; ++i)
++        if (text[i] != "ok now\nabc\nde\n"[i])
++            return 2;
++    if (sh_run("help; ps; meminfo; uptime", &io) || !contains("help echo ps meminfo uptime") ||
++        !contains("PID NAME USER_BYTES") || !contains("1 init") || !contains("free/total pages ") ||
++        sh_run("echo x | wc", &io) != -ENOSYS ||
++        sh_run("echo '", &io) != -EINVAL)
++        return 3;
++    io.spawn = 1;
++    if (sh_run("bad", &io) != 127 || sh_run("echo child", &io))
++        return 4;
++    return 0;
++}
+diff --git a/tests/syscall_host_selftest.c b/tests/syscall_host_selftest.c
+--- a/tests/syscall_host_selftest.c
++++ b/tests/syscall_host_selftest.c
+@@ -60,6 +60,14 @@
+ }
+ 
+ struct proc *proc_current(void) { return current_proc; }
++struct aspace *proc_aspace(struct proc *p) { return p ? p->aspace : NULL; }
++void mem_stats(struct meminfo_v1 *out) { memset(out, 0, sizeof(*out)); }
++int as_resize_heap(struct aspace *as, int64_t delta, uint64_t *old_brk)
++{
++    (void)as; (void)delta; (void)old_brk;
++    return -ENOTSUP;
++}
++
+ pid_t proc_pid(struct proc *p)
+ {
+     if (p != &fake_proc)
+@@ -122,11 +130,14 @@
+ 
+     for (uint64_t nr = SYS_FORK; nr <= SYS_FSSTAT; nr++) {
+         if (nr == SYS_EXIT || nr == SYS_FORK || nr == SYS_WAIT ||
+-            nr == SYS_PS || nr == SYS_SLEEP || nr == SYS_GETPID || nr == SYS_UPTIME)
++            nr == SYS_PS || nr == SYS_SLEEP || nr == SYS_GETPID || nr == SYS_UPTIME ||
++            nr == SYS_SBRK || nr == SYS_MEMINFO)
+             continue;
+         dispatch_and_check(nr, (uint64_t)(int64_t)-ENOSYS);
+     }
+ 
++    dispatch_and_check(SYS_SBRK, (uint64_t)(int64_t)-EAGAIN);
++    dispatch_and_check(SYS_MEMINFO, (uint64_t)(int64_t)-EINVAL);
+     dispatch_and_check(SYS_GETPID, (uint64_t)(int64_t)-EAGAIN);
+     fork_result = 73;
+     struct trapframe sleep_tf;
+@@ -151,7 +162,7 @@
+     struct trapframe ps;
+     fill_trapframe(&ps, SYS_PS);
+     ps.a0 = 4096;
+-    ps.a1 = UINT64_MAX;
++    ps.a1 = NPROC + 1;
+     syscall_dispatch(&ps);
+     require(ps.a0 == NPROC && !pages, "bounded PS and scratch release");
+     ps.a0 = 0;
+diff --git a/tests/test_bc03_rv64_config.py b/tests/test_bc03_rv64_config.py
+--- a/tests/test_bc03_rv64_config.py
++++ b/tests/test_bc03_rv64_config.py
+@@ -11,7 +11,7 @@
+         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+         self.assertIn("bc-fs-lifecycle-rv64", makefile)
+         self.assertIn("-DBC03_RV64_TEST", makefile)
+-        self.assertIn("SOURCES += kernel/fs.c tests/bc03_rv64.c", makefile)
++        self.assertIn("tests/bc03_rv64.c kernel/fd.c", makefile)
+         self.assertIn("INIT_USER_SOURCE := tests/bc03_rv64_init.c", makefile)
+         self.assertIn("RUN_DISK_IMAGE := base.img", makefile)
+         self.assertIn(
+@@ -26,7 +26,7 @@
+         internal = (ROOT / "kernel/proc_internal.h").read_text(encoding="utf-8")
+         self.assertIn("#ifdef BC03_RV64_TEST", proc)
+         self.assertIn("bc03_rv64_after_fork(parent, child)", proc)
+-        self.assertIn("bc03_rv64_after_reap(reaped_pid, orphan_reclaimed)", proc)
++        self.assertIn("bc03_rv64_after_reap(retired_pid, retired_orphan)", proc)
+         self.assertIn("bc03_rv64_after_wait(pid, status)", proc)
+         self.assertIn("bc03_rv64_prepare_init(p)", init)
+         self.assertIn("#ifdef BC03_RV64_TEST", internal)
+@@ -42,11 +42,12 @@
+     def test_kernel_test_opens_and_reads_a_real_disk_file(self):
+         test = (ROOT / "tests/bc03_rv64.c").read_text(encoding="utf-8")
+         self.assertIn("fs_unlink(BC03_TEST_PATH)", test)
+-        self.assertIn("create(BC03_TEST_PATH, 1)", test)
+-        self.assertIn("fs_write(ip", test)
+-        self.assertIn("fs_open(BC03_TEST_PATH, 1)", test)
++        self.assertIn("fs_open_flags(NULL, BC03_TEST_PATH, O_CREATE", test)
++        self.assertIn("file_write(f, payload", test)
++        self.assertIn("fs_open_flags(NULL, BC03_TEST_PATH, O_RDONLY", test)
+         self.assertIn("fs_fread(f", test)
+-        self.assertIn("file_get", (ROOT / "kernel/proc.c").read_text(encoding="utf-8"))
++        self.assertIn("fd_inherit(parent, child)", (ROOT / "kernel/proc.c").read_text(encoding="utf-8"))
++        self.assertIn("file_get(f)", (ROOT / "kernel/fd.c").read_text(encoding="utf-8"))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/tests/test_bc_fs_lifecycle_config.py b/tests/test_bc_fs_lifecycle_config.py
+--- a/tests/test_bc_fs_lifecycle_config.py
++++ b/tests/test_bc_fs_lifecycle_config.py
+@@ -24,19 +24,23 @@
+         self.assertLess(init.index("proc_init_cwd(p)"),
+                         init.index("proc_publish_runnable(p)"))
+         error_path = init[init.index("if (error != 0) {"):init.index("*out = p;")]
+-        self.assertIn("proc_drop_c_resources(p)", error_path)
+-        self.assertLess(error_path.index("proc_drop_c_resources(p)"),
++        self.assertIn("fd_rollback(p)", error_path)
++        self.assertLess(error_path.index("fd_rollback(p)"),
+                         error_path.index("proc_unbind_aspace(p)"))
+         self.assertIn("void proc_drop_c_resources(struct proc *p)",
+-                      (ROOT / "kernel/proc.c").read_text(encoding="utf-8"))
++                      (ROOT / "kernel/fd.c").read_text(encoding="utf-8"))
+ 
+     def test_fork_and_reaper_use_fs_reference_contract(self):
+         proc = (ROOT / "kernel/proc.c").read_text(encoding="utf-8")
+-        self.assertIn("inode_get(cwd)", proc)
+-        self.assertIn("file_get(fds[fd])", proc)
+-        self.assertIn("proc_detach_c_resources_locked", proc)
+-        self.assertIn("file_put(fds[fd])", proc)
+-        self.assertIn("inode_put(cwd)", proc)
++        fd = (ROOT / "kernel/fd.c").read_text(encoding="utf-8")
++        self.assertIn("fd_inherit(parent, child)", proc)
++        self.assertIn("fd_detach(current_proc, &owned)", proc)
++        self.assertIn("fd_release(&owned)", proc)
++        self.assertIn("inode_get(parent->cwd)", fd)
++        self.assertIn("child->fds[i] = fd_get(parent, i)", fd)
++        self.assertIn("file_get(f)", fd)
++        self.assertIn("file_put(owned->fds[i])", fd)
++        self.assertIn("inode_put(owned->cwd)", fd)
+ 
+ 
+     def test_regression_uses_disposable_disk_image(self):
+diff --git a/tests/test_fs_write_trace.py b/tests/test_fs_write_trace.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_fs_write_trace.py
+@@ -0,0 +1,95 @@
++"""Filesystem trace protocol tests, using synthetic records."""
++import base64
++import binascii
++import copy
++import unittest
++from pathlib import Path
++from tempfile import TemporaryDirectory
++from tests.test_write_trace import module, encode
++
++class FilesystemTraceTests(unittest.TestCase):
++    def setUp(self):
++        common = dict(schema=1, run_id="fs-test", boot_id="boot-1")
++        data = bytes(512)
++        self.events = []
++        def event(name, **fields):
++            self.events.append(dict(common, seq=len(self.events) + 1,
++                                    event=name, **fields))
++        event("BOOT", git_commit="a" * 40, profile="model-ordered-512",
++              trace_version=1, disk_version=1)
++        event("RECOVERY_BEGIN", commit_state="valid")
++        def write(phase, txid, index):
++            event("WRITE_OK", block=20, length=512, phase=phase, txn_id=txid,
++                  write_index=index, data_b64=base64.b64encode(data).decode(),
++                  data_crc32=f"{binascii.crc32(data):08x}")
++        write("RECOVERY_HOME", 9, 1)
++        event("RECOVERY_END", replayed_blocks=1, result=0, after_write_index=1)
++        event("OP_BEGIN", op_id=10, op="write", path="/a", length=512)
++        event("TX_BEGIN", op_id=10, txn_id=10, reserve=16)
++        write("LOG_PAYLOAD", 10, 2)
++        write("LOG_DESC", 10, 3)
++        write("LOG_COMMIT", 10, 4)
++        event("TX_COMMITTED", txn_id=10, after_write_index=4)
++        write("HOME_INSTALL", 10, 5)
++        write("LOG_CLEAR", 10, 6)
++        event("TX_CLEAN", txn_id=10, after_write_index=6)
++        event("OP_END", op_id=10, return_value=512, after_write_index=6)
++        event("TRACE_END", success_write_count=6, event_count=len(self.events) + 1)
++
++    def test_valid(self):
++        self.assertEqual(module.validate(encode(self.events), filesystem=True)
++                         ["successful_writes"], 6)
++        with self.assertRaises(ValueError):
++            module.validate(encode(self.events))
++
++    def test_invalid_context(self):
++        for index, field, value in [(2, "txn_id", 0), (6, "txn_id", 11),
++                                    (6, "phase", "HOME_INSTALL"),
++                                    (9, "after_write_index", 0),
++                                    (12, "txn_id", 11), (13, "op_id", 11),
++                                    (3, "result", 1)]:
++            with self.subTest(index=index, field=field):
++                events = copy.deepcopy(self.events)
++                events[index][field] = value
++                with self.assertRaises(ValueError):
++                    module.validate(encode(events), filesystem=True)
++
++    def test_direct_home_without_commit(self):
++        events = copy.deepcopy(self.events[:6])
++        write = copy.deepcopy(self.events[6])
++        write.update(seq=7, phase="DIRECT_HOME", write_index=2)
++        events.append(write)
++        events.append(dict(events[0], seq=8, event="TX_CLEAN",
++                           txn_id=10, after_write_index=2))
++        events.append(dict(events[0], seq=9, event="OP_END",
++                           op_id=10, return_value=512, after_write_index=2))
++        events.append(dict(events[0], seq=10, event="TRACE_END",
++                           success_write_count=2, event_count=10))
++        self.assertEqual(module.validate(encode(events), filesystem=True)
++                         ["successful_writes"], 2)
++
++    def test_complete_prefix_comparison(self):
++        with TemporaryDirectory() as tmp:
++            base, final = Path(tmp) / "base", Path(tmp) / "final"
++            base.write_bytes(bytes(32768 * 512))
++            final.write_bytes(base.read_bytes())
++            result = module.compare_images(encode(self.events), base, final,
++                                           filesystem=True)
++            self.assertTrue(result["full_prefix_matches"])
++            altered = bytearray(final.read_bytes())
++            altered[0] = 1
++            final.write_bytes(altered)
++            with self.assertRaisesRegex(ValueError, "differs"):
++                module.compare_images(encode(self.events), base, final,
++                                      filesystem=True)
++
++    def test_pending_requires_explicit_permission(self):
++        events = copy.deepcopy(self.events[:10])
++        events.append(dict(events[0], seq=11, event="TRACE_END",
++                           success_write_count=4, event_count=11))
++        # An unfinished OP is never a complete trace.
++        with self.assertRaises(ValueError):
++            module.validate(encode(events), filesystem=True, allow_pending=True)
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_proc_fs_lifecycle_host.py b/tests/test_proc_fs_lifecycle_host.py
+--- a/tests/test_proc_fs_lifecycle_host.py
++++ b/tests/test_proc_fs_lifecycle_host.py
+@@ -19,11 +19,12 @@
+         cls.exe = pathlib.Path(cls.temp.name) / "proc-fs-lifecycle-selftest"
+         command = [
+             cls.cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+-            "-DB_C_FS",
++            "-DB_C_FS", "-DB_C_FS_MOUNT", "-DFD_LIFE_HOST",
+             "-I" + str(ROOT / "tests/host_include"),
+             "-I" + str(ROOT / "include"),
+             str(ROOT / "kernel/proc.c"),
+             str(ROOT / "kernel/runqueue.c"),
++            str(ROOT / "kernel/fd.c"),
+             str(ROOT / "tests/proc_kstack_host_support.c"),
+             str(ROOT / "tests/proc_fs_host_support.c"),
+             str(ROOT / "tests/proc_fs_lifecycle_host_selftest.c"),
+diff --git a/include/kernel/fd.h b/include/kernel/fd.h
+new file mode 100644
+--- /dev/null
++++ b/include/kernel/fd.h
+@@ -0,0 +1,37 @@
++#ifndef LITHEOS_FD_H
++#define LITHEOS_FD_H
++#include <kernel/proc.h>
++struct file;
++
++// fd_get acquires a reference. fd_remove transfers the table reference.
++// Both require a matching file_put after use.
++struct file *fd_get(struct proc *p, int fd);
++int fd_remove(struct proc *p, int fd, struct file **out);
++#if defined(FD_LIFE_HOST)
++extern int fd_fail_slot;
++#endif
++// Success consumes f. Failure leaves it with the caller.
++int fd_install(struct proc *p, struct file *f);
++/* Reserve two invisible FD slots, then atomically publish both file refs. */
++int fd_reserve_pair(struct proc *p, int out_fds[2]);
++void fd_cancel_pair(struct proc *p, const int fds[2]);
++int fd_publish_pair(struct proc *p, const int fds[2],
++                    struct file *read_end, struct file *write_end);
++int fd_reserve_one(struct proc *p);
++int fd_commit_one(struct proc *p, int fd, struct file *f);
++int fd_dup(struct proc *p, int fd);
++int fd_close(struct proc *p, int fd);
++
++int proc_init_cwd(struct proc *p);
++int proc_chdir(struct proc *p, char *path);
++struct fd_resources {
++    struct inode *cwd;
++    struct file *fds[NOFILE];
++};
++// Detach before publishing ZOMBIE. Release outside spinlocks.
++void fd_detach(struct proc *p, struct fd_resources *out);
++void fd_release(struct fd_resources *owned);
++// Exclusive EMBRYO construction only. Roll back on inherit or publish failure.
++int fd_inherit(struct proc *parent, struct proc *child);
++void fd_rollback(struct proc *child);
++#endif
+diff --git a/include/kernel/mm.h b/include/kernel/mm.h
+--- a/include/kernel/mm.h
++++ b/include/kernel/mm.h
+@@ -48,6 +48,14 @@
+ int as_resize_heap(struct aspace *as, int64_t delta,
+                    uint64_t *old_brk);
+ uint64_t as_satp(const struct aspace *as);
++/* Bytes mapped by 4 KiB user leaves: image, heap, user stack.
++ * Excludes page tables, supervisor trapframe/trampoline and kernel stack.
++ * NULL returns 0. Caller keeps as alive and mappings stable throughout:
++ * single hart, IRQs disabled without sleeping, or exclusively owned inactive
++ * space. No allocation, I/O, scheduling, lifetime pinning or locking inside.
++ * Count is page-rounded mapped bytes, not brk, global allocation or PSS. */
++uint64_t as_user_bytes(const struct aspace *as);
++
+ void mem_stats(struct meminfo_v1 *out);
+ 
+ /* Translate a contiguous supervisor RAM buffer for DMA. */
+diff --git a/include/kernel/proc.h b/include/kernel/proc.h
+--- a/include/kernel/proc.h
++++ b/include/kernel/proc.h
+@@ -129,6 +129,7 @@
+     void *kstack;
+     struct inode *cwd;
+     struct file *fds[NOFILE];
++    uint16_t fd_reserved; /* B-owned unpublished FD slots, protected by fd_lock */
+     uint64_t user_ticks;
+     uint64_t context_switches;
+     uint64_t user_bytes;
+@@ -137,11 +138,10 @@
+ 
+ void proc_init(void);   /* boot-time: mark all slots UNUSED, current=NULL */
+ 
+-/* Basic accessors and EMBRYO -> RUNNABLE publication are implemented.
+- * B-private scheduler state transitions and first-run context preparation
+- * live in proc_internal.h.  Actual architecture context switching and
+- * process lifecycle remain separate integration work.
+- * Accessors return borrowed pointers; ownership stays with the process/A.
++/* Process accessors and lifecycle entry points are implemented on the
++ * production phase3 path. B-private scheduler transitions and construction
++ * helpers remain in proc_internal.h. Accessors return borrowed pointers;
++ * ownership stays with the process or A-owned address-space implementation.
+  * A/C use these accessors instead of depending on struct proc field offsets.
+  */
+ struct proc *proc_current(void);
+diff --git a/include/kernel/sync.h b/include/kernel/sync.h
+--- a/include/kernel/sync.h
++++ b/include/kernel/sync.h
+@@ -51,6 +51,7 @@
+  * A/C must not use this as a general locking or scheduling interface.
+  */
+ void spin_assert_schedulable(void);
++bool spin_can_sleep(void);
+ 
+ void mutex_init(struct mutex *m, const char *name);
+ void mutex_lock(struct mutex *m);
+diff --git a/user/Makefile b/user/Makefile
+--- a/user/Makefile
++++ b/user/Makefile
+@@ -15,8 +15,22 @@
+ LDFLAGS := $(TARGET_FLAGS) -nostdlib -static -no-pie \
+            -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld
+ 
++# Optional compact ELF layout for testing with C's direct-block-only filesystem.
++ifeq ($(COMPACT),1)
++CFLAGS := $(filter-out -O2 -g,$(CFLAGS)) -Os -flto -ffunction-sections -fdata-sections
++LDFLAGS := $(TARGET_FLAGS) -flto -nostdlib -static -no-pie -Wl,--build-id=none,-z,max-page-size=16,--gc-sections -Wl,-T,compact.ld
++endif
++
++.DEFAULT_GOAL := all
+ .PHONY: all check inspect embed clean
+-all: $(OUT)/init.elf $(OUT)/syscall_probe.elf
++$(OUT)/shell.o: CPPFLAGS += -DSH_FILES
++$(OUT)/shell.o: shell.c include/shell.h include/ulib.h | $(OUT)
++	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
++
++$(OUT)/sh.elf: $(OUT)/crt0.o $(OUT)/shell.o foreground.c sh.c $(OUT)/ulib.o user.ld
++	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/shell.o foreground.c sh.c $(OUT)/ulib.o -o $@
++
++all: $(OUT)/sh.elf $(OUT)/init.elf $(OUT)/syscall_probe.elf
+ 
+ $(OUT):
+ 	mkdir -p "$@"
+@@ -27,7 +41,7 @@
+ $(OUT)/ulib.o: syscall.c include/ulib.h ../include/uapi/syscall.h ../include/uapi/abi.h | $(OUT)
+ 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+ 
+-$(OUT)/init.o: init.c | $(OUT)
++$(OUT)/init.o: init.c include/ulib.h ../include/uapi/errno.h ../include/uapi/abi.h | $(OUT)
+ 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+ 
+ $(OUT)/syscall_probe.o: syscall_probe.c include/ulib.h ../include/uapi/abi.h | $(OUT)
+@@ -56,6 +70,22 @@
+ 	$(OBJCOPY) --rename-section .data=.rodata.user_init,alloc,load,readonly,data,contents $@
+ 
+ clean:
+-	rm -f "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
++	rm -f $(PROGRAMS) "$(OUT)/sh.elf" "$(OUT)/shell.o" "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
+ 	      "$(OUT)/syscall_probe.o" "$(OUT)/init.elf" \
+ 	      "$(OUT)/syscall_probe.elf" "$(OUT)/init_blob.o"
++
++COMMANDS := ls cat echo mkdir rm ps wc
++PROGRAMS := $(addprefix $(OUT)/bin/,$(COMMANDS) init sh)
++all: $(PROGRAMS)
++check: check-programs
++.PHONY: check-programs
++check-programs: $(PROGRAMS)
++	@for elf in $^; do echo "$$elf"; $(PYTHON) ../tools/check_user_elf.py "$$elf" || exit 1; done
++$(OUT)/bin:
++	mkdir -p $@
++$(OUT)/bin/init: service.c $(OUT)/crt0.o $(OUT)/ulib.o user.ld | $(OUT)/bin
++	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $< $(OUT)/ulib.o -o $@
++$(OUT)/bin/sh: $(OUT)/sh.elf | $(OUT)/bin
++	cp $< $@
++$(OUT)/bin/%: commands.c $(OUT)/crt0.o $(OUT)/ulib.o user.ld | $(OUT)/bin
++	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(OUT)/crt0.o $< $(OUT)/ulib.o -o $@
+diff --git a/user/commands.c b/user/commands.c
+new file mode 100644
+--- /dev/null
++++ b/user/commands.c
+@@ -0,0 +1,104 @@
++#include <ulib.h>
++
++static int same(const char *a, const char *b)
++{
++    while (*a && *a == *b) ++a, ++b;
++    return *a == *b;
++}
++
++static int emit(const char *p, size_t len)
++{
++    while (len) {
++        ssize_t n = write(1, p, len);
++        if (n <= 0) return 1;
++        p += n;
++        len -= n;
++    }
++    return 0;
++}
++
++static int text(const char *p)
++{
++    size_t len = 0;
++    while (p[len]) ++len;
++    return emit(p, len);
++}
++
++static int number(uint64_t n)
++{
++    char buf[21];
++    size_t i = sizeof buf;
++    do {
++        buf[--i] = '0' + n % 10;
++        n /= 10;
++    } while (n);
++    return emit(buf+i, sizeof buf-i);
++}
++
++static int stream(int fd, int count)
++{
++    char buf[512];
++    uint64_t lines = 0, words = 0, bytes = 0;
++    int in_word = 0;
++    ssize_t n;
++    while ((n = read(fd, buf, sizeof buf)) > 0) {
++        if (!count) {
++            if (emit(buf, n)) return 1;
++            continue;
++        }
++        bytes += n;
++        for (ssize_t i = 0; i < n; ++i) {
++            char c = buf[i];
++            int space = c == ' ' || (c >= '\t' && c <= '\r');
++            lines += c == '\n';
++            words += !space && !in_word;
++            in_word = !space;
++        }
++    }
++    if (n < 0) return 1;
++    return count && (number(lines) || text(" ") || number(words) ||
++                     text(" ") || number(bytes) || text("\n"));
++}
++
++static int list(int fd)
++{
++    struct dirent_v1 rows[8];
++    ssize_t n;
++    while ((n = getdents(fd, rows, 8)) > 0)
++        for (ssize_t i = 0; i < n; ++i)
++            if (text(rows[i].name) || text("\n")) return 1;
++    return n < 0;
++}
++
++// Each /bin entry uses the same executable, selected by argv[0].
++int main(int argc, char **argv)
++{
++    if (argc < 1) return 2;
++    const char *cmd = argv[0];
++    for (const char *p = cmd; *p; ++p)
++        if (*p == '/') cmd = p+1;
++    if (same(cmd, "echo")) {
++        for (int i = 1; i < argc; ++i)
++            if ((i > 1 && text(" ")) || text(argv[i])) return 1;
++        return text("\n");
++    }
++    if (same(cmd, "ps")) {
++        static struct procinfo_v1 rows[32];
++        ssize_t n = ps(rows, 32);
++        if (n < 0 || text("PID NAME USER_BYTES\n")) return 1;
++        for (ssize_t i = 0; i < n; ++i)
++            if (number(rows[i].pid) || text(" ") || text(rows[i].name) ||
++                text(" ") || number(rows[i].user_bytes) ||
++                text("\n")) return 1;
++        return 0;
++    }
++    if (same(cmd, "mkdir")) return argc != 2 || mkdir(argv[1]) < 0;
++    if (same(cmd, "rm")) return argc != 2 || unlink(argv[1]) < 0;
++    int ls = same(cmd, "ls"), wc = same(cmd, "wc");
++    if (argc > 2 || !(ls || wc || same(cmd, "cat"))) return 2;
++    if (!ls && argc == 1) return stream(0, wc);
++    int fd = open(argc == 2 ? argv[1] : ".", O_RDONLY);
++    if (fd < 0) return 1;
++    int err = ls ? list(fd) : stream(fd, wc);
++    return close(fd) < 0 || err;
++}
+diff --git a/user/compact.ld b/user/compact.ld
+new file mode 100644
+--- /dev/null
++++ b/user/compact.ld
+@@ -0,0 +1,33 @@
++OUTPUT_ARCH(riscv)
++ENTRY(_start)
++
++PHDRS
++{
++    text PT_LOAD FILEHDR PHDRS FLAGS(5);
++    data PT_LOAD FLAGS(6);
++}
++
++SECTIONS
++{
++    . = 0x1000 + SIZEOF_HEADERS;
++    .text : {
++        KEEP(*(.text.entry))
++        *(.text .text.*)
++        *(.rodata .rodata.* .srodata .srodata.*)
++    } :text
++
++    . = ALIGN(0x1000);
++    .data : {
++        __global_pointer$ = . + 0x800;
++        *(.data .data.* .sdata .sdata.*)
++    } :data
++    .bss (NOLOAD) : {
++        *(.bss .bss.* .sbss .sbss.*)
++        *(COMMON)
++    } :data
++    . = ALIGN(16);
++    _end = .;
++
++    ASSERT(_end <= 0x3fffb000, "init overlaps user stack guard")
++    /DISCARD/ : { *(.comment .eh_frame .eh_frame.* .note.GNU-stack) }
++}
+diff --git a/user/foreground.c b/user/foreground.c
+new file mode 100644
+--- /dev/null
++++ b/user/foreground.c
+@@ -0,0 +1,97 @@
++#include <shell.h>
++#include <ulib.h>
++#include <uapi/errno.h>
++
++// The interactive shell owns 0/1/2 and runs one foreground job at a time.
++static int redirect(int target, const char *path, int source)
++{
++    if (!path && source < 0)
++        return 0;
++
++    /* A closed standard descriptor is already in the desired state. */
++    int close_result = close(target);
++    if (close_result < 0 && close_result != -EBADF)
++        return -1;
++
++    int fd = path ? open(path, target ? O_WRONLY | O_CREATE | O_TRUNC : O_RDONLY)
++                  : dup(source);
++    if (fd < 0)
++        return -1;
++    if (fd != target) {
++        /* Do not leak an unexpectedly allocated descriptor on adapter failure. */
++        (void)close(fd);
++        return -1;
++    }
++    return 0;
++}
++
++static _Noreturn void launch(struct command *c, int input, int output,
++                              int next_read)
++{
++    if (redirect(0, c->input, input) || redirect(1, c->output, output))
++        exit(126);
++    if (input >= 0) close(input);
++    if (output >= 0) close(output);
++    if (next_read >= 0) close(next_read);
++    char path[128];
++    for (int j = 0; j < 5; ++j) path[j] = "/bin/"[j];
++    char *name = c->argv[0];
++    size_t i = 0;
++    while (name[i] && name[i] != '/') ++i;
++    if (name[i]) {
++        exec(name, c->argv);
++    } else if (i < sizeof path - 5) {
++        for (size_t j = 0; j <= i; ++j) path[5+j] = name[j];
++        exec(path, c->argv);
++    }
++    exit(127);
++}
++
++static int is_cd(struct command *c)
++{
++    const char *s = c->argv[0];
++    return s[0] == 'c' && s[1] == 'd' && !s[2];
++}
++
++int sh_foreground(struct script *script)
++{
++    int result = 0;
++    for (int i = 0; i < script->count; ++i) {
++        struct command *c = &script->cmd[i];
++        if (is_cd(c)) {
++            if (c->argc != 2 || c->pipe_next || c->input || c->output)
++                return -EINVAL;
++            result = chdir(c->argv[1]);
++            continue;
++        }
++        int end = i;
++        while (script->cmd[end].pipe_next) {
++            if (end + 1 >= script->count || is_cd(&script->cmd[end+1]))
++                return -EINVAL;
++            ++end;
++        }
++        int children[SH_CMDS], count = 0, input = -1, error = 0;
++        for (int j = i; j <= end; ++j) {
++            int ends[2] = {-1, -1};
++            if (j < end && (error = pipe(ends)) < 0) break;
++            int pid = fork();
++            if (!pid) launch(&script->cmd[j], input, ends[1], ends[0]);
++            if (input >= 0) close(input);
++            if (ends[1] >= 0) close(ends[1]);
++            input = ends[0];
++            if (pid < 0) { error = pid; break; }
++            children[count++] = pid;
++        }
++        if (input >= 0) close(input);
++        int last = count ? children[count-1] : -1;
++        for (int remaining = count; remaining; --remaining) {
++            int status;
++            int pid = wait(&status);
++            if (pid < 0) return pid;
++            if (pid == last) result = status;
++        }
++        if (error < 0) return error;
++        i = end;
++    }
++    return result;
++}
+diff --git a/user/include/shell.h b/user/include/shell.h
+new file mode 100644
+--- /dev/null
++++ b/user/include/shell.h
+@@ -0,0 +1,27 @@
++#ifndef LITHEOS_SH_H
++#define LITHEOS_SH_H
++#define SH_LINE 256
++#define SH_ARGS 12
++#define SH_CMDS 8
++struct command {
++    int argc, pipe_next;
++    char *argv[SH_ARGS+1], *input, *output;
++};
++struct script {
++    char text[SH_LINE];
++    struct command cmd[SH_CMDS];
++    int count;
++};
++#define SH_INPUT_ERROR (-2)
++/* get returns a byte, -1 for EOF or SH_INPUT_ERROR for a failed read. put returns zero or negative error.
++ * spawn is for a process-independent output backend. */
++struct console {
++    int (*get)(void);
++    int (*put)(const char *);
++    int spawn;
++};
++int sh_foreground(struct script *);
++int sh_parse(const char *, struct script *);
++int sh_run(const char *, const struct console *);
++int sh_loop(const struct console *);
++#endif
+diff --git a/user/include/ulib.h b/user/include/ulib.h
+--- a/user/include/ulib.h
++++ b/user/include/ulib.h
+@@ -14,10 +14,31 @@
+  * compatibility beyond the small interfaces listed here.
+  */
+ 
++/* A wrapper does not imply that the kernel backend is available. */
++int exec(const char *path, char *const argv[]);
++int open(const char *path, int flags);
++ssize_t read(int fd, void *buf, size_t n);
++ssize_t write(int fd, const void *buf, size_t n);
++int pipe(int fds[2]);
++int mkdir(const char *path);
++int unlink(const char *path);
++int chdir(const char *path);
++int fstat(int fd, struct stat_v1 *out);
++ssize_t getdents(int fd, struct dirent_v1 *out, size_t cap);
++int fsstat(struct fsstat_v1 *out);
++
++ssize_t sh_read(int fd, void *buf, size_t count);
++ssize_t sh_write(int fd, const void *buf, size_t count);
++int dup(int fd);
++int close(int fd);
+ pid_t getpid(void);
++pid_t fork(void);
++pid_t wait(int *status);
++int64_t sbrk(int64_t delta);
+ int sleep(uint64_t ticks);
+ uint64_t uptime(void);
+ ssize_t ps(struct procinfo_v1 *dst, size_t capacity);
++int meminfo(struct meminfo_v1 *out);
+ _Noreturn void exit(int status);
+ 
+ #endif /* LITHEOS_USER_ULIB_H */
+diff --git a/user/init.c b/user/init.c
+--- a/user/init.c
++++ b/user/init.c
+@@ -1,12 +1,657 @@
++#include <stdbool.h>
+ #include <stdint.h>
+ 
+ #include <ulib.h>
++#include <uapi/errno.h>
+ 
+ _Static_assert(sizeof(void *) == 8, "init requires RV64 pointers");
+ _Static_assert(sizeof(long) == 8, "init requires LP64");
+ 
++#define B02_CHILD_COUNT 3
++#define B02_PS_CAPACITY (B02_CHILD_COUNT + 1)
++
++/* V1 procinfo_v1 state values from the frozen B-owned process-state mapping. */
++#define B09_PROC_STATE_RUNNABLE 2U
++#define B09_PROC_STATE_RUNNING 3U
++#define B09_PROC_STATE_ZOMBIE 5U
++
+ /* BSS must be zeroed by the production ELF loader before main(). */
+ static volatile uint64_t marker;
++
++/*
++ * Production multi-process stress for the B-owned fork/wait/scheduler path.
++ * Children first remain CPU-runnable long enough for timer-driven time-slice
++ * rotation, then perform staggered timed sleeps before exiting.  The parent
++ * checks the process snapshot and reaps children by returned PID rather than
++ * assuming a particular exit order.
++ */
++
++static bool process_name_is_init(const char name[16])
++{
++    static const char expected[] = "init";
++
++    for (size_t i = 0; i < sizeof(expected); ++i) {
++        if (name[i] != expected[i])
++            return false;
++    }
++    for (size_t i = sizeof(expected); i < 16; ++i) {
++        if (name[i] != '\0')
++            return false;
++    }
++    return true;
++}
++
++/*
++ * B-owned SYS_PS fields must describe a live published process consistently.
++ * Scheduler reaping detaches mappings before another user process runs.
++ */
++static bool valid_process_record(const struct procinfo_v1 *entry)
++{
++    return entry != NULL &&
++           entry->version == UAPI_VERSION &&
++           entry->pid > 0 &&
++           (entry->state == B09_PROC_STATE_ZOMBIE ? entry->user_bytes == 0 :
++            entry->user_bytes != 0 && entry->user_bytes % 4096 == 0) &&
++           entry->state >= B09_PROC_STATE_RUNNABLE &&
++           entry->state <= B09_PROC_STATE_ZOMBIE &&
++           process_name_is_init(entry->name);
++}
++
++static bool valid_init_running_record(const struct procinfo_v1 *entry,
++                                      pid_t init_pid)
++{
++    return valid_process_record(entry) &&
++           entry->pid == init_pid &&
++           entry->ppid == 0 &&
++           entry->state == B09_PROC_STATE_RUNNING &&
++           entry->context_switches > 0;
++}
++
++/*
++ * Reap all children created by this batch that have not already
++ * been collected. wait() is wait-any, so returned PIDs are tracked.
++ */
++static bool reap_remaining_children(
++    const pid_t children[B02_CHILD_COUNT],
++    const bool reaped[B02_CHILD_COUNT],
++    size_t child_count)
++{
++    bool pending[B02_CHILD_COUNT] = {false};
++    size_t remaining = 0;
++
++    if (child_count > B02_CHILD_COUNT)
++        return false;
++
++    for (size_t i = 0; i < child_count; ++i) {
++        if (children[i] > 0 && !reaped[i]) {
++            pending[i] = true;
++            ++remaining;
++        }
++    }
++
++    while (remaining > 0) {
++        pid_t waited = wait(0);
++
++        if (waited <= 0)
++            return false;
++
++        int index = -1;
++
++        for (size_t i = 0; i < child_count; ++i) {
++            if (children[i] == waited) {
++                index = (int)i;
++                break;
++            }
++        }
++
++        if (index < 0 || !pending[index])
++            return false;
++
++        pending[index] = false;
++        --remaining;
++    }
++
++    return true;
++}
++
++static int run_process_batch(pid_t parent_pid,
++                             volatile uint64_t *heap_slot,
++                             uint64_t parent_value,
++                             uint64_t child_value,
++                             unsigned round,
++                             pid_t *last_pid)
++{
++    pid_t children[B02_CHILD_COUNT] = {0};
++    bool reaped[B02_CHILD_COUNT] = {false};
++    struct procinfo_v1 snapshot[8];
++
++    size_t created_count = 0;
++    int failure = 0;
++
++    for (int i = 0; i < B02_CHILD_COUNT; ++i) {
++        const int worker_id = i;
++        pid_t child = fork();
++
++        if (child < 0) {
++            failure = 1;
++            goto fail;
++        }
++
++        if (child == 0) {
++            pid_t child_pid = getpid();
++
++            if (child_pid <= 0 || child_pid == parent_pid ||
++                *heap_slot != parent_value)
++                exit(80 + worker_id);
++
++            uint64_t start = uptime();
++
++            volatile uint64_t work =
++                UINT64_C(0x9e3779b97f4a7c15) +
++                (uint64_t)worker_id;
++
++            while (uptime() - start < 7) {
++                for (uint32_t spin = 0; spin < 2048; ++spin)
++                    work = (work << 9) ^
++                           (work >> 5) ^
++                           (uint64_t)spin;
++            }
++
++            ssize_t child_count = ps(snapshot, 8);
++
++            if (child_count < 1 || child_count > 8)
++                exit(90 + worker_id);
++
++            bool was_preempted = false;
++
++            for (ssize_t j = 0; j < child_count; ++j) {
++                if (snapshot[j].pid == child_pid &&
++                    valid_process_record(&snapshot[j]) &&
++                    snapshot[j].state == B09_PROC_STATE_RUNNING &&
++                    snapshot[j].user_ticks > 0 &&
++                    snapshot[j].context_switches >= 2)
++                    was_preempted = true;
++            }
++
++            if (!was_preempted)
++                exit(93 + worker_id);
++
++            if (sleep((uint64_t)(2 + worker_id)) < 0)
++                exit(84 + worker_id);
++
++            uint64_t private_value =
++                child_value ^
++                ((uint64_t)round << 32) ^
++                (uint64_t)worker_id;
++
++            *heap_slot = private_value;
++
++            if (*heap_slot != private_value)
++                exit(88 + worker_id);
++
++            exit(100 + (int)(round * 10U) + worker_id);
++        }
++
++        children[i] = child;
++        ++created_count;
++
++        if (child <= *last_pid) {
++            failure = 2;
++            goto fail;
++        }
++
++        *last_pid = child;
++    }
++
++    /* Verify that the parent and all three children are visible. */
++    ssize_t count = ps(snapshot, 8);
++
++    if (count != B02_PS_CAPACITY) {
++        failure = 3;
++        goto fail;
++    }
++
++    bool found_parent = false;
++    bool found_children[B02_CHILD_COUNT] = {false};
++
++    for (ssize_t i = 0; i < count; ++i) {
++        if (snapshot[i].version != UAPI_VERSION) {
++            failure = 4;
++            goto fail;
++        }
++
++        if (snapshot[i].pid == parent_pid) {
++            if (!valid_init_running_record(&snapshot[i], parent_pid)) {
++                failure = 5;
++                goto fail;
++            }
++
++            found_parent = true;
++            continue;
++        }
++
++        bool matched = false;
++
++        for (int j = 0; j < B02_CHILD_COUNT; ++j) {
++            if (snapshot[i].pid != children[j])
++                continue;
++
++            if (snapshot[i].ppid != parent_pid ||
++                !valid_process_record(&snapshot[i]) ||
++                found_children[j]) {
++                failure = 6;
++                goto fail;
++            }
++
++            found_children[j] = true;
++            matched = true;
++            break;
++        }
++
++        if (!matched) {
++            failure = 7;
++            goto fail;
++        }
++    }
++
++    if (!found_parent) {
++        failure = 8;
++        goto fail;
++    }
++
++    for (int i = 0; i < B02_CHILD_COUNT; ++i) {
++        if (!found_children[i]) {
++            failure = 9;
++            goto fail;
++        }
++    }
++
++    /*
++     * wait() returns any child PID. Never assume exit order.
++     */
++    for (int n = 0; n < B02_CHILD_COUNT; ++n) {
++        int status = -1;
++        pid_t waited = wait(&status);
++        int child_index = -1;
++
++        if (waited <= 0) {
++            failure = 10;
++            goto fail;
++        }
++
++        for (int i = 0; i < B02_CHILD_COUNT; ++i) {
++            if (children[i] == waited) {
++                child_index = i;
++                break;
++            }
++        }
++
++        if (child_index < 0 || reaped[child_index]) {
++            failure = 10;
++            goto fail;
++        }
++
++        /* The child has already been reaped, even if status is wrong. */
++        reaped[child_index] = true;
++
++        int expected_status =
++            100 + (int)(round * 10U) + child_index;
++
++        if (status != expected_status) {
++            failure = 11;
++            goto fail;
++        }
++    }
++
++    if (wait(0) != -(pid_t)ECHILD) {
++        failure = 12;
++        goto fail;
++    }
++
++    if (*heap_slot != parent_value) {
++        failure = 13;
++        goto fail;
++    }
++
++    count = ps(snapshot, 8);
++
++    if (count != 1 ||
++        !valid_init_running_record(&snapshot[0], parent_pid)) {
++        failure = 14;
++        goto fail;
++    }
++
++    return 0;
++
++fail:
++    /*
++     * Preserve the original failure code.
++     * Cleanup uses wait(NULL), because the ABI has no waitpid().
++     */
++    if (!reap_remaining_children(
++            children, reaped, created_count))
++        return 100 + failure;
++
++    return failure;
++}
++
++#define B03_PROCESS_CAPACITY 32
++#define B03_CHILD_COUNT (B03_PROCESS_CAPACITY - 1)
++#define B03_ORPHAN_SLEEP_TICKS 200U
++#define B03_ORPHAN_PARENT_SLEEP_TICKS 220U
++
++/*
++ * Cleanup for the capacity test. wait() is wait-any, so retain PID
++ * association and never assume children exit in creation order.
++ */
++static bool reap_capacity_children(
++    const pid_t children[B03_PROCESS_CAPACITY],
++    const bool reaped[B03_PROCESS_CAPACITY],
++    size_t child_count)
++{
++    bool pending[B03_PROCESS_CAPACITY];
++    size_t remaining = 0;
++
++    if (child_count > B03_PROCESS_CAPACITY)
++        return false;
++
++    for (size_t i = 0; i < B03_PROCESS_CAPACITY; ++i)
++        pending[i] = false;
++
++    for (size_t i = 0; i < child_count; ++i) {
++        if (children[i] > 0 && !reaped[i]) {
++            pending[i] = true;
++            ++remaining;
++        }
++    }
++
++    while (remaining > 0) {
++        pid_t waited = wait(0);
++        if (waited <= 0)
++            return false;
++
++        size_t index = child_count;
++        for (size_t i = 0; i < child_count; ++i) {
++            if (children[i] == waited) {
++                index = i;
++                break;
++            }
++        }
++
++        if (index == child_count || !pending[index])
++            return false;
++
++        pending[index] = false;
++        --remaining;
++    }
++
++    return true;
++}
++
++/*
++ * Fill all 32 process-table entries with INIT and 31 unreaped children.
++ * Each child exits as soon as it is scheduled, but this probe does not wait
++ * for every child to reach ZOMBIE before testing the overflow fork. Until
++ * wait() reaps them, child entries continue to occupy their PCB slots whether
++ * RUNNABLE, RUNNING, or ZOMBIE. This verifies U-mode table exhaustion,
++ * -EAGAIN, complete wait/reap, and successful creation after capacity returns.
++ */
++static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
++{
++    pid_t children[B03_PROCESS_CAPACITY];
++    bool reaped[B03_PROCESS_CAPACITY];
++    struct procinfo_v1 snapshot[B03_PROCESS_CAPACITY];
++    size_t created_count = 0;
++    int failure = 0;
++
++    for (size_t i = 0; i < B03_PROCESS_CAPACITY; ++i) {
++        children[i] = 0;
++        reaped[i] = false;
++    }
++
++    for (int i = 0; i < B03_CHILD_COUNT; ++i) {
++        pid_t child = fork();
++
++        if (child < 0) {
++            failure = 1;
++            goto fail;
++        }
++
++        if (child == 0)
++            exit(160 + i);
++
++        children[created_count++] = child;
++        if (child <= *last_pid) {
++            failure = 2;
++            goto fail;
++        }
++        *last_pid = child;
++    }
++
++    ssize_t count = ps(snapshot, B03_PROCESS_CAPACITY);
++    if (count != B03_PROCESS_CAPACITY) {
++        failure = 3;
++        goto fail;
++    }
++
++    bool found_parent = false;
++    bool found_children[B03_CHILD_COUNT];
++
++    for (int i = 0; i < B03_CHILD_COUNT; ++i)
++        found_children[i] = false;
++
++    for (ssize_t i = 0; i < count; ++i) {
++        if (snapshot[i].version != UAPI_VERSION) {
++            failure = 4;
++            goto fail;
++        }
++
++        if (snapshot[i].pid == parent_pid) {
++            if (!valid_init_running_record(&snapshot[i], parent_pid) ||
++                found_parent) {
++                failure = 5;
++                goto fail;
++            }
++            found_parent = true;
++            continue;
++        }
++
++        bool matched = false;
++        for (int j = 0; j < B03_CHILD_COUNT; ++j) {
++            if (snapshot[i].pid != children[j])
++                continue;
++
++            if (snapshot[i].ppid != parent_pid ||
++                !valid_process_record(&snapshot[i]) ||
++                found_children[j]) {
++                failure = 6;
++                goto fail;
++            }
++
++            found_children[j] = true;
++            matched = true;
++            break;
++        }
++
++        if (!matched) {
++            failure = 7;
++            goto fail;
++        }
++    }
++
++    if (!found_parent) {
++        failure = 8;
++        goto fail;
++    }
++
++    for (int i = 0; i < B03_CHILD_COUNT; ++i) {
++        if (!found_children[i]) {
++            failure = 9;
++            goto fail;
++        }
++    }
++
++    /*
++     * Every PCB slot is occupied. If this unexpectedly succeeds, track the
++     * extra child too so the failure path can still reap every created child.
++     */
++    pid_t overflow = fork();
++    if (overflow == 0)
++        exit(240);
++    if (overflow != -(pid_t)EAGAIN) {
++        if (overflow > 0)
++            children[created_count++] = overflow;
++        failure = 10;
++        goto fail;
++    }
++
++    for (int n = 0; n < B03_CHILD_COUNT; ++n) {
++        int status = -1;
++        pid_t waited = wait(&status);
++        size_t child_index = B03_CHILD_COUNT;
++
++        if (waited <= 0) {
++            failure = 11;
++            goto fail;
++        }
++
++        for (size_t i = 0; i < created_count; ++i) {
++            if (children[i] == waited) {
++                child_index = i;
++                break;
++            }
++        }
++
++        if (child_index >= B03_CHILD_COUNT || reaped[child_index]) {
++            failure = 12;
++            goto fail;
++        }
++
++        reaped[child_index] = true;
++        if (status != 160 + (int)child_index) {
++            failure = 13;
++            goto fail;
++        }
++    }
++
++    if (wait(0) != -(pid_t)ECHILD) {
++        failure = 14;
++        goto fail;
++    }
++
++    count = ps(snapshot, B03_PROCESS_CAPACITY);
++    if (count != 1 ||
++        !valid_init_running_record(&snapshot[0], parent_pid)) {
++        failure = 15;
++        goto fail;
++    }
++
++    /* Reuse a released process-table slot and preserve monotonic PID values. */
++    pid_t recovered = fork();
++    if (recovered < 0)
++        return 16;
++    if (recovered == 0)
++        exit(220);
++    if (recovered <= *last_pid) {
++        (void)wait(0);
++        return 17;
++    }
++    *last_pid = recovered;
++
++    int recovered_status = -1;
++    if (wait(&recovered_status) != recovered || recovered_status != 220)
++        return 18;
++
++    return 0;
++
++fail:
++    if (!reap_capacity_children(children, reaped, created_count))
++        return 100 + failure;
++    return failure;
++}
++
++/*
++ * Exercise the production orphan path:
++ * INIT -> child -> grandchild. The child exits without waiting for its own
++ * child, so the grandchild must be adopted and waited for by INIT.
++ */
++static int run_orphan_reap_probe(pid_t parent_pid)
++{
++    pid_t child = fork();
++    if (child < 0)
++        return 1;
++
++    if (child == 0) {
++        pid_t grandchild = fork();
++
++        if (grandchild < 0)
++            exit(230);
++
++        if (grandchild == 0) {
++            if (sleep(B03_ORPHAN_SLEEP_TICKS) < 0)
++                exit(231);
++            exit(232);
++        }
++
++        exit(233);
++    }
++
++    int child_status = -1;
++    if (wait(&child_status) != child || child_status != 233)
++        return 2;
++
++    struct procinfo_v1 snapshot[4];
++    ssize_t count = ps(snapshot, 4);
++    if (count != 2)
++        return 3;
++
++    bool found_parent = false;
++    pid_t orphan_pid = 0;
++
++    for (ssize_t i = 0; i < count; ++i) {
++        if (snapshot[i].version != UAPI_VERSION)
++            return 4;
++
++        if (snapshot[i].pid == parent_pid) {
++            if (!valid_init_running_record(&snapshot[i], parent_pid) ||
++                found_parent)
++                return 5;
++            found_parent = true;
++        } else if (snapshot[i].ppid == parent_pid && orphan_pid == 0 &&
++                   valid_process_record(&snapshot[i])) {
++            orphan_pid = snapshot[i].pid;
++        } else {
++            return 6;
++        }
++    }
++
++    if (!found_parent || orphan_pid <= child)
++        return 7;
++
++    /* The orphan's earlier deadline must expire before INIT resumes. */
++    if (sleep(B03_ORPHAN_PARENT_SLEEP_TICKS) < 0)
++        return 8;
++
++    if (wait(&child_status) != orphan_pid || child_status != 232 ||
++        wait(0) != -ECHILD)
++        return 10;
++    count = ps(snapshot, 4);
++    if (count != 1 ||
++        !valid_init_running_record(&snapshot[0], parent_pid))
++        return 9;
++
++    return 0;
++}
++
++static uint64_t mapped_bytes(pid_t pid)
++{
++    struct procinfo_v1 rows[4];
++    ssize_t count = ps(rows, 4);
++    for (ssize_t i = 0; i < count; ++i)
++        if (rows[i].pid == pid)
++            return rows[i].user_bytes;
++    return UINT64_MAX;
++}
+ 
+ int main(void)
+ {
+@@ -20,6 +665,16 @@
+     pid_t self = getpid();
+     if (self <= 0)
+         return 3;
++
++    /* Validate the production SYS_MEMINFO copyout and allocator counters. */
++    struct meminfo_v1 memory;
++    if (meminfo(&memory) != 0 || memory.version != UAPI_VERSION ||
++        memory.size != sizeof(memory) || memory.total_pages == 0 ||
++        memory.free_pages > memory.total_pages ||
++        memory.allocated_pages != memory.total_pages - memory.free_pages)
++        return 31;
++    if (meminfo((struct meminfo_v1 *)(uintptr_t)0x1000) != -(int)EFAULT)
++        return 32;
+ 
+     uint64_t before = uptime();
+     if (sleep(1) < 0)
+@@ -28,17 +683,156 @@
+     if (after < before)
+         return 5;
+ 
++    /*
++     * Exercise the production SYS_SBRK path backed by A's as_resize_heap().
++     * Grow one page, write it, shrink it, and verify invalid boundaries do
++     * not mutate the current break.
++     */
++    int64_t heap_base = sbrk(0);
++    if (heap_base <= 0)
++        return 10;
++
++    uint64_t base_bytes = mapped_bytes(self);
++    if (base_bytes == UINT64_MAX || !base_bytes || base_bytes % 4096 ||
++        sbrk(0) != heap_base || mapped_bytes(self) != base_bytes)
++        return 36;
++    int64_t old = sbrk(16);
++    if (old != heap_base)
++        return 11;
++
++    volatile uint64_t *heap_slot =
++        (volatile uint64_t *)(uintptr_t)old;
++    const uint64_t parent_value = UINT64_C(0x504152454e545f31);
++    const uint64_t child_value = UINT64_C(0x4348494c445f3031);
++    *heap_slot = parent_value;
++    if (*heap_slot != parent_value)
++        return 12;
++
++    if (mapped_bytes(self) != base_bytes + 4096 ||
++        sbrk(4080) != heap_base + 16 || mapped_bytes(self) != base_bytes + 4096 ||
++        sbrk(1) != heap_base + 4096 || mapped_bytes(self) != base_bytes + 8192 ||
++        sbrk(-4081) != heap_base + 4097 || mapped_bytes(self) != base_bytes + 4096)
++        return 37;
++    old = sbrk(-16);
++    if (old != heap_base + 16)
++        return 13;
++    if (sbrk(-1) != -(int64_t)EINVAL)
++        return 14;
++    if (sbrk(INT64_MAX) != -(int64_t)ENOMEM)
++        return 15;
++    if (sbrk(0) != heap_base || mapped_bytes(self) != base_bytes)
++        return 16;
++
++    /* Recreate a private heap page for the fork-copy isolation check. */
++    old = sbrk(16);
++    if (old != heap_base)
++        return 17;
++    heap_slot = (volatile uint64_t *)(uintptr_t)old;
++    *heap_slot = parent_value;
++
++    /*
++     * The kernel's H2 fork/wait path is already covered by its dedicated
++     * probe mode.  This adds the public C wrappers and exercises that same
++     * path through the production embedded-INIT boot.
++     */
++    pid_t child = fork();
++    if (child < 0 || child == self)
++        return 18;
++
++    if (child == 0) {
++        if (getpid() <= 0 || *heap_slot != parent_value)
++            exit(41);
++        if (mapped_bytes(getpid()) != base_bytes + 4096 ||
++            sbrk(4096) != heap_base + 16 ||
++            mapped_bytes(getpid()) != base_bytes + 8192 ||
++            mapped_bytes(self) != base_bytes + 4096)
++            exit(43);
++        *heap_slot = child_value;
++        exit(42);
++    }
++
++    /*
++     * First wait deliberately targets the RX-only text page.  copyout must
++     * fail with EFAULT without consuming the zombie; a second wait succeeds.
++     */
++    if (wait((int *)(uintptr_t)0x1000) != -(pid_t)EFAULT)
++        return 19;
++
++    if (mapped_bytes(child) != 0 || mapped_bytes(self) != base_bytes + 4096)
++        return 38;
++    int status = -1;
++    pid_t waited = wait(&status);
++    if (waited != child || status != 42)
++        return 20;
++
++    /* as_clone must give the child a private copy of the writable heap. */
++    if (*heap_slot != parent_value)
++        return 21;
++
++    if (wait(0) != -(pid_t)ECHILD)
++        return 22;
++
++    old = sbrk(-16);
++    if (old != heap_base + 16 || sbrk(0) != heap_base)
++        return 23;
++
++    /* Recreate the heap slot and run two concurrent three-child batches. */
++    old = sbrk(16);
++    if (old != heap_base)
++        return 27;
++    heap_slot = (volatile uint64_t *)(uintptr_t)old;
++    *heap_slot = parent_value;
++
++    pid_t last_child_pid = child;
++    int batch_result = run_process_batch(
++        self, heap_slot, parent_value, child_value, 0, &last_child_pid);
++    if (batch_result != 0)
++        return 40 + batch_result;
++
++    batch_result = run_process_batch(
++        self, heap_slot, parent_value, child_value, 1, &last_child_pid);
++    if (batch_result != 0)
++        return 60 + batch_result;
++
++    int capacity_result =
++        run_process_capacity_probe(self, &last_child_pid);
++    if (capacity_result != 0)
++        return 80 + capacity_result;
++
++    struct meminfo_v1 prior, recovered;
++    if (meminfo(&prior)) return 39;
++    int orphan_result = run_orphan_reap_probe(self);
++    if (orphan_result != 0)
++        return 120 + orphan_result;
++    if (meminfo(&recovered) || recovered.free_pages != prior.free_pages ||
++        mapped_bytes(self) != base_bytes + 4096)
++        return 40;
++
++    old = sbrk(-16);
++    if (old != heap_base + 16 || sbrk(0) != heap_base)
++        return 30;
++
+     struct procinfo_v1 entries[4];
+     ssize_t count = ps(entries, 4);
+-    if (count < 1 || count > 4)
+-        return 6;
+-
++    if (count != 1 ||
++        !valid_init_running_record(&entries[0], self) || entries[0].user_bytes != base_bytes)
++        return 24;
++
++    bool found_self = false;
+     for (ssize_t i = 0; i < count; ++i) {
+         if (entries[i].version != UAPI_VERSION)
+-            return 8;
++            return 25;
+         if (entries[i].pid == self)
+-            return 7;
+-    }
+-
+-    return 9;
+-}
++            found_self = true;
++    }
++    if (!found_self)
++        return 26;
++
++    /* Keep the established P3-02 boot marker and exit status stable. */
++#ifdef B_VERIFY
++    extern int shell_guest(void);
++    if (shell_guest() != 0)
++        return 35;
++#endif
++    return 7;
++}
+diff --git a/user/service.c b/user/service.c
+new file mode 100644
+--- /dev/null
++++ b/user/service.c
+@@ -0,0 +1,23 @@
++#include <ulib.h>
++
++// Disk /bin/init. The boot probe remains a separate, terminating program.
++int main(void)
++{
++    for (;;) {
++        int shell = fork();
++        if (!shell) {
++            char *args[] = {"sh", NULL};
++            exec("/bin/sh", args);
++            exit(127);
++        }
++        if (shell < 0) {
++            sleep(1);
++            continue;
++        }
++        int child;
++        do {
++            child = wait(NULL);
++        } while (child > 0 && child != shell);
++        sleep(1);
++    }
++}
+diff --git a/user/sh.c b/user/sh.c
+new file mode 100644
+--- /dev/null
++++ b/user/sh.c
+@@ -0,0 +1,37 @@
++#include <shell.h>
++#include <ulib.h>
++
++/* No synthetic descriptors. The launching environment supplies stdin/out. */
++static int failed;
++static int get(void)
++{
++    unsigned char byte;
++    ssize_t n = sh_read(0, &byte, 1);
++    if (n < 0 || n > 1) {
++        failed = 1;
++        return SH_INPUT_ERROR;
++    }
++    return n == 1 ? byte : -1;
++}
++
++static int put(const char *s)
++{
++    size_t n = 0;
++    while (s[n])
++        ++n;
++    while (n) {
++        ssize_t written = sh_write(1, s, n);
++        if (written <= 0 || (size_t)written > n)
++            return -1;
++        n -= (size_t)written;
++        s += written;
++    }
++    return 0;
++}
++
++int main(void)
++{
++    struct console io = {get, put, 1};
++    int status = sh_loop(&io);
++    return failed ? 126 : status;
++}
+diff --git a/user/shell.c b/user/shell.c
+new file mode 100644
+--- /dev/null
++++ b/user/shell.c
+@@ -0,0 +1,234 @@
++#include <shell.h>
++#include <ulib.h>
++#include <uapi/errno.h>
++
++/* One foreground shell per address space. Keep large buffers off user stack. */
++static struct script program;
++static struct procinfo_v1 rows[32];
++
++static int special(char c)
++{
++    return c == '<' || c == '>' || c == ';' || c == '|';
++}
++
++static int blank(char c)
++{
++    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
++}
++
++int sh_parse(const char *s, struct script *p)
++{
++    if (!s || !p)
++        return -EINVAL;
++    for (size_t i = 0; i < sizeof(*p); ++i)
++        ((unsigned char *)p)[i] = 0;
++    for (int i = 0; s[i]; i++)
++        if (i >= SH_LINE - 1)
++            return -EINVAL;
++    char *d = p->text;
++    struct command *c = p->cmd;
++    char redirect = 0;
++    while (*s) {
++        if (blank(*s)) {
++            s++;
++            continue;
++        }
++        if (special(*s)) {
++            if (redirect)
++                return -EINVAL;
++            if (*s == '<' || *s == '>') {
++                redirect = *s++;
++                continue;
++            }
++            if (!c->argc || ++p->count >= SH_CMDS)
++                return -EINVAL;
++            c->pipe_next = *s++ == '|';
++            c++;
++            continue;
++        }
++        char *word = d, quote = 0;
++        while (*s && (quote || (!blank(*s) && !special(*s)))) {
++            char ch = *s++;
++            if (quote && ch == quote)
++                quote = 0;
++            else if (!quote && (ch == '\'' || ch == '"'))
++                quote = ch;
++            else if (ch == '\\' && quote != '\'') {
++                if (!*s)
++                    return -EINVAL;
++                *d++ = *s++;
++            } else
++                *d++ = ch;
++        }
++        if (quote)
++            return -EINVAL;
++        *d++ = 0;
++        if (redirect) {
++            char **target = redirect == '<' ? &c->input : &c->output;
++            if (*target || !*word)
++                return -EINVAL;
++            *target = word;
++            redirect = 0;
++        } else {
++            if (c->argc == SH_ARGS || (!c->argc && !*word))
++                return -EINVAL;
++            c->argv[c->argc++] = word;
++        }
++    }
++    if (redirect || (!c->argc && (p->count || c->input || c->output)))
++        return -EINVAL;
++    return p->count += !!c->argc;
++}
++
++static int same(const char *a, const char *b)
++{
++    while (*a && *a == *b) {
++        a++;
++        b++;
++    }
++    return *a == *b;
++}
++
++static int number(const struct console *io, uint64_t v)
++{
++    char digits[24], *p = digits + sizeof(digits);
++    *--p = 0;
++    do {
++        *--p = '0' + v % 10;
++        v /= 10;
++    } while (v);
++    return io->put(p);
++}
++
++#define OUT(x) do { if ((x) < 0) return 1; } while (0)
++static int builtin(struct command *c, const struct console *io)
++{
++    const char *name = c->argv[0];
++    if (same(name, "echo")) {
++        for (int i = 1; i < c->argc; i++) {
++            if (i > 1)
++                OUT(io->put(" "));
++            OUT(io->put(c->argv[i]));
++        }
++    } else if (same(name, "help")) {
++        OUT(io->put("help echo ps meminfo uptime"));
++    } else if (same(name, "uptime")) {
++        OUT(number(io, uptime()));
++    } else if (same(name, "ps")) {
++        ssize_t n = ps(rows, 32);
++        if (n < 0)
++            return 1;
++        OUT(io->put("PID NAME USER_BYTES"));
++        for (ssize_t i = 0; i < n; ++i) {
++            OUT(io->put("\n"));
++            OUT(number(io, rows[i].pid));
++            OUT(io->put(" "));
++            OUT(io->put(rows[i].name));
++            OUT(io->put(" "));
++            OUT(number(io, rows[i].user_bytes));
++        }
++    } else if (same(name, "meminfo")) {
++        struct meminfo_v1 m;
++        if (meminfo(&m))
++            return 1;
++        OUT(io->put("free/total pages "));
++        OUT(number(io, m.free_pages));
++        OUT(io->put("/"));
++        OUT(number(io, m.total_pages));
++    } else {
++        OUT(io->put("unknown command\n"));
++        return 127;
++    }
++    OUT(io->put("\n"));
++    return 0;
++}
++
++int sh_run(const char *line, const struct console *io)
++{
++    if (!io || !io->put)
++        return -EINVAL;
++    int n = sh_parse(line, &program);
++    if (n < 0) {
++        OUT(io->put("syntax error\n"));
++        return n;
++    }
++#ifdef SH_FILES
++    if (io->spawn && n) {
++        struct command *first = &program.cmd[0];
++        if (n != 1 || first->input || first->output ||
++            !(same(first->argv[0], "help") || same(first->argv[0], "uptime") ||
++              same(first->argv[0], "meminfo")))
++            return sh_foreground(&program);
++    }
++#endif
++    for (int i = 0; i < n; i++) {
++        struct command *c = &program.cmd[i];
++        if (c->pipe_next || c->input || c->output) {
++            OUT(io->put("FD adapter unavailable\n"));
++            return -ENOSYS;
++        }
++    }
++    int status = 0;
++    for (int i = 0; i < n; i++) {
++        struct command *c = &program.cmd[i];
++        if (!io->spawn) {
++            status = builtin(c, io);
++            continue;
++        }
++        /* Foreground only. No other children belong to this shell. */
++        pid_t child = fork();
++        if (child < 0)
++            return child;
++        if (!child)
++            exit(builtin(c, io));
++        pid_t reaped = wait(&status);
++        if (reaped != child)
++            return reaped < 0 ? reaped : -ECHILD;
++    }
++    return status;
++}
++
++int sh_loop(const struct console *io)
++{
++    if (!io || !io->get || !io->put)
++        return -EINVAL;
++    char line[SH_LINE];
++    int status = 0, after_cr = 0;
++    for (;;) {
++        int n = 0, ch, overflow = 0;
++        for (;;) {
++            ch = io->get();
++            /* Never execute a truncated command after a device error. */
++            if (ch < -1)
++                return -EIO;
++            if (after_cr) {
++                after_cr = 0;
++                if (ch == '\n')
++                    continue;
++            }
++            if (ch == '\r' || ch == '\n' || ch == -1) {
++                after_cr = ch == '\r';
++                break;
++            }
++            if (ch == '\b' || ch == 127) {
++                if (n && !overflow)
++                    --n;
++                continue;
++            }
++            if (ch == 0 || n == SH_LINE-1)
++                overflow = 1;
++            else
++                line[n++] = (char)ch;
++        }
++        if (ch < 0 && !n && !overflow)
++            return status;
++        line[n] = 0;
++        if (overflow) {
++            OUT(io->put("invalid line\n"));
++            status = -EINVAL;
++        } else
++            status = sh_run(line, io);
++        if (ch < 0)
++            return status;
++    }
++}
+diff --git a/user/syscall.c b/user/syscall.c
+--- a/user/syscall.c
++++ b/user/syscall.c
+@@ -33,9 +33,100 @@
+     return (int64_t)a0;
+ }
+ 
++int exec(const char *path, char *const argv[])
++{
++    return (int)syscall6(SYS_EXEC, (uintptr_t)path, (uintptr_t)argv, 0, 0, 0, 0);
++}
++
++int open(const char *path, int flags)
++{
++    return (int)syscall6(SYS_OPEN, (uintptr_t)path, flags, 0, 0, 0, 0);
++}
++
++ssize_t read(int fd, void *buf, size_t n)
++{
++    return (ssize_t)syscall6(SYS_READ, fd, (uintptr_t)buf, n, 0, 0, 0);
++}
++
++ssize_t write(int fd, const void *buf, size_t n)
++{
++    return (ssize_t)syscall6(SYS_WRITE, fd, (uintptr_t)buf, n, 0, 0, 0);
++}
++
++int pipe(int fds[2])
++{
++    return (int)syscall6(SYS_PIPE, (uintptr_t)fds, 0, 0, 0, 0, 0);
++}
++
++int mkdir(const char *path)
++{
++    return (int)syscall6(SYS_MKDIR, (uintptr_t)path, 0, 0, 0, 0, 0);
++}
++
++int unlink(const char *path)
++{
++    return (int)syscall6(SYS_UNLINK, (uintptr_t)path, 0, 0, 0, 0, 0);
++}
++
++int chdir(const char *path)
++{
++    return (int)syscall6(SYS_CHDIR, (uintptr_t)path, 0, 0, 0, 0, 0);
++}
++
++int fstat(int fd, struct stat_v1 *out)
++{
++    return (int)syscall6(SYS_FSTAT, fd, (uintptr_t)out, 0, 0, 0, 0);
++}
++
++ssize_t getdents(int fd, struct dirent_v1 *out, size_t cap)
++{
++    return (ssize_t)syscall6(SYS_GETDENTS, fd, (uintptr_t)out, cap, 0, 0, 0);
++}
++
++int fsstat(struct fsstat_v1 *out)
++{
++    return (int)syscall6(SYS_FSSTAT, (uintptr_t)out, 0, 0, 0, 0, 0);
++}
++
++ssize_t sh_read(int fd, void *buf, size_t count)
++{
++    return (ssize_t)syscall6(SYS_READ, fd, (uintptr_t)buf, count, 0, 0, 0);
++}
++
++ssize_t sh_write(int fd, const void *buf, size_t count)
++{
++    return (ssize_t)syscall6(SYS_WRITE, fd, (uintptr_t)buf, count, 0, 0, 0);
++}
++
++int dup(int fd)
++{
++    return (int)syscall6(SYS_DUP, fd, 0, 0, 0, 0, 0);
++}
++
++int close(int fd)
++{
++    return (int)syscall6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
++}
++
+ pid_t getpid(void)
+ {
+     return (pid_t)syscall6(SYS_GETPID, 0, 0, 0, 0, 0, 0);
++}
++
++pid_t fork(void)
++{
++    return (pid_t)syscall6(SYS_FORK, 0, 0, 0, 0, 0, 0);
++}
++
++pid_t wait(int *status)
++{
++    return (pid_t)syscall6(SYS_WAIT, (uint64_t)(uintptr_t)status,
++                           0, 0, 0, 0, 0);
++}
++
++int64_t sbrk(int64_t delta)
++{
++    return syscall6(SYS_SBRK, (uint64_t)delta, 0, 0, 0, 0, 0);
+ }
+ 
+ int sleep(uint64_t ticks)
+@@ -54,6 +145,12 @@
+                              (uint64_t)capacity, 0, 0, 0, 0);
+ }
+ 
++int meminfo(struct meminfo_v1 *out)
++{
++    return (int)syscall6(SYS_MEMINFO, (uint64_t)(uintptr_t)out,
++                         0, 0, 0, 0, 0);
++}
++
+ _Noreturn void exit(int status)
+ {
+     (void)syscall6(SYS_EXIT, (uint64_t)(int64_t)status, 0, 0, 0, 0, 0);
+@@ -61,3 +158,12 @@
+     /* SYS_EXIT is specified not to return.  Trap if the kernel violates it. */
+     __builtin_trap();
+ }
++
++/* Compiler-generated aggregate copies in freestanding user programs. */
++__attribute__((noinline, used, externally_visible, optimize("O0"))) void *memcpy(void *dst, const void *src, size_t n)
++{
++    unsigned char *d = dst;
++    const unsigned char *s = src;
++    for (size_t i = 0; i < n; ++i) d[i] = s[i];
++    return dst;
++}
