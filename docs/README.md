@@ -7,7 +7,7 @@
 |[contracts](contracts/README.md)|公共接口与 ABI 的入口|
 |[members/A](members/A)|A 的阶段记录、交接和验收|
 |[members/B](members/B)|B 的阶段记录、交接和验收|
-|[members/C](members/C)|C 的阶段记录、交接和验收；C 没有第四阶段|
+|[members/C](members/C/README.md)|C 的阶段记录、交接和验收|
 |[integration](integration)|多成员开发、交接、审查与实验|
 |[evidence](evidence)|原始证据，按提供方或联合批次归档|
 
