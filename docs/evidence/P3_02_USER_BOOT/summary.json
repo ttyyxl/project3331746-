@@ -1,0 +1,44 @@
+{
+  "main_baseline": "beecb00d04bcd817e1bdbe3cd32865a189dbad4c",
+  "b_commit": "f0f4896f639911b0ee279ef401c775b7d98fa94d",
+  "result": "PASS",
+  "runtime_cases": [
+    "phase3",
+    "normal",
+    "exec-probe",
+    "init-verify"
+  ],
+  "regression_modes": [
+    "context",
+    "context-paging",
+    "h2-irq",
+    "h2-irq-paging",
+    "h2-irq-fault",
+    "h2-idle",
+    "h2-idle-paging",
+    "h2-user",
+    "h2-fork",
+    "h2-fork-fault",
+    "aspace"
+  ],
+  "source_sha256": {
+    "Makefile": "c4604077cb2e7a6a13754954775b0479bbe5877e895c89c21468ace2d8d49569",
+    "include/kernel/elf.h": "d72be7609fbbe19f4a803b702364f9febb41008bf79c403ccf3e8e95e8fd7621",
+    "include/kernel/init.h": "e694a38155a504836874a9f5ecc36a09bef8106b9e62d73f9604597b7ed72119",
+    "kernel/init.c": "f0be70c1c5ccd63311541180942c9488d0bf307ca358b2797cf90f88e09e7f24",
+    "kernel/syscall.c": "5c3c303406488e9ba37742f94df4441edd5a51032f77fd85d01332327332723f",
+    "mm/elf.c": "22abfbf9f1e995bbeeacbae0d205f3924254f6e3bbd8b36f39d52c3fe503ad7a",
+    "tests/elf_loader_host_selftest.c": "787c9a311bfa2519a6e837e9c82292e740d980bdb170adb153b22ee0c421b036",
+    "tests/phase2_linux_context.c": "b94d38aca7dc497ad36b9186b474a99aaf2f917ae6a719d07da7ce3e7cdd52d5",
+    "tests/phase2_linux_trampoline.c": "afa8097ad20f08b305c34ee9c77665e7009f94aa50c849a6735565cd1f079c9f",
+    "tests/test_elf_loader.py": "a673887001cd59aa64a21a7e8da1e1e53b46762a83eb539e6b7c69ac713c9ea9",
+    "tests/test_phase2_linux_context.py": "ebbc03e589a3e68a47aeca96a990bbb7c1a8213c573271f94dd9fa60da6f1e66",
+    "user/init.c": "4160cf44d580dd279d3cb23dd053e9a56c40b97fac1b0833972c6947d59fd991"
+  },
+  "scope": "Embedded ELF user boot and Loader validation; phase3 aliases the existing normal startup source graph.",
+  "limits": [
+    "No disk-backed Exec or C filesystem integration.",
+    "No persistent init or shell.",
+    "Existing argv Exec regression only; no broader argv acceptance claim."
+  ]
+}

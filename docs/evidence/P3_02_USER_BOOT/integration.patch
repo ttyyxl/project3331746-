@@ -1,0 +1,1130 @@
+diff --git a/Makefile b/Makefile
+index 2a9887e..786d967 100644
+--- a/Makefile
++++ b/Makefile
+@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
+ CC := $(CROSS)gcc
+ 
+ MODE ?= normal
+-VALID_MODES := h2-fork h2-fork-fault h2-user normal exec-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
++VALID_MODES := h2-fork h2-fork-fault h2-user normal phase3 exec-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
+ ifeq ($(filter $(MODE),$(VALID_MODES)),)
+ $(error Unsupported MODE: $(MODE))
+ endif
+@@ -106,7 +106,8 @@ ifeq ($(MODE),h2-fork-fault)
+ CFLAGS += -DH2_CHILD_FAULT
+ endif
+ 
+-ifneq ($(filter normal exec-probe,$(MODE)),)
++# normal and phase3 share A's H2_BOOT production path; exec-probe remains isolated.
++ifneq ($(filter normal phase3 exec-probe,$(MODE)),)
+ CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections
+ SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
+ SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
+diff --git a/include/kernel/elf.h b/include/kernel/elf.h
+index 8be2420..dcb6873 100644
+--- a/include/kernel/elf.h
++++ b/include/kernel/elf.h
+@@ -1,9 +1,18 @@
+ #ifndef LITHEOS_KERNEL_ELF_H
+ #define LITHEOS_KERNEL_ELF_H
+-#include <kernel/mm.h>
+-/* Static ELF64 RV64IMA ET_EXEC, at most 64 program headers.
+- * Page-sharing load segments, dynamic ELF and W+X are rejected.
+- * Success transfers a new aspace through out; failure leaves *out NULL.
+- * The caller owns the immutable kernel image buffer throughout this call. */
++
++#include <stddef.h>
++
++struct aspace;
++
++/*
++ * Load a static ELF64 little-endian RISC-V ET_EXEC image into a new user
++ * address space. The loader rejects dynamic/interpreted images, W+X segments,
++ * overlapping page mappings, malformed ranges and non-executable entry points.
++ *
++ * On success, ownership of the returned address space belongs to the caller.
++ * On failure, *out remains NULL and all partial allocations are released.
++ */
+ int as_load_elf(const void *image, size_t length, struct aspace **out);
+-#endif
++
++#endif /* LITHEOS_KERNEL_ELF_H */
+diff --git a/include/kernel/init.h b/include/kernel/init.h
+index ddee6eb..8280a41 100644
+--- a/include/kernel/init.h
++++ b/include/kernel/init.h
+@@ -1,10 +1,21 @@
+ #ifndef LITHEOS_KERNEL_INIT_H
+ #define LITHEOS_KERNEL_INIT_H
++
+ #include <stddef.h>
++#include <stdint.h>
+ #include <kernel/proc.h>
+-/* Boot-only construction, before timer delivery or scheduler start.
+- * Success publishes one process; failure releases all owned resources. */
++
++/*
++ * Boot-only construction, before timer delivery or scheduler start.
++ * Success publishes one process; failure releases all owned resources.
++ */
+ int init_spawn_image(const void *image, size_t length, struct proc **out);
+ void init_boot_start(void);
++
++/* Called by A's U-mode trap path before dispatching a user ecall. */
+ void init_boot_ecall(struct proc *p, const struct trapframe *tf);
+-#endif
++
++/* P3-02 acceptance trace for the initial user process exit status. */
++void init_process_exit_trace(int32_t status);
++
++#endif /* LITHEOS_KERNEL_INIT_H */
+diff --git a/kernel/init.c b/kernel/init.c
+index 3a1c2b3..e7b92b4 100644
+--- a/kernel/init.c
++++ b/kernel/init.c
+@@ -1,3 +1,7 @@
++#include <kernel/mm.h>
++#include <stddef.h>
++#include <stdint.h>
++
+ #include <kernel/init.h>
+ #include <kernel/elf.h>
+ #include <kernel/arch.h>
+@@ -5,64 +9,135 @@
+ #include <kernel/uart.h>
+ #include <kernel/syscall.h>
+ #include <uapi/errno.h>
++
+ #include "proc_internal.h"
++
+ extern const unsigned char init_elf_start[], init_elf_end[];
++
+ static struct proc *boot_init;
++
+ static void decimal(int32_t value)
+ {
+     char digits[11];
+     uint32_t number = value < 0 ? (uint32_t)(-(int64_t)value) : (uint32_t)value;
+     unsigned n = 0;
+-    if (value < 0) uart_putc('-');
+-    do { digits[n++] = (char)('0' + number % 10); number /= 10; } while (number);
+-    while (n) uart_putc(digits[--n]);
++
++    if (value < 0)
++        uart_putc('-');
++
++    do {
++        digits[n++] = (char)('0' + number % 10);
++        number /= 10;
++    } while (number);
++
++    while (n)
++        uart_putc(digits[--n]);
+ }
++
++static void set_process_name(struct proc *p, const char *name)
++{
++    size_t i = 0;
++
++    if (p == NULL || name == NULL)
++        return;
++
++    for (; i + 1 < sizeof(p->name) && name[i] != '\0'; ++i)
++        p->name[i] = name[i];
++    p->name[i] = '\0';
++}
++
+ int init_spawn_image(const void *image, size_t length, struct proc **out)
+ {
+-    if (!out) return -EINVAL;
++    if (out == NULL)
++        return -EINVAL;
+     *out = NULL;
++
+     struct proc *p = NULL;
+     struct aspace *as = NULL;
++
+     int error = proc_reserve_slot(&p);
+-    if (error) return error;
++    if (error != 0)
++        return error;
++
+     error = as_load_elf(image, length, &as);
+-    if (error) goto release;
++    if (error != 0)
++        goto release;
++
+     error = proc_bind_aspace(p, as);
+-    if (error) { as_destroy(as); goto release; }
++    if (error != 0)
++        goto release;
++
++    /* Ownership of the address space has transferred to p. */
++    as = NULL;
++
+     error = proc_prepare_first_run(p, arch_user_return);
+-    if (!error) error = proc_publish_runnable(p);
+-    if (error) {
+-        if (proc_unbind_aspace(p)) panic("init rollback unbind");
++    if (error == 0)
++        error = proc_publish_runnable(p);
++
++    if (error != 0) {
++        if (proc_unbind_aspace(p) != 0)
++            panic("init rollback unbind");
+         goto release;
+     }
++
+     *out = p;
+     return 0;
++
+ release:
++    if (as != NULL)
++        as_destroy(as);
+     proc_release_slot(p);
+     return error;
+ }
++
+ void init_boot_start(void)
+ {
+ #ifdef H2_INIT_PROBE
+     extern void init_loader_selftest(void);
+     init_loader_selftest();
+-#endif
+-#ifdef H2_INIT_PROBE
+     extern uint64_t init_probe_baseline;
+     init_probe_baseline = page_free_count();
+ #endif
+-    if (init_spawn_image(init_elf_start, init_elf_end - init_elf_start, &boot_init))
++
++    uintptr_t image_start = (uintptr_t)init_elf_start;
++    uintptr_t image_end = (uintptr_t)init_elf_end;
++    if (image_end <= image_start)
++        panic("cannot load empty embedded init ELF");
++
++    if (init_spawn_image((const void *)image_start,
++                         (size_t)(image_end - image_start),
++                         &boot_init) != 0)
+         panic("cannot load embedded init ELF");
++
++    set_process_name(boot_init, "init");
+     uart_puts("Init: embedded ELF published\n");
++
+ #ifdef H2_INIT_PROBE
+     extern void init_probe_track(struct proc *);
+     init_probe_track(boot_init);
+ #endif
+ }
++
+ void init_boot_ecall(struct proc *p, const struct trapframe *tf)
+ {
+-    if (p != boot_init || tf->a7 != SYS_EXIT) return;
++    if (p != boot_init || tf == NULL || tf->a7 != SYS_EXIT)
++        return;
++
+     uart_puts("Init: user exit status ");
+     decimal((int32_t)tf->a0);
+     uart_putc('\n');
+ }
++
++void init_process_exit_trace(int32_t status)
++{
++    struct proc *p = proc_current();
++
++    /* Restrict the P3-02 marker to the original init process. */
++    if (p == NULL || p != boot_init || p->pid != 1)
++        return;
++
++    if (status == 7)
++        uart_puts("P3-02: init exit status=7; user syscall probe PASS\n");
++    else
++        uart_puts("P3-02: init exit status unexpected; user syscall probe FAIL\n");
++}
+diff --git a/kernel/syscall.c b/kernel/syscall.c
+index 51a45c4..2e9a2c8 100644
+--- a/kernel/syscall.c
++++ b/kernel/syscall.c
+@@ -5,6 +5,9 @@
+ #include <uapi/errno.h>
+ #include <kernel/mm.h>
+ #include <kernel/uaccess.h>
++#ifdef H2_BOOT
++#include <kernel/init.h>
++#endif
+ #ifdef H2_EXEC_PROBE
+ int exec_probe_sys_exec(struct trapframe *tf);
+ void exec_probe_before_exit(int status);
+@@ -48,6 +51,11 @@ void syscall_dispatch(struct trapframe *tf)
+         tf->a0 = (uint64_t)(int64_t)proc_fork();
+         break;
+     case SYS_EXIT:
++#ifdef H2_BOOT
++#ifndef H2_EXEC_PROBE
++        init_process_exit_trace((int32_t)tf->a0);
++#endif
++#endif
+ #ifdef H2_EXEC_PROBE
+         exec_probe_before_exit((int32_t)tf->a0);
+ #endif
+diff --git a/mm/elf.c b/mm/elf.c
+index 17b0556..8c4db02 100644
+--- a/mm/elf.c
++++ b/mm/elf.c
+@@ -1,98 +1,327 @@
++#include <stddef.h>
++#include <stdint.h>
++
+ #include <kernel/elf.h>
++#include <kernel/mm.h>
+ #include <kernel/proc.h>
+ #include <uapi/errno.h>
++
+ #include "aspace_internal.h"
+-#define STACK_BASE (AS_USER_END - 4UL * PAGE_SIZE)
+-#define IMAGE_LIMIT (AS_USER_END - 5UL * PAGE_SIZE)
+-static uint16_t u16(const uint8_t *p)
+-{ return (uint16_t)p[0] | (uint16_t)p[1] << 8; }
+-static uint32_t u32(const uint8_t *p)
+-{ return (uint32_t)u16(p) | (uint32_t)u16(p + 2) << 16; }
+-static uint64_t u64(const uint8_t *p)
+-{ return (uint64_t)u32(p) | (uint64_t)u32(p + 4) << 32; }
+-static int region(uint64_t offset, uint64_t count, size_t length)
+-{ return offset <= length && count <= length - offset; }
+-static uint64_t down(uint64_t v) { return v & ~(PAGE_SIZE - 1UL); }
+-static uint64_t up(uint64_t v) { return (v + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1UL); }
+-int as_load_elf(const void *image, size_t length, struct aspace **out)
++
++/* ELF64 little-endian RISC-V constants. */
++#define ELF_HEADER_SIZE 64U
++#define ELF_PROGRAM_HEADER_SIZE 56U
++#define ELF_ET_EXEC 2U
++#define ELF_EM_RISCV 243U
++#define ELF_PT_LOAD 1U
++#define ELF_PT_DYNAMIC 2U
++#define ELF_PT_INTERP 3U
++#define ELF_PF_X 1U
++#define ELF_PF_W 2U
++#define ELF_PF_R 4U
++
++#define USER_STACK_PAGES 4UL
++#define USER_STACK_BASE (AS_USER_END - USER_STACK_PAGES * PAGE_SIZE)
++#define USER_IMAGE_LIMIT (AS_USER_END - 5UL * PAGE_SIZE)
++
++struct load_segment {
++    uint64_t offset;
++    uint64_t vaddr;
++    uint64_t filesz;
++    uint64_t memsz;
++    uint64_t page_start;
++    uint64_t page_end;
++    uint32_t flags;
++};
++
++static uint16_t read_u16(const uint8_t *p)
+ {
+-    if (!out) return -EINVAL;
+-    *out = NULL;
+-    if (!image || length < 64) return -ENOEXEC;
+-    const uint8_t *b = image;
+-    if (b[0] != 0x7f || b[1] != 'E' || b[2] != 'L' || b[3] != 'F' ||
+-        b[4] != 2 || b[5] != 1 || b[6] != 1 || u16(b + 16) != 2 ||
+-        u16(b + 18) != 243 || u32(b + 20) != 1 || u32(b + 48) != 0 ||
+-        u16(b + 52) != 64 || u16(b + 54) != 56) return -ENOEXEC;
+-    uint64_t entry = u64(b + 24), phoff = u64(b + 32);
+-    unsigned count = u16(b + 56);
+-    if (!count || count > 64 || !region(phoff, count * 56UL, length))
++    return (uint16_t)p[0] | (uint16_t)p[1] << 8;
++}
++
++static uint32_t read_u32(const uint8_t *p)
++{
++    return (uint32_t)read_u16(p) |
++           (uint32_t)read_u16(p + 2) << 16;
++}
++
++static uint64_t read_u64(const uint8_t *p)
++{
++    return (uint64_t)read_u32(p) |
++           (uint64_t)read_u32(p + 4) << 32;
++}
++
++static int file_region_valid(uint64_t offset, uint64_t size, size_t length)
++{
++    return offset <= (uint64_t)length &&
++           size <= (uint64_t)length - offset;
++}
++
++static uint64_t page_down(uint64_t value)
++{
++    return value & ~(PAGE_SIZE - 1UL);
++}
++
++static uint64_t page_up(uint64_t value)
++{
++    return (value + PAGE_SIZE - 1UL) & ~(PAGE_SIZE - 1UL);
++}
++
++static int parse_load_segments(const uint8_t *image, size_t length,
++                               struct load_segment *segments,
++                               unsigned *segment_count,
++                               uint64_t *entry_out, uint64_t *image_end_out)
++{
++    if (length < ELF_HEADER_SIZE)
++        return -ENOEXEC;
++
++    if (image[0] != 0x7f || image[1] != 'E' ||
++        image[2] != 'L' || image[3] != 'F' ||
++        image[4] != 2 || image[5] != 1 || image[6] != 1)
++        return -ENOEXEC;
++
++    if (read_u16(image + 16) != ELF_ET_EXEC ||
++        read_u16(image + 18) != ELF_EM_RISCV ||
++        read_u32(image + 20) != 1 ||
++        read_u32(image + 48) != 0 ||
++        read_u16(image + 52) != ELF_HEADER_SIZE ||
++        read_u16(image + 54) != ELF_PROGRAM_HEADER_SIZE)
+         return -ENOEXEC;
+-    uint64_t last = 0;
++
++    uint64_t entry = read_u64(image + 24);
++    uint64_t phoff = read_u64(image + 32);
++    unsigned phnum = read_u16(image + 56);
++    if ((entry & 3U) != 0 || phnum == 0 || phnum > 64 ||
++        !file_region_valid(phoff,
++                           (uint64_t)phnum * ELF_PROGRAM_HEADER_SIZE,
++                           length))
++        return -ENOEXEC;
++
++    unsigned count = 0;
++    uint64_t image_end = 0;
+     int executable_entry = 0;
+-    for (unsigned i = 0; i < count; ++i) {
+-        const uint8_t *p = b + phoff + i * 56UL;
+-        uint32_t kind = u32(p), flags = u32(p + 4);
+-        if (kind == 2 || kind == 3) return -ENOEXEC;
+-        if (kind != 1) continue;
+-        uint64_t offset = u64(p + 8), va = u64(p + 16);
+-        uint64_t size = u64(p + 32), mem = u64(p + 40), align = u64(p + 48);
+-        if (size > mem || !region(offset, size, length) || va < AS_USER_MIN ||
+-            va > IMAGE_LIMIT || mem > IMAGE_LIMIT - va ||
+-            !flags || (flags & ~7U) || (flags & 3U) == 3U ||
+-            ((flags & 2U) && !(flags & 4U)) ||
+-            (align > 1 && ((align & (align - 1)) || va % align != offset % align)))
++
++    for (unsigned i = 0; i < phnum; ++i) {
++        const uint8_t *ph = image + phoff +
++                            (uint64_t)i * ELF_PROGRAM_HEADER_SIZE;
++        uint32_t type = read_u32(ph);
++        uint32_t flags = read_u32(ph + 4);
++
++        if (type == ELF_PT_DYNAMIC || type == ELF_PT_INTERP)
++            return -ENOEXEC;
++        if (type != ELF_PT_LOAD)
++            continue;
++
++        uint64_t offset = read_u64(ph + 8);
++        uint64_t vaddr = read_u64(ph + 16);
++        uint64_t filesz = read_u64(ph + 32);
++        uint64_t memsz = read_u64(ph + 40);
++        uint64_t align = read_u64(ph + 48);
++
++        if (filesz > memsz ||
++            !file_region_valid(offset, filesz, length) ||
++            vaddr < AS_USER_MIN || vaddr > USER_IMAGE_LIMIT ||
++            memsz > USER_IMAGE_LIMIT - vaddr ||
++            flags == 0 || (flags & ~(ELF_PF_R | ELF_PF_W | ELF_PF_X)) != 0 ||
++            ((flags & ELF_PF_W) && !(flags & ELF_PF_R)) ||
++            ((flags & (ELF_PF_W | ELF_PF_X)) ==
++             (ELF_PF_W | ELF_PF_X)))
++            return -ENOEXEC;
++
++        if (align > 1 &&
++            ((align & (align - 1)) != 0 ||
++             vaddr % align != offset % align))
+             return -ENOEXEC;
+-        if (!mem) continue;
+-        for (unsigned j = 0; j < i; ++j) {
+-            const uint8_t *q = b + phoff + j * 56UL;
+-            if (u32(q) != 1 || !u64(q + 40)) continue;
+-            uint64_t old = u64(q + 16), end = old + u64(q + 40);
+-            if (down(va) < up(end) && down(old) < up(va + mem)) return -ENOEXEC;
++
++        if (memsz == 0)
++            continue;
++
++        uint64_t end = vaddr + memsz;
++        uint64_t page_start = page_down(vaddr);
++        uint64_t page_end = page_up(end);
++
++        /* A single page cannot carry two different ELF segment permissions. */
++        for (unsigned j = 0; j < count; ++j) {
++            if (page_start < segments[j].page_end &&
++                segments[j].page_start < page_end)
++                return -ENOEXEC;
+         }
+-        if ((flags & 1U) && entry >= va && entry - va < mem) executable_entry = 1;
+-        if (va + mem > last) last = va + mem;
++
++        if ((flags & ELF_PF_X) && entry >= vaddr && entry < end)
++            executable_entry = 1;
++
++        segments[count++] = (struct load_segment) {
++            .offset = offset,
++            .vaddr = vaddr,
++            .filesz = filesz,
++            .memsz = memsz,
++            .page_start = page_start,
++            .page_end = page_end,
++            .flags = flags,
++        };
++
++        if (end > image_end)
++            image_end = end;
+     }
+-    if (!executable_entry) return -ENOEXEC;
++
++    if (count == 0 || !executable_entry)
++        return -ENOEXEC;
++
++    *segment_count = count;
++    *entry_out = entry;
++    *image_end_out = image_end;
++    return 0;
++}
++
++static uint32_t user_permissions(uint32_t elf_flags)
++{
++    uint32_t permissions = 0;
++    if (elf_flags & ELF_PF_R)
++        permissions |= U_READ;
++    if (elf_flags & ELF_PF_W)
++        permissions |= U_WRITE;
++    if (elf_flags & ELF_PF_X)
++        permissions |= U_EXEC;
++    return permissions;
++}
++
++/*
++ * Kernel-side loader copy. It writes through the physical page returned by
++ * the page-table walker, so read-only RX text never needs temporary U_WRITE
++ * permission and W^X is preserved throughout the load.
++ */
++static int copy_segment(struct aspace *as, const uint8_t *image,
++                        const struct load_segment *segment)
++{
++    uint64_t copied = 0;
++
++    while (copied < segment->filesz) {
++        uint64_t address = segment->vaddr + copied;
++        uint64_t page_va = page_down(address);
++        uint64_t physical, flags;
++        int result = pt_lookup(as->root, page_va, &physical, &flags);
++        if (result != 0 || !(flags & PT_U))
++            return -ENOEXEC;
++
++        uint64_t page_offset = address - page_va;
++        uint64_t chunk = PAGE_SIZE - page_offset;
++        if (chunk > segment->filesz - copied)
++            chunk = segment->filesz - copied;
++
++        uint8_t *destination =
++            (uint8_t *)(uintptr_t)(physical + page_offset);
++        const uint8_t *source = image + segment->offset + copied;
++        for (uint64_t i = 0; i < chunk; ++i)
++            destination[i] = source[i];
++
++        copied += chunk;
++    }
++
++    return 0;
++}
++
++static int write_initial_argv(struct aspace *as, uint64_t address)
++{
++    uint64_t physical, flags;
++    uint64_t page_va = page_down(address);
++    int result = pt_lookup(as->root, page_va, &physical, &flags);
++    if (result != 0 || !(flags & PT_U) || !(flags & PT_W))
++        return -ENOEXEC;
++
++    uint64_t zero = 0;
++    uint64_t offset = address - page_va;
++    uint8_t *destination = (uint8_t *)(uintptr_t)(physical + offset);
++    const uint8_t *source = (const uint8_t *)&zero;
++    for (size_t i = 0; i < sizeof(zero); ++i)
++        destination[i] = source[i];
++    return 0;
++}
++
++int as_load_elf(const void *image, size_t length, struct aspace **out)
++{
++    if (out == NULL)
++        return -EINVAL;
++    *out = NULL;
++    if (image == NULL)
++        return -ENOEXEC;
++
++    /*
++     * Keep the bounded program-header snapshot off the 4 KiB process kernel
++     * stack; this loader will also be reusable by a future SYS_EXEC path.
++     */
++    struct load_segment *segments = page_alloc();
++    if (segments == NULL)
++        return -ENOMEM;
++
++    unsigned segment_count = 0;
++    uint64_t entry = 0;
++    uint64_t image_end = 0;
++
++    int result = parse_load_segments((const uint8_t *)image, length,
++                                     segments, &segment_count,
++                                     &entry, &image_end);
++    if (result != 0) {
++        page_free(segments);
++        return result;
++    }
++
+     struct aspace *as = NULL;
+-    int error = as_create(&as);
+-    if (error) return error;
+-    for (unsigned i = 0; i < count; ++i) {
+-        const uint8_t *p = b + phoff + i * 56UL;
+-        if (u32(p) != 1 || !u64(p + 40)) continue;
+-        uint32_t f = u32(p + 4), perm = 0;
+-        if (f & 4) perm |= U_READ;
+-        if (f & 2) perm |= U_WRITE;
+-        if (f & 1) perm |= U_EXEC;
+-        uint64_t va = u64(p + 16), mem = u64(p + 40), size = u64(p + 32);
+-        error = as_map_zero(as, down(va), up(va + mem) - down(va), perm);
+-        if (error) goto fail;
+-        /* Fill via trusted supervisor aliases, never writable user text. */
+-        for (uint64_t copied = 0; copied < size;) {
+-            uint64_t pa, flags, address = va + copied;
+-            error = pt_lookup(as->root, down(address), &pa, &flags);
+-            if (error) goto fail;
+-            uint64_t part = PAGE_SIZE - (address & (PAGE_SIZE - 1));
+-            if (part > size - copied) part = size - copied;
+-            uint8_t *dst = (uint8_t *)(uintptr_t)(pa + (address & (PAGE_SIZE - 1)));
+-            const uint8_t *src = b + u64(p + 8) + copied;
+-            for (uint64_t j = 0; j < part; ++j) dst[j] = src[j];
+-            copied += part;
+-        }
++    result = as_create(&as);
++    if (result != 0) {
++        page_free(segments);
++        return result;
+     }
+-    error = as_heap_init(as, last);
+-    if (error) goto fail;
+-    error = as_map_zero(as, STACK_BASE, 4 * PAGE_SIZE, U_READ | U_WRITE);
+-    if (error) goto fail;
++
++    for (unsigned i = 0; i < segment_count; ++i) {
++        result = as_map_zero(as, segments[i].page_start,
++                             (size_t)(segments[i].page_end -
++                                      segments[i].page_start),
++                             user_permissions(segments[i].flags));
++        if (result != 0)
++            goto fail;
++
++        result = copy_segment(as, (const uint8_t *)image, &segments[i]);
++        if (result != 0)
++            goto fail;
++    }
++
++    result = as_heap_init(as, image_end);
++    if (result != 0)
++        goto fail;
++
++    result = as_map_zero(as, USER_STACK_BASE,
++                         USER_STACK_PAGES * PAGE_SIZE,
++                         U_READ | U_WRITE);
++    if (result != 0)
++        goto fail;
++
+     struct trapframe *tf = as_trapframe(as);
++    if (tf == NULL) {
++        result = -ENOEXEC;
++        goto fail;
++    }
++
++    /* argc=0, argv points at a single NULL pointer on the initial stack. */
+     tf->epc = entry;
+     tf->sp = AS_USER_END - 16;
+     tf->a0 = 0;
+-    tf->a1 = tf->sp + 8;
++    tf->a1 = tf->sp + sizeof(uint64_t);
++    result = write_initial_argv(as, tf->a1);
++    if (result != 0)
++        goto fail;
++
++#if defined(__riscv)
+     __asm__ volatile("fence.i" ::: "memory");
++#else
++    __asm__ volatile("" ::: "memory");
++#endif
++
++    page_free(segments);
+     *out = as;
+     return 0;
++
+ fail:
+     as_destroy(as);
+-    return error;
++    page_free(segments);
++    return result;
+ }
+diff --git a/tests/elf_loader_host_selftest.c b/tests/elf_loader_host_selftest.c
+new file mode 100644
+index 0000000..9211ccd
+--- /dev/null
++++ b/tests/elf_loader_host_selftest.c
+@@ -0,0 +1,301 @@
++#include <assert.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include <kernel/elf.h>
++#include <kernel/mm.h>
++#include <uapi/errno.h>
++
++#include "../mm/aspace_internal.h"
++
++struct fake_page {
++    uint64_t va;
++    uint8_t *bytes;
++    uint32_t perm;
++};
++
++struct fake_root {
++    struct fake_page pages[32];
++    size_t count;
++};
++
++void *page_alloc(void)
++{
++    return calloc(1, PAGE_SIZE);
++}
++
++void page_free(void *page)
++{
++    free(page);
++}
++
++int as_create(struct aspace **out)
++{
++    if (out == NULL)
++        return -EINVAL;
++    *out = calloc(1, sizeof(**out));
++    if (*out == NULL)
++        return -ENOMEM;
++    (*out)->root = (pagetable_t)calloc(1, sizeof(struct fake_root));
++    (*out)->trapframe = calloc(1, sizeof(struct trapframe));
++    if ((*out)->root == NULL || (*out)->trapframe == NULL) {
++        free((*out)->root);
++        free((*out)->trapframe);
++        free(*out);
++        *out = NULL;
++        return -ENOMEM;
++    }
++    return 0;
++}
++
++int as_map_zero(struct aspace *as, uint64_t va, size_t len, uint32_t perm)
++{
++    if (as == NULL || len == 0 || (va & (PAGE_SIZE - 1)) != 0 ||
++        (len & (PAGE_SIZE - 1)) != 0)
++        return -EINVAL;
++
++    struct fake_root *root = (struct fake_root *)as->root;
++    for (uint64_t address = va; address < va + len; address += PAGE_SIZE) {
++        for (size_t i = 0; i < root->count; ++i)
++            if (root->pages[i].va == address)
++                return -EEXIST;
++        if (root->count == sizeof(root->pages) / sizeof(root->pages[0]))
++            return -ENOMEM;
++        uint8_t *page = calloc(1, PAGE_SIZE);
++        if (page == NULL)
++            return -ENOMEM;
++        root->pages[root->count++] =
++            (struct fake_page){address, page, perm};
++    }
++    return 0;
++}
++
++int pt_lookup(pagetable_t table, uint64_t va,
++              uint64_t *pa, uint64_t *permissions)
++{
++    if (table == NULL || pa == NULL || permissions == NULL)
++        return -EINVAL;
++    struct fake_root *root = (struct fake_root *)table;
++    uint64_t page_va = va & ~(PAGE_SIZE - 1);
++    for (size_t i = 0; i < root->count; ++i) {
++        if (root->pages[i].va != page_va)
++            continue;
++        uint64_t flags = PT_U;
++        if (root->pages[i].perm & U_READ)
++            flags |= PT_R;
++        if (root->pages[i].perm & U_WRITE)
++            flags |= PT_W;
++        if (root->pages[i].perm & U_EXEC)
++            flags |= PT_X;
++        *pa = (uintptr_t)root->pages[i].bytes + (va & (PAGE_SIZE - 1));
++        *permissions = flags;
++        return 0;
++    }
++    return -ENOENT;
++}
++
++int as_heap_init(struct aspace *as, uint64_t elf_end)
++{
++    if (as == NULL || elf_end == 0)
++        return -EINVAL;
++    as->heap_start = (elf_end + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
++    as->brk = as->heap_start;
++    return 0;
++}
++
++struct trapframe *as_trapframe(struct aspace *as)
++{
++    return as != NULL ? as->trapframe : NULL;
++}
++
++void as_destroy(struct aspace *as)
++{
++    if (as == NULL)
++        return;
++    struct fake_root *root = (struct fake_root *)as->root;
++    if (root != NULL) {
++        for (size_t i = 0; i < root->count; ++i)
++            free(root->pages[i].bytes);
++        free(root);
++    }
++    free(as->trapframe);
++    free(as);
++}
++
++static void put16(uint8_t *p, uint16_t value)
++{
++    p[0] = (uint8_t)value;
++    p[1] = (uint8_t)(value >> 8);
++}
++
++static void put32(uint8_t *p, uint32_t value)
++{
++    put16(p, (uint16_t)value);
++    put16(p + 2, (uint16_t)(value >> 16));
++}
++
++static void put64(uint8_t *p, uint64_t value)
++{
++    put32(p, (uint32_t)value);
++    put32(p + 4, (uint32_t)(value >> 32));
++}
++
++static uint8_t *make_elf(size_t *length)
++{
++    *length = 0x2004;
++    uint8_t *image = calloc(1, *length);
++    assert(image != NULL);
++
++    image[0] = 0x7f;
++    image[1] = 'E';
++    image[2] = 'L';
++    image[3] = 'F';
++    image[4] = 2;
++    image[5] = 1;
++    image[6] = 1;
++    put16(image + 16, 2);
++    put16(image + 18, 243);
++    put32(image + 20, 1);
++    put64(image + 24, 0x1000);
++    put64(image + 32, 64);
++    put32(image + 48, 0);
++    put16(image + 52, 64);
++    put16(image + 54, 56);
++    put16(image + 56, 2);
++
++    /* RX text segment: one page, with four initialized bytes. */
++    uint8_t *text = image + 64;
++    put32(text, 1);
++    put32(text + 4, 5);
++    put64(text + 8, 0x1000);
++    put64(text + 16, 0x1000);
++    put64(text + 32, 4);
++    put64(text + 40, 0x1000);
++    put64(text + 48, 0x1000);
++
++    /* RW data/BSS segment on a separate page. */
++    uint8_t *data = image + 120;
++    put32(data, 1);
++    put32(data + 4, 6);
++    put64(data + 8, 0x2000);
++    put64(data + 16, 0x3000);
++    put64(data + 32, 4);
++    put64(data + 40, 0x1000);
++    put64(data + 48, 0x1000);
++
++    image[0x1000] = 0x13;
++    image[0x1001] = 0x00;
++    image[0x1002] = 0x00;
++    image[0x1003] = 0x00;
++    image[0x2000] = 0x11;
++    image[0x2001] = 0x22;
++    image[0x2002] = 0x33;
++    image[0x2003] = 0x44;
++    return image;
++}
++
++static struct fake_page *find_page(struct aspace *as, uint64_t va)
++{
++    struct fake_root *root = (struct fake_root *)as->root;
++    uint64_t page_va = va & ~(PAGE_SIZE - 1);
++    for (size_t i = 0; i < root->count; ++i)
++        if (root->pages[i].va == page_va)
++            return &root->pages[i];
++    return NULL;
++}
++
++static void test_valid_image(void)
++{
++    size_t length;
++    uint8_t *image = make_elf(&length);
++    struct aspace *as = NULL;
++    assert(as_load_elf(image, length, &as) == 0);
++    assert(as != NULL);
++
++    struct trapframe *tf = as_trapframe(as);
++    assert(tf != NULL);
++    assert(tf->epc == 0x1000);
++    assert(tf->sp == 0x40000000UL - 16);
++    assert((tf->sp & 15U) == 0);
++    assert(tf->a0 == 0);
++    assert(tf->a1 == tf->sp + sizeof(uint64_t));
++
++    struct fake_page *text = find_page(as, 0x1000);
++    struct fake_page *data = find_page(as, 0x3000);
++    struct fake_page *stack = find_page(as, tf->a1);
++    assert(text != NULL && data != NULL && stack != NULL);
++    assert(text->perm == (U_READ | U_EXEC));
++    assert(data->perm == (U_READ | U_WRITE));
++    assert(stack->perm == (U_READ | U_WRITE));
++    assert(memcmp(text->bytes, image + 0x1000, 4) == 0);
++    assert(text->bytes[4] == 0);
++    assert(memcmp(data->bytes, image + 0x2000, 4) == 0);
++    assert(data->bytes[4] == 0);
++
++    size_t stack_offset = (size_t)(tf->a1 & (PAGE_SIZE - 1));
++    uint64_t argv_null = 1;
++    memcpy(&argv_null, stack->bytes + stack_offset, sizeof(argv_null));
++    assert(argv_null == 0);
++    assert(as->heap_start == 0x4000);
++    assert(as->brk == 0x4000);
++
++    as_destroy(as);
++    free(image);
++}
++
++static void test_reject_wx(void)
++{
++    size_t length;
++    uint8_t *image = make_elf(&length);
++    put32(image + 64 + 4, 7);
++    struct aspace *as = (struct aspace *)(uintptr_t)1;
++    assert(as_load_elf(image, length, &as) == -ENOEXEC);
++    assert(as == NULL);
++    free(image);
++}
++
++static void test_reject_page_overlap(void)
++{
++    size_t length;
++    uint8_t *image = make_elf(&length);
++    put64(image + 120 + 16, 0x1800);
++    put64(image + 120 + 48, 1);
++    struct aspace *as = (struct aspace *)(uintptr_t)1;
++    assert(as_load_elf(image, length, &as) == -ENOEXEC);
++    assert(as == NULL);
++    free(image);
++}
++
++static void test_reject_misaligned_entry(void)
++{
++    size_t length;
++    uint8_t *image = make_elf(&length);
++    put64(image + 24, 0x1002);
++    struct aspace *as = (struct aspace *)(uintptr_t)1;
++    assert(as_load_elf(image, length, &as) == -ENOEXEC);
++    assert(as == NULL);
++    free(image);
++}
++
++static void test_reject_truncated_program_headers(void)
++{
++    size_t length;
++    uint8_t *image = make_elf(&length);
++    struct aspace *as = (struct aspace *)(uintptr_t)1;
++    assert(as_load_elf(image, 100, &as) == -ENOEXEC);
++    assert(as == NULL);
++    free(image);
++}
++
++int main(void)
++{
++    test_valid_image();
++    test_reject_wx();
++    test_reject_page_overlap();
++    test_reject_misaligned_entry();
++    test_reject_truncated_program_headers();
++    puts("ELF loader host selftest: PASS");
++    return 0;
++}
+diff --git a/tests/phase2_linux_context.c b/tests/phase2_linux_context.c
+index 79e5119..7235afe 100644
+--- a/tests/phase2_linux_context.c
++++ b/tests/phase2_linux_context.c
+@@ -11,12 +11,6 @@
+ #include <kernel/panic.h>
+ #include "../kernel/sync_internal.h"
+ 
+-/* The Linux host harness links the real A address-space implementation but
+- * not the RISC-V trampoline assembly.  Supply only its page-aligned symbol;
+- * this is test storage, never linked into an RV64 kernel. */
+-#ifndef __riscv
+-_Alignas(PAGE_SIZE) char trampoline_start[PAGE_SIZE];
+-#endif
+ 
+ _Static_assert(sizeof(unsigned long) == 8, "requires LP64");
+ enum { PAGES = 96 };
+diff --git a/tests/phase2_linux_trampoline.c b/tests/phase2_linux_trampoline.c
+new file mode 100644
+index 0000000..e7c6ccd
+--- /dev/null
++++ b/tests/phase2_linux_trampoline.c
+@@ -0,0 +1,8 @@
++#include <kernel/mm.h>
++
++/*
++ * Host-only backing page for the shared trampoline mapping.
++ * The Linux lifecycle test validates mapping and cloning,
++ * but does not execute RISC-V trampoline instructions.
++ */
++_Alignas(PAGE_SIZE) char trampoline_start[PAGE_SIZE];
+diff --git a/tests/test_elf_loader.py b/tests/test_elf_loader.py
+new file mode 100644
+index 0000000..8e847c3
+--- /dev/null
++++ b/tests/test_elf_loader.py
+@@ -0,0 +1,42 @@
++import subprocess
++import tempfile
++import unittest
++from pathlib import Path
++
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++class ElfLoaderHostTests(unittest.TestCase):
++    def test_loader_maps_segments_bss_stack_and_rejects_invalid_images(self):
++        with tempfile.TemporaryDirectory(prefix="litheos-elf-") as temp:
++            executable = Path(temp) / "elf_loader_host_selftest"
++            command = [
++                "gcc",
++                "-std=c11",
++                "-Wall",
++                "-Wextra",
++                "-Werror",
++                "-O2",
++                "-I",
++                str(ROOT / "include"),
++                "-I",
++                str(ROOT / "mm"),
++                str(ROOT / "tests" / "elf_loader_host_selftest.c"),
++                str(ROOT / "mm" / "elf.c"),
++                "-o",
++                str(executable),
++            ]
++            subprocess.run(command, cwd=ROOT, check=True)
++            result = subprocess.run(
++                [str(executable)],
++                cwd=ROOT,
++                check=True,
++                capture_output=True,
++                text=True,
++            )
++            self.assertIn("ELF loader host selftest: PASS", result.stdout)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_phase2_linux_context.py b/tests/test_phase2_linux_context.py
+index e26f19d..60f5364 100644
+--- a/tests/test_phase2_linux_context.py
++++ b/tests/test_phase2_linux_context.py
+@@ -13,7 +13,9 @@ class RealMemoryLifecycle(unittest.TestCase):
+             exe = Path(tmp) / "life"
+             sources = ["kernel/proc.c", "kernel/runqueue.c", "kernel/syscall.c",
+                        "kernel/sync.c", "mm/aspace.c", "mm/pt.c", "mm/uaccess.c",
+-                       "tests/phase2_linux_context.c", "tests/proc_phase2_rv64.c"]
++                       "tests/phase2_linux_context.c",
++                       "tests/phase2_linux_trampoline.c",
++                       "tests/proc_phase2_rv64.c"]
+             subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                             "-O2", "-Iinclude", *sources, "-Wl,--wrap=arch_user_return",
+                             "-Wl,--wrap=copyout", "-o", str(exe)], cwd=ROOT,
+diff --git a/user/init.c b/user/init.c
+index 6bb196d..aa035a8 100644
+--- a/user/init.c
++++ b/user/init.c
+@@ -1,11 +1,11 @@
+ #include <stdint.h>
+ 
++#include <ulib.h>
++
+ _Static_assert(sizeof(void *) == 8, "init requires RV64 pointers");
+ _Static_assert(sizeof(long) == 8, "init requires LP64");
+ 
+-/* A tiny first ELF: exercise zeroed BSS and return a known status (7).
+- * Compilation does not establish U-mode execution; the loader/trap path
+- * and real kernel exit implementation are still prerequisites. */
++/* BSS must be zeroed by the production ELF loader before main(). */
+ static volatile uint64_t marker;
+ 
+ int main(void)
+@@ -14,5 +14,31 @@ int main(void)
+         return 1;
+ 
+     marker = UINT64_C(0x4c495448);
+-    return marker == UINT64_C(0x4c495448) ? 7 : 2;
++    if (marker != UINT64_C(0x4c495448))
++        return 2;
++
++    pid_t self = getpid();
++    if (self <= 0)
++        return 3;
++
++    uint64_t before = uptime();
++    if (sleep(1) < 0)
++        return 4;
++    uint64_t after = uptime();
++    if (after < before)
++        return 5;
++
++    struct procinfo_v1 entries[4];
++    ssize_t count = ps(entries, 4);
++    if (count < 1 || count > 4)
++        return 6;
++
++    for (ssize_t i = 0; i < count; ++i) {
++        if (entries[i].version != UAPI_VERSION)
++            return 8;
++        if (entries[i].pid == self)
++            return 7;
++    }
++
++    return 9;
+ }

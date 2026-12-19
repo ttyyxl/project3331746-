@@ -1,0 +1,4 @@
+{
+  "mm/elf.c": "53b478615b79e3841599bb88bf261ebf5338e29cd8dee1cf8b1df9fbe7005d07",
+  "tests/elf_loader_host_selftest.c": "61b5a4c8b5ffe7fbdd71f59d16739ba6fcd257f41d2d768096bef5f9fe7f4653"
+}

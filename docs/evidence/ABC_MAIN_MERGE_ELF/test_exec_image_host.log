@@ -1,0 +1,6 @@
+test_exec_image_argv_and_failure_rollback (test_exec_image_host.ExecImageHostTests) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.117s
+
+OK

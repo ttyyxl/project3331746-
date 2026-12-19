@@ -1,0 +1,54 @@
+test_public_headers_compile_and_layouts_remain_frozen (test_abi_compile.AbiCompileTests.test_public_headers_compile_and_layouts_remain_frozen) ... ok
+test_dedicated_mode_links_real_fs_and_test_hooks (test_bc03_rv64_config.BC03RV64ConfigTests.test_dedicated_mode_links_real_fs_and_test_hooks) ... ok
+test_kernel_test_opens_and_reads_a_real_disk_file (test_bc03_rv64_config.BC03RV64ConfigTests.test_kernel_test_opens_and_reads_a_real_disk_file) ... ok
+test_real_disk_user_workload_exercises_wait_and_orphan (test_bc03_rv64_config.BC03RV64ConfigTests.test_real_disk_user_workload_exercises_wait_and_orphan) ... ok
+test_test_hooks_are_compile_time_isolated (test_bc03_rv64_config.BC03RV64ConfigTests.test_test_hooks_are_compile_time_isolated) ... ok
+test_fork_and_reaper_use_fs_reference_contract (test_bc_fs_lifecycle_config.BCFsLifecycleConfigTests.test_fork_and_reaper_use_fs_reference_contract) ... ok
+test_init_process_gets_owned_root_cwd_before_publication (test_bc_fs_lifecycle_config.BCFsLifecycleConfigTests.test_init_process_gets_owned_root_cwd_before_publication) ... ok
+test_mode_links_fs_and_keeps_disk_mount (test_bc_fs_lifecycle_config.BCFsLifecycleConfigTests.test_mode_links_fs_and_keeps_disk_mount) ... ok
+test_c_filesystem_sources_are_present (test_bc_fs_probe_config.BCFsProbeConfigTests.test_c_filesystem_sources_are_present) ... ok
+test_probe_mode_links_real_filesystem_and_mounts_disk (test_bc_fs_probe_config.BCFsProbeConfigTests.test_probe_mode_links_real_filesystem_and_mounts_disk) ... ok
+test_existing_output_is_preserved (test_boot_runner.BootRunnerTests.test_existing_output_is_preserved) ... ok
+test_exit_zero_without_marker_is_not_match (test_boot_runner.BootRunnerTests.test_exit_zero_without_marker_is_not_match) ... ok
+test_missing_executable (test_boot_runner.BootRunnerTests.test_missing_executable) ... ok
+test_missing_makefile_is_environment_error (test_boot_runner.BootRunnerTests.test_missing_makefile_is_environment_error) ... ok
+test_panic_takes_precedence (test_boot_runner.BootRunnerTests.test_panic_takes_precedence) ... ok
+test_panic_without_newline_is_bounded (test_boot_runner.BootRunnerTests.test_panic_without_newline_is_bounded) ... ok
+test_split_marker (test_boot_runner.BootRunnerTests.test_split_marker) ... ok
+test_split_panic_line (test_boot_runner.BootRunnerTests.test_split_panic_line) ... ok
+test_success_marker_and_raw_log (test_boot_runner.BootRunnerTests.test_success_marker_and_raw_log) ... ok
+test_target_batch_stops_after_first_failure (test_boot_runner.BootRunnerTests.test_target_batch_stops_after_first_failure) ... ok
+test_timeout (test_boot_runner.BootRunnerTests.test_timeout) ... ok
+test_exec_image_argv_and_failure_rollback (test_exec_image_host.ExecImageHostTests.test_exec_image_argv_and_failure_rollback) ... ok
+test_probe_isolated_from_production_sys_exec (test_exec_probe_config.ExecProbeConfigTests.test_probe_isolated_from_production_sys_exec) ... ok
+test_probe_sources_exist (test_exec_probe_config.ExecProbeConfigTests.test_probe_sources_exist) ... ok
+test_real_mm_fork_blocking_wait_and_retry (test_phase2_linux_context.RealMemoryLifecycle.test_real_mm_fork_blocking_wait_and_retry) ... ok
+test_pair_binding_ownership_and_rollback (test_proc_aspace_host.ProcAspaceHostTests.test_pair_binding_ownership_and_rollback) ... ok
+test_atomic_pair_replacement_and_ownership (test_proc_exec_commit_host.ProcExecCommitHostTests.test_atomic_pair_replacement_and_ownership) ... ok
+test_exit_and_deferred_reap (test_proc_exit_host.ProcExitHostTests.test_exit_and_deferred_reap) ... ok
+test_protocol (test_proc_fork_wait_host.HostTests.test_protocol) ... ok
+test_cwd_fd_lifecycle (test_proc_fs_lifecycle_host.ProcFsLifecycleHostTests.test_cwd_fd_lifecycle) ... ok
+test_empty_queue_idle_and_timer_wakeup_protocol (test_proc_idle_host.ProcIdleHostTests.test_empty_queue_idle_and_timer_wakeup_protocol) ... ok
+test_process_publication_and_ready_queue_invariants (test_proc_runqueue_host.ProcRunqueueIntegrationHostTests.test_process_publication_and_ready_queue_invariants) ... ok
+test_scheduler_start_and_yield_handoff_protocol (test_proc_scheduler_host.ProcSchedulerHostTests.test_scheduler_start_and_yield_handoff_protocol) ... ok
+test_sleep_wakeup_and_mutex_handoff (test_proc_sleep_host.ProcSleepHostTests.test_sleep_wakeup_and_mutex_handoff) ... ok
+test_protocol (test_proc_timeslice_host.HostTests.test_protocol) ... ok
+test_reject_invalid_timer_origin (test_proc_timeslice_host.HostTests.test_reject_invalid_timer_origin) ... ok
+test_fifo_round_robin_queue_invariants (test_runqueue_host.RunqueueHostTests.test_fifo_round_robin_queue_invariants) ... ok
+test_invalid_operations_are_diagnosed (test_sync_host.SyncHostTests.test_invalid_operations_are_diagnosed) ... ok
+test_real_sync_implementation_nested_irq_semantics (test_sync_host.SyncHostTests.test_real_sync_implementation_nested_irq_semantics) ... ok
+test_dispatch_values_register_preservation_and_exit (test_syscall_host.SyscallHostTests.test_dispatch_values_register_preservation_and_exit) ... ok
+test_dynamic_segment (test_user_elf_check.UserElfCheckerTests.test_dynamic_segment) ... ok
+test_nonexecutable_entry (test_user_elf_check.UserElfCheckerTests.test_nonexecutable_entry) ... ok
+test_synthetic_schema (test_user_elf_check.UserElfCheckerTests.test_synthetic_schema) ... ok
+test_truncated_file (test_user_elf_check.UserElfCheckerTests.test_truncated_file) ... ok
+test_undefined_symbol (test_user_elf_check.UserElfCheckerTests.test_undefined_symbol) ... ok
+test_writable_executable_segment (test_user_elf_check.UserElfCheckerTests.test_writable_executable_segment) ... ok
+test_wrong_float_abi (test_user_elf_check.UserElfCheckerTests.test_wrong_float_abi) ... ok
+test_wrong_machine (test_user_elf_check.UserElfCheckerTests.test_wrong_machine) ... ok
+
+----------------------------------------------------------------------
+Ran 48 tests in 11.308s
+
+OK
+{"case": 0, "expected_panic": null, "actual_status": "ENV_ERROR", "inspection": {"status": "NOT_RUN"}, "passed": false}

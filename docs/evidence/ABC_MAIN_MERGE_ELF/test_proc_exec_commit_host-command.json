@@ -1,0 +1,12 @@
+[
+  "/usr/bin/python3",
+  "-B",
+  "-m",
+  "unittest",
+  "discover",
+  "-s",
+  "tests",
+  "-p",
+  "test_proc_exec_commit_host.py",
+  "-v"
+]

@@ -23,6 +23,83 @@ docs/evidence/H2_EXEC_INTEGRATION/B_EXEC.patch -whitespace
 docs/evidence/P3_01_RUNTIME/** -text
 docs/evidence/P3_01_RUNTIME/**/*.log -whitespace
 docs/evidence/P3_01_RUNTIME/candidate.diff -whitespace
+docs/evidence/P3_02_USER_BOOT/** -text
+docs/evidence/P3_02_USER_BOOT/**/*.log -whitespace
+docs/evidence/P3_02_USER_BOOT/integration.patch -whitespace
+"docs/devlog/成员A第2阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第4次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第5次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第6次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第2阶段第7次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第4次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第3阶段第5次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员A第4阶段第4次上传过程记录.md" -text -whitespace
+"docs/handoff/A3_AB_COOP.md" -text -whitespace
+"docs/handoff/A3_CLOSE.md" -text -whitespace
+"docs/handoff/A3_KERNEL_TRAP.md" -text -whitespace
+"docs/handoff/A3_USER_TRAP.md" -text -whitespace
+"docs/handoff/A3_WRITE_TRACE.md" -text -whitespace
+"docs/handoff/A4_FSCK_CORE.md" -text -whitespace
+"docs/handoff/A4_FSCK_DIRECTORY.md" -text -whitespace
+"docs/handoff/A4_FSCK_OWNERSHIP.md" -text -whitespace
+"docs/handoff/A4_FSCK_SEMANTIC.md" -text -whitespace
+"docs/handoff/A_AB_RETURN.md" -text -whitespace
+"docs/handoff/A_BLOCK_FAULTS.md" -text -whitespace
+"docs/handoff/A_BLOCK_PAGING.md" -text -whitespace
+"docs/handoff/A_BLOCK_POLLING.md" -text -whitespace
+"docs/handoff/A_CONTEXT_SWITCH.md" -text -whitespace
+"docs/handoff/A_STAGE2_CLOSE.md" -text -whitespace
+"docs/handoff/A_TIMER_API.md" -text -whitespace
+
+# Preserve restored B/C historical upload records byte-for-byte
+"docs/devlog/成员B第2阶段第6次上传过程记录.md" -text -whitespace
+"docs/devlog/成员B第2阶段第7次上传过程记录.md" -text -whitespace
+"docs/devlog/成员B第3阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员B第3阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员B第3阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员B第3阶段第4次上传过程记录.md" -text -whitespace
+"docs/devlog/成员B第3阶段第5次上传过程记录.md" -text -whitespace
+"docs/devlog/成员C第2阶段第1次上传过程记录.md" -text -whitespace
+"docs/devlog/成员C第2阶段第2次上传过程记录.md" -text -whitespace
+"docs/devlog/成员C第2阶段第3次上传过程记录.md" -text -whitespace
+"docs/devlog/成员C第2阶段第4次上传过程记录.md" -text -whitespace
+"docs/devlog/成员C第2阶段第5次上传过程记录.md" -text -whitespace
+"docs/devlog/成员C第2阶段第6次上传过程记录.md" -text -whitespace
+docs/evidence/BC2_MAIN_INTEGRATION/** -text -whitespace
+
+
+
+docs/evidence/H1_AB_STAGE1/**/*.log -text -whitespace
+docs/evidence/H2_CONTEXT_PAGING/**/*.log -text -whitespace
+docs/evidence/H2_TIMER_IDLE/**/*.log -text -whitespace
+docs/evidence/H2_USER_PREEMPT/**/*.log -text -whitespace
+docs/evidence/H2_FORK_WAIT/**/*.log -text -whitespace
+docs/evidence/H2_B_INDEPENDENT/** -text
+docs/evidence/H2_B_INDEPENDENT/**/*.log -whitespace
+docs/evidence/H2_AC_MKFS_FSCK/** -text
+docs/evidence/H2_AC_MKFS_FSCK/**/*.log -whitespace
+docs/evidence/H2_BOOT_IDLE/** -text
+docs/evidence/H2_BOOT_IDLE/**/*.log -whitespace
+docs/evidence/H2_BOOT_IDLE/candidate.diff -whitespace
+docs/evidence/H2_INIT_ELF/** -text
+docs/evidence/H2_INIT_ELF/**/*.log -whitespace
+docs/evidence/H2_INIT_ELF/candidate.diff -whitespace
+docs/evidence/H2_EXEC_INDEPENDENT/** -text
+docs/evidence/H2_EXEC_INDEPENDENT/**/*.log -whitespace
+docs/evidence/H2_EXEC_INTEGRATION/** -text
+docs/evidence/H2_EXEC_INTEGRATION/**/*.log -whitespace
+docs/evidence/H2_EXEC_INTEGRATION/B_EXEC.patch -whitespace
+docs/evidence/P3_01_RUNTIME/** -text
+docs/evidence/P3_01_RUNTIME/**/*.log -whitespace
+docs/evidence/P3_01_RUNTIME/candidate.diff -whitespace
 # Preserve raw QEMU and QMP output, including CRLF and firmware spacing.
 docs/phase4/integration/b47/**/serial.log -text -whitespace
 docs/phase4/integration/b47/**/qmp.log -text -whitespace
@@ -103,3 +180,7 @@ docs/evidence/ABC_CLEAN_BUILD/** -text -whitespace
 /docs/handoff/C_P3_FILES.md -text -whitespace
 /docs/handoff/C_P3_JOURNAL.md -text -whitespace
 /docs/handoff/成员C第三阶段第3次至最终上传_ABC联合交接说明.md -text -whitespace
+
+docs/evidence/LEGACY_MAIN_BC2/** -text -whitespace
+
+docs/evidence/ABC_MAIN_MERGE_ELF/** -text -whitespace

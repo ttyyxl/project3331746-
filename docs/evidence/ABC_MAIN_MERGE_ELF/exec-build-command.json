@@ -1,0 +1,7 @@
+[
+  "make",
+  "-B",
+  "MODE=exec-probe",
+  "BUILD=/home/lyx/projects/project3331746-/build/abc-main-merge-heq5_2j4/merge-elf-check-g0df_0t5/exec-build",
+  "all"
+]

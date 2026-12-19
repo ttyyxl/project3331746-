@@ -289,8 +289,36 @@ static void test_reject_truncated_program_headers(void)
     free(image);
 }
 
+
+static void test_empty_load_segment(void)
+{
+    size_t length;
+    uint8_t *image = make_elf(&length);
+    uint8_t *empty = image + 64 + 2 * 56;
+    put16(image + 56, 3);
+    put32(empty, 1);                 /* PT_LOAD */
+    put32(empty + 4, 0);             /* no permissions needed */
+    put64(empty + 8, length);        /* valid empty file region */
+    put64(empty + 16, UINT64_MAX);   /* no mapped virtual bytes */
+    put64(empty + 32, 0);
+    put64(empty + 40, 0);
+    put64(empty + 48, 0);
+
+    struct aspace *as = NULL;
+    assert(as_load_elf(image, length, &as) == 0);
+    assert(as != NULL);
+    as_destroy(as);
+
+    put64(empty + 8, length + 1);
+    as = (struct aspace *)(uintptr_t)1;
+    assert(as_load_elf(image, length, &as) == -ENOEXEC);
+    assert(as == NULL);
+    free(image);
+}
+
 int main(void)
 {
+    test_empty_load_segment();
     test_valid_image();
     test_reject_wx();
     test_reject_page_overlap();
