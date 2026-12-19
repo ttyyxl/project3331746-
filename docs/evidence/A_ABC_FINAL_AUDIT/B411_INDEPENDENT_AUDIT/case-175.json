@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": 1,
+  "structural_checked": true,
+  "semantic_checked": true,
+  "expect_supplied": true,
+  "matched_state": 0,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": 1,
+    "owned_data_blocks": 1
+  },
+  "warnings": [],
+  "image": "C:\\Users\\HUAWEI\\OneDrive\\桌面\\操作系统能力大赛\\tmp\\b411-evidence\\b411-build\\matrix\\create\\no-log\\create\\results\\0069ffe49b5b4bf5981d54a36ff095f7\\create\\cut-0\\recovered.img",
+  "image_sha256": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa",
+  "image_bytes": 16777216,
+  "structural_ok": true,
+  "semantic_ok": true,
+  "status": "PASS",
+  "errors": [],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation",
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership",
+    "directory_slots",
+    "directory_reachability",
+    "single_name_ownership",
+    "semantic_expectations"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "EMPTY"
+  },
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 61,
+    "free_blocks": 32707,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 1,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 0,
+    "directories": 1,
+    "distinct_referenced_blocks": 1
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": [],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "directory_summary": {
+    "directories": 1,
+    "ordinary_entries": 0
+  },
+  "tree_summary": {
+    "active": 1,
+    "reachable": 1,
+    "directories": 1
+  },
+  "link_summary": {
+    "active_inodes": 1,
+    "ordinary_references": 0,
+    "root_references": 0
+  },
+  "exit_code": 0
+}

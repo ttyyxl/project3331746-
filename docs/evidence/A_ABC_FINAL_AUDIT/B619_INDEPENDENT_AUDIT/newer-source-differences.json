@@ -1,0 +1,19 @@
+[
+  "include/kernel/exec.h",
+  "include/kernel/fd.h",
+  "include/kernel/sync.h",
+  "kernel/exec.c",
+  "kernel/fd.c",
+  "kernel/init.c",
+  "kernel/proc.c",
+  "kernel/sync.c",
+  "kernel/syscall.c",
+  "user/commands.c",
+  "user/compact.ld",
+  "user/foreground.c",
+  "user/init.c",
+  "user/sh.c",
+  "user/shell.c",
+  "user/syscall.c",
+  "user/include/shell.h"
+]

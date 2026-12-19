@@ -193,6 +193,16 @@ endif
 ifeq ($(B_A_P4),1)
 B_TRACE_REV ?= $(shell git rev-parse HEAD)
 CFLAGS += -DB_A_P4 -DTEST_BLOCK_PAGING -DB_TRACE_REV='"$(B_TRACE_REV)"' -DCONFIG_BLOCK_TRACE
+# Global CONFIG_BLOCK_TRACE switch; boot identity/session output stays linked.
+P4_TRACE ?= 1
+ifeq ($(filter $(P4_TRACE),0 1),)
+$(error P4_TRACE must be 0 or 1)
+endif
+ifeq ($(P4_TRACE),0)
+CFLAGS += -UCONFIG_BLOCK_TRACE
+BUILD := $(BUILD)-traceoff
+KERNEL := $(BUILD)/kernel.elf
+endif
 CFLAGS += -Wl,--wrap=arch_kernel_irq_dispatch
 SOURCES += kernel/boot_p4.c kernel/block_runtime_b.c kernel/boot_gate.c
 SOURCES += drivers/boot_config.c drivers/trace.c drivers/trace_codec.c

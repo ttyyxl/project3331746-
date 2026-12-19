@@ -1,0 +1,3 @@
+cat < /tmp/note
+/bin/bprobe verify
+echo B49_DONE

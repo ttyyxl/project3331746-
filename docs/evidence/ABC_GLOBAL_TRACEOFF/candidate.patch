@@ -1,0 +1,35 @@
+diff --git a/Makefile b/Makefile
+index 1ce6271..f605c3c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -193,6 +193,16 @@ endif
+ ifeq ($(B_A_P4),1)
+ B_TRACE_REV ?= $(shell git rev-parse HEAD)
+ CFLAGS += -DB_A_P4 -DTEST_BLOCK_PAGING -DB_TRACE_REV='"$(B_TRACE_REV)"' -DCONFIG_BLOCK_TRACE
++# Global CONFIG_BLOCK_TRACE switch; boot identity/session output stays linked.
++P4_TRACE ?= 1
++ifeq ($(filter $(P4_TRACE),0 1),)
++$(error P4_TRACE must be 0 or 1)
++endif
++ifeq ($(P4_TRACE),0)
++CFLAGS += -UCONFIG_BLOCK_TRACE
++BUILD := $(BUILD)-traceoff
++KERNEL := $(BUILD)/kernel.elf
++endif
+ CFLAGS += -Wl,--wrap=arch_kernel_irq_dispatch
+ SOURCES += kernel/boot_p4.c kernel/block_runtime_b.c kernel/boot_gate.c
+ SOURCES += drivers/boot_config.c drivers/trace.c drivers/trace_codec.c
+diff --git a/mm/kvm.c b/mm/kvm.c
+index f77abbc..d242cbe 100644
+--- a/mm/kvm.c
++++ b/mm/kvm.c
+@@ -129,7 +129,8 @@ void kernel_paging_selftest(void)
+     check_mapping(0x0c201000UL, PT_R | PT_W);
+ #endif
+ 
+-#ifdef CONFIG_BLOCK_TRACE
++/* fw_cfg is also required by the boot gate when block trace is off. */
++#if defined(CONFIG_BLOCK_TRACE) || defined(B_A_P4)
+     identity_map(0x10100000UL, 0x10101000UL, PT_R | PT_W);
+     check_mapping(0x10100000UL, PT_R | PT_W);
+ #endif

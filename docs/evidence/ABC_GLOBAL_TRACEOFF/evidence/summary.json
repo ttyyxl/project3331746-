@@ -1,0 +1,6 @@
+{
+  "status": "PASS",
+  "base": "3cb9ceb5a55714dcb535ea6c9467f47235827d41",
+  "kernel_sha256": "03cf1c1b63f153062b6f546d4b16269494ab20e8ec7231798b17bcf92d951d47",
+  "scope": "global CONFIG_BLOCK_TRACE undefined; full real Shell two boots/user probe/fsck; boot session outputs remain linked; not silent UART or trace library removal"
+}
