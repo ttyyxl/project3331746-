@@ -176,7 +176,7 @@ SOURCES += tests/b_verify.c
 endif
 endif
 SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
-INIT_ELF := $(BUILD)/init.elf
+INIT_ELF = $(BUILD)/init.elf
 INIT_USER_SOURCE := user/init.c
 ifeq ($(B_FS_V1),1)
 INIT_USER_SOURCE := user/disk_boot.c

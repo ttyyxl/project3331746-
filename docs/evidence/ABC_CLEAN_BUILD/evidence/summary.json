@@ -1,0 +1,30 @@
+[
+  {
+    "case": "shell-trace0",
+    "output": "build/phase3-v1-a-p4-shell-traceoff",
+    "kernel_sha256": "72e0d4b487294ba9d6c80abe6063ac61a29b26a41fd4f3e265ebff637b7540e1",
+    "init_sha256": "b487345ce119987124ac92af89c6a54829fbb1bb1b74447721cc2b8372fe26bd",
+    "passed": true
+  },
+  {
+    "case": "shell-trace1",
+    "output": "build/phase3-v1-a-p4-shell",
+    "kernel_sha256": "f2d90de945cd94de766f9749f4ee8fca2cba609154111205aee21e985b5ddf94",
+    "init_sha256": "db667f0ac6eb17e9da8a30862605d43d0539177533f0fb3aa9db12759c955454",
+    "passed": true
+  },
+  {
+    "case": "workload-trace0",
+    "output": "build/phase3-v1-workload-runtime-a-p4-traceoff",
+    "kernel_sha256": "a6056f5f686d3b52a65cedaf0e3545131bcf0f64553aaea6552753cffad1c769",
+    "init_sha256": "137bd719526efb42609ecc338352309a7e417337cb4f77397626fa1acd5c0825",
+    "passed": true
+  },
+  {
+    "case": "workload-trace1",
+    "output": "build/phase3-v1-workload-runtime-a-p4",
+    "kernel_sha256": "fbd9b5deb9bea8416e22a14fabb7594673c4e399ca14e6d80f8a9a4a9f70a23a",
+    "init_sha256": "6f81c8f842fdd8cea6fb93577d02ef212d07943325f313cd07e038dc7ced0a0a",
+    "passed": true
+  }
+]

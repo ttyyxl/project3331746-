@@ -86,3 +86,5 @@ docs/evidence/ABC_UNIFIED_COUNTER/** -text -whitespace
 
 docs/evidence/ABC_GLOBAL_TRACEOFF/** -text -whitespace
 docs/evidence/A_ABC_FINAL_AUDIT/** -text -whitespace
+
+docs/evidence/ABC_CLEAN_BUILD/** -text -whitespace

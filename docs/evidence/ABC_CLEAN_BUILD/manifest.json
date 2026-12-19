@@ -1,0 +1,13 @@
+{
+  "candidate.patch": "ebee8095b07193b0f9b5f8e509023dca8b2cac3f6d542545826750ee5dfc5f98",
+  "candidate/Makefile": "374a077a70bfbd76a9e68cbf10d1ee785ea968f01ae3053df431746dd64c3608",
+  "evidence/shell-trace0-command.json": "23dca2b0d96b620924da6827c545b3eeac05137cbfafa8cd17130d84d9f7e35e",
+  "evidence/shell-trace0.log": "5054834ae4bb4fe6641c3e6ca155dc6c69ebab9fadd7a6d2a940f21828af9888",
+  "evidence/shell-trace1-command.json": "0bd4f7b86114d099abe12c2667ac33f125ef418121ed0d23487510e219bb7471",
+  "evidence/shell-trace1.log": "c99c36af4d6c2cab49904428da9b88b6dded0c566cf983bf428ecbc018d61257",
+  "evidence/summary.json": "babb9483946afa4c484d63a2d15f38e0eb509ab4fee36307a30905775537f57d",
+  "evidence/workload-trace0-command.json": "42377703ea87d9f2e0593a4be9ff63b0f8cc86d45bfb2261167afbeba9428747",
+  "evidence/workload-trace0.log": "9a1b4830492c8bcdb3eafa1212e54b1f9652cf8b8a8ea5749686354bac1a2f5f",
+  "evidence/workload-trace1-command.json": "36d62b3e5259a252dfb5b42efa3f2f33465bf0a6fea6b824df51c6a9ce7529bf",
+  "evidence/workload-trace1.log": "0889f6929cc4dda6746495ccd1c0084210d66f9f61afc1e7446214b911f817a8"
+}
