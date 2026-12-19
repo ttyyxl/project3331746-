@@ -11,7 +11,9 @@ class ExecProbeConfigTests(unittest.TestCase):
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
         syscall = (ROOT / "kernel/syscall.c").read_text(encoding="utf-8")
 
-        self.assertIn("exec-probe", makefile.splitlines()[4])
+        valid_modes = next(line for line in makefile.splitlines()
+                           if line.startswith('VALID_MODES :='))
+        self.assertIn('exec-probe', valid_modes.split(':=', 1)[1].split())
         self.assertIn("-DH2_EXEC_PROBE", makefile)
         self.assertIn("tests/exec_probe_kernel.c", makefile)
         self.assertIn("tests/exec_probe_target_image.S", makefile)

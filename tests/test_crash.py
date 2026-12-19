@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from tools.crash.core import parse, PREFIX, write_image
 
-trace = Path('docs/phase4/trace.txt')
+ROOT = Path(__file__).resolve().parents[1]
+trace = ROOT / 'docs/evidence/B/phase4/trace.txt'
 
 
 class Capture(unittest.TestCase):
