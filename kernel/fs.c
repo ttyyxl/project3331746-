@@ -690,23 +690,45 @@ static int fs_mkdir_locked(struct inode *cwd, char *path) {
 }
 
 /* 释放最多修改八个位图块及 inode，索引本身不必改写。 */
+static int valid_data_block(uint32_t block) {
+    return block >= FS_DATA_START && block < FS_TOTAL_BLOCKS;
+}
+
+/* 在文件系统锁内收集本 inode 的全部块号，校验完才回收。
+ * 不持有索引块访问位图，避免嵌套获取缓存锁。跨 inode 归属由 fsck 检查。 */
 static int truncate_locked(struct inode *ip) {
-    if (ip->disk_inode.indirect) {
+    struct dinode_v1 *d = &ip->disk_inode;
+    uint32_t blocks[8 + 1 + 128];
+    unsigned count = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        if (d->direct[i]) blocks[count++] = d->direct[i];
+    if (d->indirect) {
+        if (d->type != FILE_TYPE_REG || !valid_data_block(d->indirect))
+            return -ECORRUPT;
+        blocks[count++] = d->indirect;
         struct buf *b;
-        int rc = buf_hold(ip->disk_inode.indirect, &b);
+        int rc = buf_hold(d->indirect, &b);
         if (rc) return rc;
-        uint32_t *entries = (uint32_t *)b->data;
-        for (int j = 0; j < 128; ++j)
-            if (entries[j]) block_free(entries[j]);
+        const uint32_t *entries = (const uint32_t *)b->data;
+        for (unsigned j = 0; j < 128; ++j)
+            if (entries[j]) blocks[count++] = entries[j];
         buf_drop(b);
-        block_free(ip->disk_inode.indirect);
-        ip->disk_inode.indirect = 0;
     }
-    for (int i = 0; i < 8; ++i) {
-        if (ip->disk_inode.direct[i]) block_free(ip->disk_inode.direct[i]);
-        ip->disk_inode.direct[i] = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        if (!valid_data_block(blocks[i])) return -ECORRUPT;
+        for (unsigned j = 0; j < i; ++j)
+            if (blocks[i] == blocks[j]) return -ECORRUPT;
+        int used = bitmap_test(blocks[i]);
+        if (used < 0) return used;
+        if (!used) return -ECORRUPT;
     }
-    ip->disk_inode.size = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        block_free(blocks[i]);
+        if (meta_error) return meta_error;
+    }
+    for (unsigned i = 0; i < 8; ++i) d->direct[i] = 0;
+    d->indirect = 0;
+    d->size = 0;
     return 0;
 }
 
@@ -826,13 +848,13 @@ static int bmap(struct inode *ip, uint32_t bn, uint32_t *out) {
     else if (!ip->disk_inode.indirect) *out = 0;
     else {
         struct buf *b;
-        if (ip->disk_inode.indirect < FS_DATA_START) return -ECORRUPT;
+        if (!valid_data_block(ip->disk_inode.indirect)) return -ECORRUPT;
         int rc = buf_hold(ip->disk_inode.indirect, &b);
         if (rc) return rc;
         *out = ((uint32_t *)b->data)[bn - 8];
         buf_drop(b);
     }
-    if (*out && (*out < FS_DATA_START || *out >= FS_TOTAL_BLOCKS)) return -ECORRUPT;
+    if (*out && (!valid_data_block(*out) || *out == ip->disk_inode.indirect)) return -ECORRUPT;
     return 0;
 }
 

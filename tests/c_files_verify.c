@@ -9,6 +9,41 @@
 extern const unsigned char init_elf_start[], init_elf_end[];
 static struct file *slots[128];
 static unsigned char data[FS_MAX_BYTES];
+
+/* 仅在测试中临时破坏缓存中的索引末项，退出前恢复原值。 */
+static void reclaim_check(struct inode *cwd, struct file *f) {
+    struct inode *ip = f->ip;
+    inode_get(ip);
+    file_put(f);
+    struct fsstat_v1 begin, end;
+    fs_stats(&begin);
+    uint32_t index = ip->disk_inode.indirect;
+    uint32_t bad[] = {FS_BITMAP_START, FS_TOTAL_BLOCKS, index,
+                      ip->disk_inode.direct[0], block_alloc_peek()};
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        struct buf *b;
+        CHECK(!buf_hold(index, &b));
+        uint32_t saved = ((uint32_t *)b->data)[127];
+        ((uint32_t *)b->data)[127] = bad[i];
+        buf_drop(b);
+        struct file *g;
+        CHECK(fs_open_flags(cwd, "limit", O_TRUNC | O_RDWR, &g) == -ECORRUPT && !g);
+        CHECK(fs_unlink_at(cwd, "limit") == -ECORRUPT);
+        CHECK(!buf_hold(index, &b));
+        ((uint32_t *)b->data)[127] = saved;
+        buf_drop(b);
+        CHECK(ip->disk_inode.size == FS_MAX_BYTES && fs_bitmap_test(saved) == 1);
+    }
+    inode_put(ip);
+    fs_stats(&end);
+    CHECK(begin.raw_block_writes == end.raw_block_writes && begin.free_data_blocks == end.free_data_blocks);
+    CHECK(!fs_open_flags(cwd, "limit", O_RDONLY, &f));
+    CHECK(file_read(f, data, sizeof data) == FS_MAX_BYTES);
+    for (unsigned i = 0; i < sizeof data; ++i) CHECK(data[i] == (unsigned char)(i * 17 + i / 512));
+    file_put(f);
+    uart_puts("C8: reclaim validation PASS\n");
+}
+
 static void metadata_check(void) {
     struct fsstat_v1 before, after;
     struct file *f, *g;
@@ -162,7 +197,7 @@ _Noreturn void c_files_verify(void) {
         CHECK(file_read(f, data, sizeof data) == FS_MAX_BYTES);
         for (unsigned i = 0; i < sizeof data; ++i) CHECK(data[i] == (unsigned char)(i * 17 + i / 512));
         uint32_t index = f->ip->disk_inode.indirect;
-        file_put(f);
+        reclaim_check(cwd, f);
         CHECK(!fs_open_flags(cwd, "limit", O_RDWR | O_TRUNC, &f));
         struct stat_v1 st;
         CHECK(!file_stat(f, &st) && !st.size && !fs_bitmap_test(index));
