@@ -1,0 +1,1 @@
+{"result": "PASS", "events": 60, "successful_writes": 31, "fences": 12, "run_id": "b-trace-latest", "boot_id": "file-write", "base_sha256": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa", "final_sha256": "fe3e07c49b61849e4529d475f505e5156da79f326a4c3fef971d3ca46bb3ed7b", "full_prefix_matches": true}

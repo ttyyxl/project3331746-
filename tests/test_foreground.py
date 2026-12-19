@@ -1,5 +1,8 @@
 """Linux process/descriptor tests for B's user code, not guest FS acceptance."""
+import os
+import select
 import subprocess
+import tty
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +29,7 @@ class Foreground(unittest.TestCase):
 ssize_t getdents(int fd, void *p, size_t n) { abort(); }
 ssize_t ps(void *p, size_t n) { abort(); }
 // Formatting fixtures only. Never claim guest counters from the bridge.
+unsigned long uptime(void) { abort(); }
 int meminfo(void *p) {
     struct { uint32_t version, size; uint64_t fields[4]; } m =
         {1, 40, {10, 4, 6, UINT64_MAX}};
@@ -79,6 +83,8 @@ int main(int argc, char **argv) {
             subprocess.run(['cc', '-Wall', '-Werror', '-c', bridge, '-o', work/'abi.o'],
                            check=True)
             for target, inputs in [('shell', [driver, 'user/shell.c', 'user/foreground.c']),
+                                   ('interactive', ['-DSH_FILES', '-Dsh_read=read', '-Dsh_write=write',
+                                                    'user/sh.c', 'user/shell.c', 'user/foreground.c']),
                                    ('command', ['user/commands.c'])]:
                 subprocess.run([*flags, '-Dopen=host_open', '-Dexec=host_exec',
                                 '-Dfork=host_fork', '-Dwait=host_wait', '-Dmkdir=host_mkdir',
@@ -105,7 +111,39 @@ int main(int argc, char **argv) {
             self.assertFalse((work/'bad').exists())
             self.assertEqual(run("echo a | wc; echo b | wc"), b'1 1 2\n1 1 2\n')
             run("cat < missing", 126)
-            run("echo hi | cat | wc", 234)
+            self.assertEqual(run("echo hi | cat | wc"), b'1 1 3\n')
+            run("echo hi | cat |", 234)
             run("mkdir d; cd d; /missing", 127)
             run("rm a")
             self.assertFalse((work/'a').exists())
+
+            # Raw terminal input: require output before sending LF after a CR.
+            master, slave = os.openpty()
+            try:
+                tty.setraw(slave)
+                with subprocess.Popen([work/'interactive'], cwd=work, stdin=slave,
+                                      stdout=subprocess.PIPE, bufsize=0) as shell:
+                    try:
+                        def exchange(data, expected):
+                            if data:
+                                self.assertEqual(os.write(master, data), len(data))
+                            received = b''
+                            while len(received) < len(expected):
+                                self.assertTrue(select.select([shell.stdout], [], [], 3)[0])
+                                chunk = shell.stdout.read(len(expected)-len(received))
+                                self.assertTrue(chunk)
+                                received += chunk
+                            self.assertEqual(received, expected)
+
+                        exchange(b'echo firsX\x7ft\r', b'first\n')
+                        exchange(b'\necho hello > ttyfile\rcat ttyfile | wc\n', b'1 1 6\n')
+                        exchange(b'x'*260 + b'\recho ready\r', b'invalid line\nready\n')
+                        exchange(b'echo unfinished', b'')
+                        self.assertFalse(select.select([shell.stdout], [], [], .1)[0])
+                        exchange(b'\n', b'unfinished\n')
+                    finally:
+                        shell.terminate()
+                        shell.wait(timeout=3)
+            finally:
+                os.close(slave)
+                os.close(master)

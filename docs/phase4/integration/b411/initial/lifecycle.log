@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "<stdin>", line 18, in <module>
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b47_verify.py", line 73, in boot
+    raise RuntimeError(f"guest did not reach {marker}: {out}")
+RuntimeError: guest did not reach B user_bytes: heap fork zombie orphan PASS: /tmp/b411-build/lifecycle/normal

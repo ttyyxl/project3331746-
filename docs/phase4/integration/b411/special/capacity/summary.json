@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "children": 2,
+  "successful_requests": 1,
+  "rejected_requests": 1,
+  "final_size": 69632,
+  "source_sha256": "0a1ec71eee1216a1b97cc042c9f086f0f38d08d3ba0c5cc5e4313eb66800d62b"
+}

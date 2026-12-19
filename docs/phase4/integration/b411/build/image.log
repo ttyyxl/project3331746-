@@ -1,0 +1,7 @@
+["python3", "-B", "/tmp/b411-build/tree/tools/b_p4_image.py", "--programs", "/tmp/b411-build/user/bin", "--mkfs", "/tmp/b411-build/tree/tools/mkfs/mkfs.py", "--out", "/tmp/b411-build/shell.img", "--probe"]
+Created 16MB base.img
+Formatted base.img with Root directory and Bitmap.
+Image SHA256: 66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa
+image_sha256 beae4be5808e3f46f3dd0a2c160dc5c683abb43d905ca5ac76a95c038b516b00
+
+exit_code=0

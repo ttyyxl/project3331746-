@@ -1,0 +1,36 @@
+[
+  {
+    "mode": "normal",
+    "status": "PASS",
+    "markers": [
+      "Init: user exit status 7",
+      "P3-03-B07: meminfo syscall PASS"
+    ]
+  },
+  {
+    "mode": "phase3",
+    "status": "PASS",
+    "markers": [
+      "B user_bytes: heap fork zombie orphan PASS",
+      "Phase3: INIT retired"
+    ]
+  },
+  {
+    "mode": "phase3-verify",
+    "status": "PASS",
+    "markers": [
+      "B user_bytes: heap fork zombie orphan PASS",
+      "P3-03-B10: B-owned production runtime closure PASS"
+    ]
+  },
+  {
+    "mode": "exec-probe",
+    "status": "PASS",
+    "markers": [
+      "B user_bytes: exec rollback and replacement PASS",
+      "B user_bytes: allocator exhaustion rollback PASS",
+      "B user_bytes: fork sbrk exec exit wait recovery PASS",
+      "H2: exec probe PASS"
+    ]
+  }
+]

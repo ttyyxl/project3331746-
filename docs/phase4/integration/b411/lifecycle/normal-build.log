@@ -1,0 +1,6 @@
+["make", "-C", "/tmp/b411-build/tree", "MODE=normal", "all"]
+make: Entering directory '/tmp/b411-build/tree'
+make: Nothing to be done for 'all'.
+make: Leaving directory '/tmp/b411-build/tree'
+
+exit_code=0

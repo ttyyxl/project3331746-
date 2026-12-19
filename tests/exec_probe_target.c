@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <ulib.h>
 #include <uapi/syscall.h>
 
 static volatile uint64_t bss_marker;
@@ -50,6 +51,10 @@ int main(int argc, char **argv)
         return 72;
 
     long pid = syscall0(SYS_GETPID);
+    struct procinfo_v1 rows[2];
+    if (ps(rows, 2) != 2 || rows[1].pid != pid ||
+        rows[1].user_bytes != 6 * 4096 || rows[0].user_bytes != 6 * 4096)
+        return 78;
     if (pid <= 0)
         return 73;
 

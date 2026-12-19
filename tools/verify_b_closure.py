@@ -1,9 +1,11 @@
 """Run in Ubuntu after applying overlay. Never reuse an evidence directory."""
 from pathlib import Path
 import argparse
+import os
 import hashlib, re, shutil, subprocess as sp, tempfile
 
 root = Path(__file__).resolve().parents[1]
+os.environ["B_MM_REPO"] = str(root)
 parser = argparse.ArgumentParser(description="B standalone verification (no mounted BC disk)")
 parser.add_argument("--out-parent", type=Path, default=root / "build")
 args = parser.parse_args()
@@ -58,13 +60,15 @@ markers = ["P3-02: init exit status=7; user syscall probe PASS",
            "P3-03-B02: multi-process scheduling stress PASS",
            "P3-03-B03: process capacity and orphan reaping PASS",
            "P3-03-B07: meminfo syscall PASS",
-           "P3-03-B09: process snapshot accounting PASS"]
+           "P3-03-B09: process snapshot accounting PASS",
+           "B user_bytes: heap fork zombie orphan PASS"]
 for mode, tag, extra, required in [
+        ("normal","normal",[],["Init: user exit status 7", *markers[:5]]),
         ("phase3","phase3",[],markers+["Phase3: INIT retired"]),
         ("phase3","phase3-verify",["B_VERIFY=1"],markers+[
          "B verify: INIT reclaimed and shell returned","B verify: mutex pipe and post-reap PASS",
          "P3-03-B10: B-owned production runtime closure PASS"]),
-        ("exec-probe","exec-probe",[],["Exec probe: argv and fresh BSS validation PASS","Exec probe: timer after replacement PASS","Exec probe: four successful replacements and page recovery PASS","H2: exec probe PASS"])]:
+        ("exec-probe","exec-probe",[],["B user_bytes: exec rollback and replacement PASS","Exec probe: argv and fresh BSS validation PASS","Exec probe: timer after replacement PASS","Exec probe: four successful replacements and page recovery PASS","B user_bytes: allocator exhaustion rollback PASS","B user_bytes: fork sbrk exec exit wait recovery PASS","H2: exec probe PASS"])]:
     run(tag+".gcc.log",["make","-B","MODE="+mode,*extra])
     folder = work/"build"/tag
     kernel = folder/"kernel.elf"
@@ -78,7 +82,7 @@ for mode, tag, extra, required in [
     if run(tag+".undefined",["riscv64-unknown-elf-nm","-u",str(kernel)]).strip():
         failures.append(tag+" unresolved symbols")
     symbols = run(tag+".nm",["riscv64-unknown-elf-nm",str(kernel)])
-    for name in ("mutex_lock","mutex_unlock","pipe_core_create","pipe_read","pipe_write","pipe_end_close"):
+    for name in ("as_user_bytes","mutex_lock","mutex_unlock","pipe_core_create","pipe_read","pipe_write","pipe_end_close"):
         if not re.search(r" [Tt] "+name+r"$",symbols,re.M):
             failures.append(tag+" "+name)
     if (" b_after_reap" in symbols) != (tag=="phase3-verify"):

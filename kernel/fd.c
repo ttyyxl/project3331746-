@@ -287,3 +287,13 @@ int fd_inherit(struct proc *parent, struct proc *child)
     }
     return 0;
 }
+
+int fd_reserve_one(struct proc *p)
+{
+    return fd_reserve(p);
+}
+int fd_commit_one(struct proc *p, int fd, struct file *f)
+{
+    int rc = fd_publish(p, fd, f);
+    return rc ? rc : fd;
+}

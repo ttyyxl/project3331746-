@@ -1,0 +1,5 @@
+["python3", "-B", "/tmp/b411-build/tree/tools/fsck/main.py", "--image", "/tmp/b411-build/multi-shell-final/disk.img", "--json", "/tmp/b411-build/multi-shell-final/fsck.json"]
+Status: STRUCTURAL_OK
+Report: /tmp/b411-build/multi-shell-final/fsck.json
+
+exit_code=0

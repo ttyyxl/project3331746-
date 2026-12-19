@@ -15,6 +15,12 @@ CFLAGS := $(TARGET_FLAGS) -std=c11 -O2 -g -ffreestanding -fno-builtin \
 LDFLAGS := $(TARGET_FLAGS) -nostdlib -static -no-pie \
            -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld
 
+# Optional compact ELF layout for testing with C's direct-block-only filesystem.
+ifeq ($(COMPACT),1)
+CFLAGS := $(filter-out -O2 -g,$(CFLAGS)) -Os -flto -ffunction-sections -fdata-sections
+LDFLAGS := $(TARGET_FLAGS) -flto -nostdlib -static -no-pie -Wl,--build-id=none,-z,max-page-size=16,--gc-sections -Wl,-T,compact.ld
+endif
+
 .DEFAULT_GOAL := all
 .PHONY: all check inspect embed clean
 $(OUT)/shell.o: CPPFLAGS += -DSH_FILES

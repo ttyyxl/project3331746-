@@ -43,3 +43,11 @@ docs/phase4/integration/b410/**/trace.txt -text -whitespace
 docs/phase4/integration/b410/**/qmp.txt -text -whitespace
 docs/phase4/integration/b410/environment.log -whitespace
 docs/phase4/integration/b410/user/elf-layout.log -whitespace
+# Preserve third-stage evidence brought in by the phase4 merge.
+docs/evidence/B_P3_U1[456]/** -text -whitespace
+docs/phase3/B_P3_C9/C9-tests.patch -text -whitespace
+docs/devlog/成员B第3阶段第15次上传过程记录.md -whitespace
+# Preserve raw unified B phase3/phase4 evidence.
+docs/phase4/integration/b411/**/*.log -text -whitespace
+docs/phase4/integration/b411/**/trace.txt -text -whitespace
+docs/phase4/integration/b411/**/qmp.txt -text -whitespace

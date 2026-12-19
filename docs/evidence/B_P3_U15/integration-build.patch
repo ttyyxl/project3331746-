@@ -1,0 +1,83 @@
+diff --git a/Makefile b/Makefile
+index 530db94..464c425 100644
+--- a/Makefile
++++ b/Makefile
+@@ -161,6 +161,23 @@ SOURCES += drivers/trace.c drivers/trace_codec.c drivers/trace_host.c tests/jour
+ endif
+ INIT_ELF := $(BUILD)/init.elf
+ INIT_USER_SOURCE := user/init.c
++ifeq ($(P3_SHELL),1)
++ifneq ($(MODE),bc-fs-probe)
++$(error P3_SHELL requires MODE=bc-fs-probe)
++endif
++ifeq ($(B_VERIFY),1)
++INIT_USER_SOURCE := user/init.c user/shell.c tests/shell_guest.c
++else
++INIT_USER_SOURCE := tests/p3_shell_boot.c
++endif
++endif
++ifeq ($(B_VERIFY),1)
++ifneq ($(P3_SHELL),1)
++$(error B_VERIFY requires P3_SHELL=1 in this integration)
++endif
++CFLAGS += -DB_VERIFY
++SOURCES += tests/b_verify.c
++endif
+ ifeq ($(UART_USER_VERIFY),1)
+ ifneq ($(UART_INPUT),1)
+ $(error UART_USER_VERIFY requires UART_INPUT=1)
+@@ -172,6 +189,9 @@ ifeq ($(MODE),bc-fs-lifecycle-rv64)
+ INIT_USER_SOURCE := tests/bc03_rv64_init.c
+ endif
+ INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
++ifeq ($(B_VERIFY),1)
++INIT_USER_FLAGS += -DB_VERIFY
++endif
+ INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include
+ CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
+ ifeq ($(MODE),exec-probe)
+@@ -212,6 +232,13 @@ endif
+ # 喂字节驱动见 tools/console_verify_feed.py。
+ ifneq ($(filter bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
+ SOURCES += kernel/console.c kernel/pipe.c kernel/pipe_file.c
++ifeq ($(P3_SHELL),1)
++ifneq ($(MODE),bc-fs-probe)
++$(error P3_SHELL requires MODE=bc-fs-probe)
++endif
++CFLAGS += -DB_C_FS_MOUNT -DB_USER_BYTES -DB_PHASE3
++SOURCES += kernel/fd.c
++endif
+ endif
+ ifeq ($(CONSOLE_VERIFY),1)
+ ifeq ($(UART_INPUT),1)
+diff --git a/kernel/main.c b/kernel/main.c
+index 571f7f8..77aafee 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -16,6 +16,14 @@
+ void bc_fs_regression_run(void);
+ #endif
+ 
++#ifdef B_C_FS_MOUNT
++#include <kernel/sync.h>
++#include <kernel/proc.h>
++static struct mutex block_io_mutex;
++static int block_io_allowed(void) { return spin_can_sleep() && proc_current() != NULL; }
++static int block_io_lock(void) { mutex_lock(&block_io_mutex); return 0; }
++static void block_io_unlock(void) { mutex_unlock(&block_io_mutex); }
++#endif
+ #ifdef H2_BOOT
+ #include <kernel/proc.h>
+ #include <kernel/init.h>
+@@ -172,6 +180,11 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
+     uart_puts("Early platform interfaces: OK\n");
+ 
+ #ifdef H2_BOOT
++#ifdef B_C_FS_MOUNT
++    mutex_init(&block_io_mutex, "block");
++    const struct block_runtime_ops ops = {block_io_allowed, block_io_lock, block_io_unlock};
++    if (block_runtime_enable(&ops)) panic("block runtime enable failed");
++#endif
+ #ifdef CONFIG_UART_RX
+     /* Console 集成：必须晚于 block_init（其前置要求 sie==0）。 */
+     uart_rx_init();

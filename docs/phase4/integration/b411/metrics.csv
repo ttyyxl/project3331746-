@@ -1,0 +1,13 @@
+scenario,mode,raw_block_writes,logical_bytes_written,committed_txns,aborted_txns,replayed_blocks,write_amplification
+mkdir,log,11,0,1,0,0,
+mkdir,no-log,4,0,0,0,0,
+create,log,16,3,2,0,0,2730.6666666666665
+create,no-log,5,3,0,0,0,853.3333333333334
+append,log,27,513,3,0,0,26.94736842105263
+append,no-log,9,513,0,0,0,8.982456140350877
+overwrite,log,21,6,3,0,0,1792.0
+overwrite,no-log,6,6,0,0,0,512.0
+unlink,log,25,3,3,0,0,4266.666666666667
+unlink,no-log,8,3,0,0,0,1365.3333333333333
+reuse,log,156,23,22,0,0,3472.695652173913
+reuse,no-log,45,23,0,0,0,1001.7391304347826

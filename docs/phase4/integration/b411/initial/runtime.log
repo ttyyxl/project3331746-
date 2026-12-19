@@ -1,0 +1,12 @@
+Created 16MB base.img
+Formatted base.img with Root directory and Bitmap.
+Image SHA256: 66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa
+B49_SHELL: PASS, both QEMU exits 0, fsck and reboot content verified
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b411_shell.py", line 35, in <module>
+    main()
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b411_shell.py", line 18, in main
+    boot(base/"tree/build/phase3-v1-a-p4-shell/kernel.elf",disk,out/"uart",
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b49_shell.py", line 66, in boot
+    if marker not in raw: raise RuntimeError("missing shell output "+repr(marker))
+RuntimeError: missing shell output b'1 1 11\n'

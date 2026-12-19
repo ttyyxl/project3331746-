@@ -1,0 +1,21 @@
+[
+  "qemu-system-riscv64",
+  "-machine",
+  "virt",
+  "-bios",
+  "default",
+  "-m",
+  "128M",
+  "-smp",
+  "1",
+  "-display",
+  "none",
+  "-serial",
+  "file:/tmp/b411-lifecycle-final/exec-probe/serial.log",
+  "-qmp",
+  "stdio",
+  "-global",
+  "virtio-mmio.force-legacy=false",
+  "-kernel",
+  "/tmp/b411-build/tree/build/exec-probe/kernel.elf"
+]

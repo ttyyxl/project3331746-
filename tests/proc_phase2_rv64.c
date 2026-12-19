@@ -79,6 +79,21 @@ static _Noreturn void run_parent(struct proc *p)
     check(invoke(p, SYS_SLEEP, 0) == 0, "zero sleep");
     p->trapframe->a1 = NPROC;
     check(invoke(p, SYS_PS, DATA + 128) == 1, "ps copyout");
+#ifdef B_USER_BYTES
+    struct procinfo_v1 row;
+    check(!copyin(p->aspace, &row, DATA + 128, sizeof(row)) &&
+          row.user_bytes == 2 * PAGE_SIZE, "two user pages only");
+    check(!as_heap_init(p->aspace, RO + PAGE_SIZE), "init test heap");
+    check(invoke(p, SYS_SBRK, 1) == RO + PAGE_SIZE &&
+          proc_snapshot(&row, 1) == 1 && row.user_bytes == 3 * PAGE_SIZE &&
+          invoke(p, SYS_SBRK, (uint64_t)-1) == RO + PAGE_SIZE + 1 &&
+          proc_snapshot(&row, 1) == 1 && row.user_bytes == 2 * PAGE_SIZE,
+          "one-byte heap growth and shrink");
+    uint64_t stable = page_free_count();
+    check(invoke(p, SYS_SBRK, (stable + 1) * PAGE_SIZE) == -ENOMEM &&
+          proc_snapshot(&row, 1) == 1 && row.user_bytes == 2 * PAGE_SIZE &&
+          page_free_count() == stable, "allocation rollback");
+#endif
     const uint64_t pages = page_free_count();
     int64_t previous = 0;
     for (unsigned i = 0; i < NPROC + 2; ++i) {
@@ -103,6 +118,12 @@ static _Noreturn void run_parent(struct proc *p)
             struct proc *z = proc_lookup_pid((pid_t)id);
             check(z && z->parent == p && z->state == ZOMBIE &&
                   !z->aspace && !z->kstack, "retry lost zombie");
+#ifdef B_USER_BYTES
+            struct procinfo_v1 pair[2];
+            check(proc_snapshot(pair, 2) == 2 && pair[1].pid == id &&
+                  !pair[1].user_bytes && pair[0].user_bytes == 2 * PAGE_SIZE,
+                  "zombie must have no mapped bytes");
+#endif
 #ifdef __riscv
             uart_puts("B_RV64_SLICE_POLICY: OK\n");
 #endif

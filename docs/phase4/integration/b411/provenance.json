@@ -1,0 +1,493 @@
+{
+  "parents": {
+    "phase3": "193a453136e967c6379546ea9a7494e8a115971d",
+    "phase4": "559d64eb545607a619cd34ece36c2b31b3f4dd91"
+  },
+  "common_base": "e0576e19f59b2148cf97695a62763002cf2bdd6f",
+  "A": "663e14d08fb90a5fa0d6922ddd0ae687de03b81d",
+  "C": "89c56483d1db38b0357ae68229cceaaa51e1287e",
+  "A_user_bytes": "6deeb29da54548536e368966bfc53fee7ceb0527",
+  "phase3_files": {
+    "Makefile": {
+      "disposition": "adapted",
+      "phase3_sha256": "5b02d65a489f8abe69f5e2e2629872fb317bf22ad23cc904d2e55ab5088d8b2d",
+      "unified_sha256": "01dab43d346c963376f4936e1e2dee67d9b6f55c16140db6cd2cb277a4b8ea51"
+    },
+    "docs/devlog/成员B第3阶段第12次上传过程记录.md": {
+      "disposition": "exact",
+      "phase3_sha256": "e0407dd32e3dad654dd511a28458a5d52e4d4e533681e6d5b31b0ab1f24655c0",
+      "unified_sha256": "e0407dd32e3dad654dd511a28458a5d52e4d4e533681e6d5b31b0ab1f24655c0"
+    },
+    "docs/devlog/成员B第3阶段第13次上传过程记录.md": {
+      "disposition": "exact",
+      "phase3_sha256": "aeaf602393af9b6d235736712786facd371ac443c88d6c9bc71462f932f1f49d",
+      "unified_sha256": "aeaf602393af9b6d235736712786facd371ac443c88d6c9bc71462f932f1f49d"
+    },
+    "docs/devlog/成员B第3阶段第14次上传过程记录.md": {
+      "disposition": "exact",
+      "phase3_sha256": "b07c2b3fd2df549d06d47ab74299a18d926a140647e5bca1fa5f713ecd39abb7",
+      "unified_sha256": "b07c2b3fd2df549d06d47ab74299a18d926a140647e5bca1fa5f713ecd39abb7"
+    },
+    "docs/devlog/成员B第3阶段第15次上传过程记录.md": {
+      "disposition": "exact",
+      "phase3_sha256": "2a16476164647d57728d8e1cbc653e48fbd61ec091d275a28edd1c434fd6ff2f",
+      "unified_sha256": "2a16476164647d57728d8e1cbc653e48fbd61ec091d275a28edd1c434fd6ff2f"
+    },
+    "docs/devlog/成员B第3阶段第16次上传过程记录.md": {
+      "disposition": "exact",
+      "phase3_sha256": "f50c733a4ba1a0356b110646bf79acb17cb8ea5cf5f1336c74adae86fbbce70e",
+      "unified_sha256": "f50c733a4ba1a0356b110646bf79acb17cb8ea5cf5f1336c74adae86fbbce70e"
+    },
+    "docs/devlog/成员B第3阶段第17次上传过程记录.md": {
+      "disposition": "exact",
+      "phase3_sha256": "19a542017f292368eeec2014ed01d7a2e4fa3f8de3ec4b6148ff92a75d2f973f",
+      "unified_sha256": "19a542017f292368eeec2014ed01d7a2e4fa3f8de3ec4b6148ff92a75d2f973f"
+    },
+    "docs/evidence/B_P3_U14/console-smoke.log": {
+      "disposition": "exact",
+      "phase3_sha256": "743b3c3c3c90a05e2e628a71fd45c1136a5e9bc030173299435cb0801197a2bf",
+      "unified_sha256": "743b3c3c3c90a05e2e628a71fd45c1136a5e9bc030173299435cb0801197a2bf"
+    },
+    "docs/evidence/B_P3_U14/host-final.log": {
+      "disposition": "exact",
+      "phase3_sha256": "a9fe9777cfbf7598e9ae7bbbf22acbf5e73fd93e4a9b44cb96fccbdffef197d5",
+      "unified_sha256": "a9fe9777cfbf7598e9ae7bbbf22acbf5e73fd93e4a9b44cb96fccbdffef197d5"
+    },
+    "docs/evidence/B_P3_U14/integration-build.log": {
+      "disposition": "exact",
+      "phase3_sha256": "d3e8c1901ed42ddefc086bae5b1e04fd5717faa29997f14ded71a820503d2a23",
+      "unified_sha256": "d3e8c1901ed42ddefc086bae5b1e04fd5717faa29997f14ded71a820503d2a23"
+    },
+    "docs/evidence/B_P3_U14/normal.log": {
+      "disposition": "exact",
+      "phase3_sha256": "188cd31ce58b02f8ee6517f482c25f054fb0b3a3e40353fb35221d096b968ee9",
+      "unified_sha256": "188cd31ce58b02f8ee6517f482c25f054fb0b3a3e40353fb35221d096b968ee9"
+    },
+    "docs/evidence/B_P3_U14/qemu-verify.log": {
+      "disposition": "exact",
+      "phase3_sha256": "aa7d0cf4272da3c6196b42b5c0c187645ce5148b8363eb6e8460593e4877c673",
+      "unified_sha256": "aa7d0cf4272da3c6196b42b5c0c187645ce5148b8363eb6e8460593e4877c673"
+    },
+    "docs/evidence/B_P3_U14/user.log": {
+      "disposition": "exact",
+      "phase3_sha256": "50b0c2603efc15ef48d84c6db9a55b0309d014a2a62786be27aa660035c730b5",
+      "unified_sha256": "50b0c2603efc15ef48d84c6db9a55b0309d014a2a62786be27aa660035c730b5"
+    },
+    "docs/evidence/B_P3_U14/verify.log": {
+      "disposition": "exact",
+      "phase3_sha256": "8ec1ce1738ffb43b6a8aba413f993da2caabb26dbd1438e265f1d0a3bf8a9105",
+      "unified_sha256": "8ec1ce1738ffb43b6a8aba413f993da2caabb26dbd1438e265f1d0a3bf8a9105"
+    },
+    "docs/evidence/B_P3_U15/build-final.log": {
+      "disposition": "exact",
+      "phase3_sha256": "7453eab915c551bb2aea2130c2b05f0a3435fa246caf6f0af0f2ec6d74e55f3f",
+      "unified_sha256": "7453eab915c551bb2aea2130c2b05f0a3435fa246caf6f0af0f2ec6d74e55f3f"
+    },
+    "docs/evidence/B_P3_U15/fixture-multi.log": {
+      "disposition": "exact",
+      "phase3_sha256": "2b186d65068b2b6c0c27bda6547280cbf7f907b8aaba974bedf811638b91c791",
+      "unified_sha256": "2b186d65068b2b6c0c27bda6547280cbf7f907b8aaba974bedf811638b91c791"
+    },
+    "docs/evidence/B_P3_U15/host.log": {
+      "disposition": "exact",
+      "phase3_sha256": "b30d90845c1b9da136d92b41adaac13eccbd35c3de31fff975ca23240556d300",
+      "unified_sha256": "b30d90845c1b9da136d92b41adaac13eccbd35c3de31fff975ca23240556d300"
+    },
+    "docs/evidence/B_P3_U15/integration-build.patch": {
+      "disposition": "exact",
+      "phase3_sha256": "a2145d7293aa7c094ba2f63eef40d8c0bf2f0b89d0af1ab74361e8abb64c0f8a",
+      "unified_sha256": "a2145d7293aa7c094ba2f63eef40d8c0bf2f0b89d0af1ab74361e8abb64c0f8a"
+    },
+    "docs/evidence/B_P3_U15/normal.log": {
+      "disposition": "exact",
+      "phase3_sha256": "e02cd30dab82c24bf08820cf2996e739ad0202063edf7b2a5fd489f607fb959c",
+      "unified_sha256": "e02cd30dab82c24bf08820cf2996e739ad0202063edf7b2a5fd489f607fb959c"
+    },
+    "docs/evidence/B_P3_U15/regression-multi.log": {
+      "disposition": "exact",
+      "phase3_sha256": "9d3a8cc0143a59fd8ea14dab7791d6dd7fd2fc6064e7342ae3da8e7ae9db664f",
+      "unified_sha256": "9d3a8cc0143a59fd8ea14dab7791d6dd7fd2fc6064e7342ae3da8e7ae9db664f"
+    },
+    "docs/evidence/B_P3_U15/serial.log": {
+      "disposition": "exact",
+      "phase3_sha256": "59ecb61fbdd24aa107981faf36ec6ec33f72732575ea9d6ab89b920a566f9b59",
+      "unified_sha256": "59ecb61fbdd24aa107981faf36ec6ec33f72732575ea9d6ab89b920a566f9b59"
+    },
+    "docs/evidence/B_P3_U15/user-multi.log": {
+      "disposition": "exact",
+      "phase3_sha256": "6c5faa02745a6fde408f0197dfd80008879ba0e348d96a0d14bc02d1a17a7c86",
+      "unified_sha256": "6c5faa02745a6fde408f0197dfd80008879ba0e348d96a0d14bc02d1a17a7c86"
+    },
+    "docs/evidence/B_P3_U15/verify-combined-build.log": {
+      "disposition": "exact",
+      "phase3_sha256": "95e213c662c2edfd1f50c97f9597286d6c8c6c9bad46f98d15652316284673d4",
+      "unified_sha256": "95e213c662c2edfd1f50c97f9597286d6c8c6c9bad46f98d15652316284673d4"
+    },
+    "docs/evidence/B_P3_U15/verify-combined-serial.log": {
+      "disposition": "exact",
+      "phase3_sha256": "0f14740ff15f8e867f6e52d23819a667b377ed375f238a88a22a73d5a3d32259",
+      "unified_sha256": "0f14740ff15f8e867f6e52d23819a667b377ed375f238a88a22a73d5a3d32259"
+    },
+    "docs/evidence/B_P3_U15/verify.log": {
+      "disposition": "exact",
+      "phase3_sha256": "434a19d3372cd618a13f888fc8628a5e577cec3498ac900899a7b8fc353f10ea",
+      "unified_sha256": "434a19d3372cd618a13f888fc8628a5e577cec3498ac900899a7b8fc353f10ea"
+    },
+    "docs/evidence/B_P3_U16/b-final.log": {
+      "disposition": "exact",
+      "phase3_sha256": "eb13708d54b1cbe1e5e688b00af792a3acfc6e0170b66e2aaf3a254031987ff5",
+      "unified_sha256": "eb13708d54b1cbe1e5e688b00af792a3acfc6e0170b66e2aaf3a254031987ff5"
+    },
+    "docs/evidence/B_P3_U16/bc02.log": {
+      "disposition": "exact",
+      "phase3_sha256": "7e0a5f62acd2f13fa0482d744a74ad3baa332a4db5fe7e88606642ae53aa2897",
+      "unified_sha256": "7e0a5f62acd2f13fa0482d744a74ad3baa332a4db5fe7e88606642ae53aa2897"
+    },
+    "docs/evidence/B_P3_U16/bc03-before.log": {
+      "disposition": "exact",
+      "phase3_sha256": "d6c76de5ee44939bb9cae65bf86b7b8e7739279746f7a4bac9ff4a267590f8f7",
+      "unified_sha256": "d6c76de5ee44939bb9cae65bf86b7b8e7739279746f7a4bac9ff4a267590f8f7"
+    },
+    "docs/evidence/B_P3_U16/joint-final.log": {
+      "disposition": "exact",
+      "phase3_sha256": "89b46c025dbf538124a1dbe86fed9fb7192da247a7fbf944ed4d8bedb90b018a",
+      "unified_sha256": "89b46c025dbf538124a1dbe86fed9fb7192da247a7fbf944ed4d8bedb90b018a"
+    },
+    "docs/evidence/B_P3_U16/joint-on-C-eea0400.patch": {
+      "disposition": "exact",
+      "phase3_sha256": "e6a52d30f0592355814296742b74e438d0385f514ed64e7be8c062d3d0821ff9",
+      "unified_sha256": "e6a52d30f0592355814296742b74e438d0385f514ed64e7be8c062d3d0821ff9"
+    },
+    "docs/evidence/B_P3_U16/limit-2.log": {
+      "disposition": "exact",
+      "phase3_sha256": "0d332278430c3bb6616be1dae423107a664677d4d717b5ad548cb9b972f409a0",
+      "unified_sha256": "0d332278430c3bb6616be1dae423107a664677d4d717b5ad548cb9b972f409a0"
+    },
+    "docs/evidence/B_P3_U16/limit.log": {
+      "disposition": "exact",
+      "phase3_sha256": "a4680fcda67940ab20bd4ab650fb3e36e5b30f141fa85dfcf73d50527217255b",
+      "unified_sha256": "a4680fcda67940ab20bd4ab650fb3e36e5b30f141fa85dfcf73d50527217255b"
+    },
+    "docs/evidence/B_P3_U16/shell-2.log": {
+      "disposition": "exact",
+      "phase3_sha256": "4e83720b89911cd0e666deccaa5c71e44530ebc1749f34d22ddba8eafb35fa8c",
+      "unified_sha256": "4e83720b89911cd0e666deccaa5c71e44530ebc1749f34d22ddba8eafb35fa8c"
+    },
+    "docs/evidence/B_P3_U16/trace-check.log": {
+      "disposition": "exact",
+      "phase3_sha256": "27abff17169074f244e96e1c887d67a10ec3af7b08f44e163929040b3ae0d236",
+      "unified_sha256": "27abff17169074f244e96e1c887d67a10ec3af7b08f44e163929040b3ae0d236"
+    },
+    "docs/evidence/B_P3_U16/verify2.log": {
+      "disposition": "exact",
+      "phase3_sha256": "d88b5351183b6b17bc0e7fbe2ea21d08fcf321270c7d09718bf5c1b29ee231d8",
+      "unified_sha256": "d88b5351183b6b17bc0e7fbe2ea21d08fcf321270c7d09718bf5c1b29ee231d8"
+    },
+    "docs/phase3/B_P3_C9/C9-tests.patch": {
+      "disposition": "exact",
+      "phase3_sha256": "3c937afd685b237461f9db4e4c62c0f8525a67e3bd376b2d795f1974be1b48b8",
+      "unified_sha256": "3c937afd685b237461f9db4e4c62c0f8525a67e3bd376b2d795f1974be1b48b8"
+    },
+    "docs/phase3/B_P3_C9/README.md": {
+      "disposition": "exact",
+      "phase3_sha256": "0109e96e6f5158ec33d38819c4c42cc26217d21c0525e3e46a3f86b7c807fde6",
+      "unified_sha256": "0109e96e6f5158ec33d38819c4c42cc26217d21c0525e3e46a3f86b7c807fde6"
+    },
+    "docs/phase3/B_P3_C9/manifest.json": {
+      "disposition": "exact",
+      "phase3_sha256": "1426610fcf418f61c4b821c13a485df7c5901b9177ce49179cb1420a612629d2",
+      "unified_sha256": "1426610fcf418f61c4b821c13a485df7c5901b9177ce49179cb1420a612629d2"
+    },
+    "docs/phase3/B_P3_C9/reproduce.sh": {
+      "disposition": "exact",
+      "phase3_sha256": "9dfa9e9aa78d0f1d6d36cbe68178e328ebc754f14c6260efc91474df1ebe782a",
+      "unified_sha256": "9dfa9e9aa78d0f1d6d36cbe68178e328ebc754f14c6260efc91474df1ebe782a"
+    },
+    "include/kernel/fd.h": {
+      "disposition": "adapted",
+      "phase3_sha256": "e3497bb5caf13795c55e153dbfa894aaf784245c04ccd6b69361b04b9c017027",
+      "unified_sha256": "0271dd64bf49ddf057eac8c67e3432174f1d4610a937b46757446aaf718a1952"
+    },
+    "include/kernel/sync.h": {
+      "disposition": "exact",
+      "phase3_sha256": "f18ae518890764048ceb244cd872d2299af607b290e1af95482add1d9de0ee91",
+      "unified_sha256": "f18ae518890764048ceb244cd872d2299af607b290e1af95482add1d9de0ee91"
+    },
+    "kernel/exec.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "14455375f56de0783cde6ba14c28461f018e3ba1316284e673e26af2656f72a5",
+      "unified_sha256": "83383437fa1274aee4e881402a7c0743fbe5eeab64df287e7dff6a70eb6b96b2"
+    },
+    "kernel/fd.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "fc373f86aeac0687f55c04787befcaad0bcb75ef78d1e254d515c88ff461d4c3",
+      "unified_sha256": "6ead0fbbc179a17dff1806658c6c0154a4b732181ba7636a3e5c800c6561c081"
+    },
+    "kernel/init.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "1851d2528d8b9e31ec5fdbdf1685b803afac48a649e65b75df3ddd941b1936b3",
+      "unified_sha256": "e1bb08531d0dd2682af6a5378d6fca172cbe196834633c89b00320b4f9db887a"
+    },
+    "kernel/main.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "3d53e47953b36edb874fb0acdfd7842a7775b962a77bc5043f75740dd6e40d1d",
+      "unified_sha256": "5e12dbcf979bc7b1e4a0d0a1f8548abec2c74f6a6a9ede73f595a3450e0279ad"
+    },
+    "kernel/proc.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "45e27bd92177b1fd65d9c67caedd6eaf8dad7dc48c7194d265c63a5dd560e454",
+      "unified_sha256": "4c9a48c53c3eada9806a74c67ae016bad890fc8a6a5a414ed1f622b32c3b0926"
+    },
+    "kernel/sync.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "9810bc9b7cebf5b29f18cfc4992d9ec1eb7cb61bc9a831dc4aff6f7dacfa240c",
+      "unified_sha256": "d3d468929a8ac174830f5d89afd53bdbdb7b26eb8040e750a2346dafd5dc15aa"
+    },
+    "kernel/syscall.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "8ce9f53fe2aea6a8a044b7993fe712ec558e85ad2875c1bf4ab024de7fd6a137",
+      "unified_sha256": "e50ce93fb84321c9d5b4b0651f9d4ad5c1144ec7ffc0dba7060d8287070cbb7e"
+    },
+    "tests/b_contract/kernel/console.h": {
+      "disposition": "adapted",
+      "phase3_sha256": "b3d5f57d4e770a67888d24c92d7e5723e6d5d42a40b4ecc30b4d6525603c9b0c",
+      "unified_sha256": "fa23e864594523004af83f9f302a16efcc4ad287ff8b0cf420280afc6a24db47"
+    },
+    "tests/b_contract/kernel/fs.h": {
+      "disposition": "adapted",
+      "phase3_sha256": "3e99191130d86dad67fcb816e14d8cdeac4a01d85040d6fb292e8be2264d9761",
+      "unified_sha256": "7e6ae58237f13a2f3203a6bc784151aa784020cbaf65d3cf8514f7d3689f39e1"
+    },
+    "tests/b_fsstat_host.c": {
+      "disposition": "exact",
+      "phase3_sha256": "c6916217c1e64a4de36f061e7dac4635375bcf54a4ee80222d1754b478d314a5",
+      "unified_sha256": "c6916217c1e64a4de36f061e7dac4635375bcf54a4ee80222d1754b478d314a5"
+    },
+    "tests/b_shell_host.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "fcbc0cbb8539861c51215d895ead1296bf3912c50a938f5b292ab8fabc7c6187",
+      "unified_sha256": "9603868dbff3ba90c574b6189e4d2d5effac3dcf14fc060baacc73c98456f486"
+    },
+    "tests/exec_probe_init.c": {
+      "disposition": "exact",
+      "phase3_sha256": "6955563ba4a1e1cffcc5f6644e2b3936a7cda74b5e3cb55666ca807a5fd3c298",
+      "unified_sha256": "6955563ba4a1e1cffcc5f6644e2b3936a7cda74b5e3cb55666ca807a5fd3c298"
+    },
+    "tests/exec_probe_kernel.c": {
+      "disposition": "exact",
+      "phase3_sha256": "0f95be8483f6fe7465477442d48d2cde68b3acec2c7c2e6b4cd66888c26bf2f1",
+      "unified_sha256": "0f95be8483f6fe7465477442d48d2cde68b3acec2c7c2e6b4cd66888c26bf2f1"
+    },
+    "tests/exec_probe_target.c": {
+      "disposition": "exact",
+      "phase3_sha256": "112214886746640f5a0d790a7a7e2d93df3eac0efa87c1addd67da87ba5b857b",
+      "unified_sha256": "112214886746640f5a0d790a7a7e2d93df3eac0efa87c1addd67da87ba5b857b"
+    },
+    "tests/p3_files_guest.c": {
+      "disposition": "exact",
+      "phase3_sha256": "2de8d3dc12e0c377c1c1221ce6b4c0d3a221b6e3b5f1d8ac935e2ee44b9b176e",
+      "unified_sha256": "2de8d3dc12e0c377c1c1221ce6b4c0d3a221b6e3b5f1d8ac935e2ee44b9b176e"
+    },
+    "tests/p3_shell_boot.c": {
+      "disposition": "exact",
+      "phase3_sha256": "7a2e4c28577595e4763691579522f82a07c2b641299da48faf3ebd456395cc40",
+      "unified_sha256": "7a2e4c28577595e4763691579522f82a07c2b641299da48faf3ebd456395cc40"
+    },
+    "tests/p3_write_limit_guest.c": {
+      "disposition": "exact",
+      "phase3_sha256": "f57a9df2ee510f29dba49bca3db1cc85ff60762b0ac2f77033ae1aae64d57016",
+      "unified_sha256": "f57a9df2ee510f29dba49bca3db1cc85ff60762b0ac2f77033ae1aae64d57016"
+    },
+    "tests/proc_phase2_rv64.c": {
+      "disposition": "exact",
+      "phase3_sha256": "1489a3a9ed11a869c7d3a2a3aaa2105a98153af4e10b0cd05f1e474a8dcbd00a",
+      "unified_sha256": "1489a3a9ed11a869c7d3a2a3aaa2105a98153af4e10b0cd05f1e474a8dcbd00a"
+    },
+    "tests/proc_snapshot_host_selftest.c": {
+      "disposition": "exact",
+      "phase3_sha256": "3bcdb2b8709490de2730c609e3cf54ff6485c42704635552c7b84da031ab6601",
+      "unified_sha256": "3bcdb2b8709490de2730c609e3cf54ff6485c42704635552c7b84da031ab6601"
+    },
+    "tests/shell_guest.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "10862a6a332273e4a62440afb12596067ef049d62f3d8e06986ff7e558111ebc",
+      "unified_sha256": "238e1121537e8cae1828cee3ecced065ddb2f6769057ea9e758c2075889c9211"
+    },
+    "tests/test_b_syscall_adapters.py": {
+      "disposition": "adapted",
+      "phase3_sha256": "a39dc4a7116a0981f09e65ad95bfa4eef6c83d5c2b0e4e3c1926254c3fa4f8d6",
+      "unified_sha256": "80ddbf9fffbe587cd0fa3ad41a49cce6e0295a8436a82105218463f07199f725"
+    },
+    "tests/test_foreground.py": {
+      "disposition": "adapted",
+      "phase3_sha256": "03c37b7644373a93a71484551ec650af92a7800041b159af434862facf4eb19b",
+      "unified_sha256": "3d13a632852a43d1818cf83e495862b93d001d187d5902d12fe6a54983802581"
+    },
+    "tests/test_phase2_linux_context.py": {
+      "disposition": "exact",
+      "phase3_sha256": "cdd3a7c35b8d41933517d5a8e8a393d6fd71856f9693ff3ddfcf699e2e89a27f",
+      "unified_sha256": "cdd3a7c35b8d41933517d5a8e8a393d6fd71856f9693ff3ddfcf699e2e89a27f"
+    },
+    "tests/test_user_syscall_runtime.py": {
+      "disposition": "exact",
+      "phase3_sha256": "bbb04c99b41d6bbf3092225b0e50ebf79fde18f761cccd6c847d195b96ab2f63",
+      "unified_sha256": "bbb04c99b41d6bbf3092225b0e50ebf79fde18f761cccd6c847d195b96ab2f63"
+    },
+    "tools/b_mm.py": {
+      "disposition": "exact",
+      "phase3_sha256": "f71d6fc51d4ac9ce86e67c70d20d6f5c9f2bdac350b9f878c258c09b2a739e2c",
+      "unified_sha256": "f71d6fc51d4ac9ce86e67c70d20d6f5c9f2bdac350b9f878c258c09b2a739e2c"
+    },
+    "tools/p3_console_fixture.py": {
+      "disposition": "exact",
+      "phase3_sha256": "0838c803fe467b90a5c83ac24071fc85f90f51f55755d7b601e9bd7d2a0a922c",
+      "unified_sha256": "0838c803fe467b90a5c83ac24071fc85f90f51f55755d7b601e9bd7d2a0a922c"
+    },
+    "tools/p3_console_smoke.py": {
+      "disposition": "exact",
+      "phase3_sha256": "82043de4dc8b70b47271daba012363ad6b8587d435db55ff8e37eb2b4649c20d",
+      "unified_sha256": "82043de4dc8b70b47271daba012363ad6b8587d435db55ff8e37eb2b4649c20d"
+    },
+    "tools/p3_shell_regression.py": {
+      "disposition": "exact",
+      "phase3_sha256": "f9ec0de7726d39cda30bc5ffa610f21ab12b413eb22b50e6c87a2a42803b8f64",
+      "unified_sha256": "f9ec0de7726d39cda30bc5ffa610f21ab12b413eb22b50e6c87a2a42803b8f64"
+    },
+    "tools/p3_write_limit_regression.py": {
+      "disposition": "exact",
+      "phase3_sha256": "4ce460ac62c1ee77b9672843ed232989164a1a60554a2537bb894ec3dc30ddb8",
+      "unified_sha256": "4ce460ac62c1ee77b9672843ed232989164a1a60554a2537bb894ec3dc30ddb8"
+    },
+    "tools/verify_b_closure.py": {
+      "disposition": "exact",
+      "phase3_sha256": "1209b80ef59cec4ef25e2ff35ce63300ae5c7cfd504541861e3484ad56fdf2e6",
+      "unified_sha256": "1209b80ef59cec4ef25e2ff35ce63300ae5c7cfd504541861e3484ad56fdf2e6"
+    },
+    "tools/verify_b_uart.py": {
+      "disposition": "exact",
+      "phase3_sha256": "09ec742b2e8a6f60e34008f4540279e9d53bd76e6e978b2ca56101076d5609a0",
+      "unified_sha256": "09ec742b2e8a6f60e34008f4540279e9d53bd76e6e978b2ca56101076d5609a0"
+    },
+    "user/Makefile": {
+      "disposition": "adapted",
+      "phase3_sha256": "41218af4fe23eabd20014e60ac5d07af96b8f699acd51f7e8ead091deb04f0ca",
+      "unified_sha256": "8010e17569419e9f16896818445ff8a53d8747324ce6c64ffc774194f60654f2"
+    },
+    "user/commands.c": {
+      "disposition": "adapted",
+      "phase3_sha256": "5fc438023b3c90b6f0053d96b84cc49fb4582d6416da4a2e5700aa1642628b02",
+      "unified_sha256": "6e5944cfd2c1931b0b981f2bbf5dd8ad86281ad6880ea57a878a720af0580a94"
+    },
+    "user/compact.ld": {
+      "disposition": "exact",
+      "phase3_sha256": "04a9b35c8326cf80903e7b11fa33cde93e8b83cfbece1532eba29f5c072a908a",
+      "unified_sha256": "04a9b35c8326cf80903e7b11fa33cde93e8b83cfbece1532eba29f5c072a908a"
+    },
+    "user/foreground.c": {
+      "disposition": "exact",
+      "phase3_sha256": "cf565f0b019d09333013baf2be0c30674c4a1a1eac8535dd993da9d06a41b476",
+      "unified_sha256": "cf565f0b019d09333013baf2be0c30674c4a1a1eac8535dd993da9d06a41b476"
+    },
+    "user/include/shell.h": {
+      "disposition": "exact",
+      "phase3_sha256": "92ac13c64e413d1608b67a13878ca40cfbb0c82d8b313b2b912ca29784c8a905",
+      "unified_sha256": "92ac13c64e413d1608b67a13878ca40cfbb0c82d8b313b2b912ca29784c8a905"
+    },
+    "user/init.c": {
+      "disposition": "exact",
+      "phase3_sha256": "c86999061e7e93dd6d22ccd5c342aaa0b94cdc029313cce725beda6d2295b115",
+      "unified_sha256": "c86999061e7e93dd6d22ccd5c342aaa0b94cdc029313cce725beda6d2295b115"
+    },
+    "user/sh.c": {
+      "disposition": "exact",
+      "phase3_sha256": "9ffc3df5160447cecc9e3cab64fbed2d20aeb3f9a289154efe15c583f5fe7160",
+      "unified_sha256": "9ffc3df5160447cecc9e3cab64fbed2d20aeb3f9a289154efe15c583f5fe7160"
+    },
+    "user/shell.c": {
+      "disposition": "exact",
+      "phase3_sha256": "5f92e0c0d4372152d06a01a7f2420f245b198b9c4a11a86e47820866cf9ef8d0",
+      "unified_sha256": "5f92e0c0d4372152d06a01a7f2420f245b198b9c4a11a86e47820866cf9ef8d0"
+    },
+    "user/syscall.c": {
+      "disposition": "exact",
+      "phase3_sha256": "84b1d444ae990a187a3aa3990c56c7bd7072210d32ffe7fdfaeb6b800f4dd6ee",
+      "unified_sha256": "84b1d444ae990a187a3aa3990c56c7bd7072210d32ffe7fdfaeb6b800f4dd6ee"
+    }
+  },
+  "tested_B_sources": {
+    "kernel/proc.c": "4c9a48c53c3eada9806a74c67ae016bad890fc8a6a5a414ed1f622b32c3b0926",
+    "kernel/init.c": "e1bb08531d0dd2682af6a5378d6fca172cbe196834633c89b00320b4f9db887a",
+    "kernel/syscall.c": "e50ce93fb84321c9d5b4b0651f9d4ad5c1144ec7ffc0dba7060d8287070cbb7e",
+    "kernel/exec.c": "83383437fa1274aee4e881402a7c0743fbe5eeab64df287e7dff6a70eb6b96b2",
+    "kernel/sync.c": "d3d468929a8ac174830f5d89afd53bdbdb7b26eb8040e750a2346dafd5dc15aa",
+    "kernel/fd.c": "6ead0fbbc179a17dff1806658c6c0154a4b732181ba7636a3e5c800c6561c081",
+    "kernel/main.c": "5e12dbcf979bc7b1e4a0d0a1f8548abec2c74f6a6a9ede73f595a3450e0279ad",
+    "include/kernel/sync.h": "f18ae518890764048ceb244cd872d2299af607b290e1af95482add1d9de0ee91",
+    "include/kernel/fd.h": "0271dd64bf49ddf057eac8c67e3432174f1d4610a937b46757446aaf718a1952",
+    "include/kernel/exec.h": "1bdd98dc8b0dbf339a2f88458726a6660bf10c14759e13bede476fa7504a363a",
+    "user/compact.ld": "04a9b35c8326cf80903e7b11fa33cde93e8b83cfbece1532eba29f5c072a908a",
+    "user/init.c": "c86999061e7e93dd6d22ccd5c342aaa0b94cdc029313cce725beda6d2295b115",
+    "user/Makefile": "8010e17569419e9f16896818445ff8a53d8747324ce6c64ffc774194f60654f2",
+    "user/syscall.c": "84b1d444ae990a187a3aa3990c56c7bd7072210d32ffe7fdfaeb6b800f4dd6ee",
+    "user/sh.c": "9ffc3df5160447cecc9e3cab64fbed2d20aeb3f9a289154efe15c583f5fe7160",
+    "user/foreground.c": "cf565f0b019d09333013baf2be0c30674c4a1a1eac8535dd993da9d06a41b476",
+    "user/shell.c": "5f92e0c0d4372152d06a01a7f2420f245b198b9c4a11a86e47820866cf9ef8d0",
+    "user/commands.c": "6e5944cfd2c1931b0b981f2bbf5dd8ad86281ad6880ea57a878a720af0580a94",
+    "user/include/shell.h": "92ac13c64e413d1608b67a13878ca40cfbb0c82d8b313b2b912ca29784c8a905",
+    "tools/verify_b_uart.py": "09ec742b2e8a6f60e34008f4540279e9d53bd76e6e978b2ca56101076d5609a0",
+    "tools/p3_console_smoke.py": "82043de4dc8b70b47271daba012363ad6b8587d435db55ff8e37eb2b4649c20d",
+    "tools/p3_write_limit_regression.py": "4ce460ac62c1ee77b9672843ed232989164a1a60554a2537bb894ec3dc30ddb8",
+    "tools/p3_shell_regression.py": "f9ec0de7726d39cda30bc5ffa610f21ab12b413eb22b50e6c87a2a42803b8f64",
+    "tools/b_mm.py": "f71d6fc51d4ac9ce86e67c70d20d6f5c9f2bdac350b9f878c258c09b2a739e2c",
+    "tools/p3_console_fixture.py": "0838c803fe467b90a5c83ac24071fc85f90f51f55755d7b601e9bd7d2a0a922c",
+    "tools/verify_b_closure.py": "1209b80ef59cec4ef25e2ff35ce63300ae5c7cfd504541861e3484ad56fdf2e6",
+    "tests/exec_probe_target.c": "112214886746640f5a0d790a7a7e2d93df3eac0efa87c1addd67da87ba5b857b",
+    "tests/exec_probe_kernel.c": "0f95be8483f6fe7465477442d48d2cde68b3acec2c7c2e6b4cd66888c26bf2f1",
+    "tests/b_shell_host.c": "9603868dbff3ba90c574b6189e4d2d5effac3dcf14fc060baacc73c98456f486",
+    "tests/p3_shell_boot.c": "7a2e4c28577595e4763691579522f82a07c2b641299da48faf3ebd456395cc40",
+    "tests/test_foreground.py": "3d13a632852a43d1818cf83e495862b93d001d187d5902d12fe6a54983802581",
+    "tests/test_user_syscall_runtime.py": "bbb04c99b41d6bbf3092225b0e50ebf79fde18f761cccd6c847d195b96ab2f63",
+    "tests/proc_snapshot_host_selftest.c": "3bcdb2b8709490de2730c609e3cf54ff6485c42704635552c7b84da031ab6601",
+    "tests/test_phase2_linux_context.py": "cdd3a7c35b8d41933517d5a8e8a393d6fd71856f9693ff3ddfcf699e2e89a27f",
+    "tests/shell_guest.c": "238e1121537e8cae1828cee3ecced065ddb2f6769057ea9e758c2075889c9211",
+    "tests/exec_probe_init.c": "6955563ba4a1e1cffcc5f6644e2b3936a7cda74b5e3cb55666ca807a5fd3c298",
+    "tests/p3_write_limit_guest.c": "f57a9df2ee510f29dba49bca3db1cc85ff60762b0ac2f77033ae1aae64d57016",
+    "tests/test_b_syscall_adapters.py": "80ddbf9fffbe587cd0fa3ad41a49cce6e0295a8436a82105218463f07199f725",
+    "tests/p3_files_guest.c": "2de8d3dc12e0c377c1c1221ce6b4c0d3a221b6e3b5f1d8ac935e2ee44b9b176e",
+    "tests/proc_phase2_rv64.c": "1489a3a9ed11a869c7d3a2a3aaa2105a98153af4e10b0cd05f1e474a8dcbd00a",
+    "tests/b_fsstat_host.c": "c6916217c1e64a4de36f061e7dac4635375bcf54a4ee80222d1754b478d314a5",
+    "tests/b_contract/kernel/fs.h": "7e6ae58237f13a2f3203a6bc784151aa784020cbaf65d3cf8514f7d3689f39e1",
+    "tests/b_contract/kernel/console.h": "fa23e864594523004af83f9f302a16efcc4ad287ff8b0cf420280afc6a24db47",
+    "Makefile": "01dab43d346c963376f4936e1e2dee67d9b6f55c16140db6cd2cb277a4b8ea51"
+  },
+  "new_test_sources": {
+    "tests/b411_build.py": "026dba6748cbf128c820a94a68f280d508a610b28e5d24cfe8ac9a237d5a47af",
+    "tests/b411_lifecycle.py": "c0e1b08e1bcc5bf56d36246a46d1e68134248855d2c4db6f86c7c35dcb829510",
+    "tests/b411_shell.py": "bb97c6e399c71e2e70fc697dc9b0647de076791fac69b88d537e5b5d4b201455"
+  },
+  "kernels": {
+    "tree/build/b410-stats/kernel.elf": "7cf2b7b441e8d340371c5b751ae083ca052acf1ab4e1ee7d7426750b73d5feca",
+    "tree/build/normal/kernel.elf": "ddd40bc6852bb2049b3574078a2a18d75a1f05b436af8e6e9a02176e88167d22",
+    "tree/build/phase3-verify/kernel.elf": "528fb51507ab2e46794e7c3d7a1987369aef47f2ec7caa1282aca1ef72bc7653",
+    "tree/build/phase3-v1-a-p4-shell/kernel.elf": "d58ed983d83be2d6f1bdfc6ea6a232084cdf8263684ba7948a5e2df534980a8f",
+    "tree/build/phase3/kernel.elf": "e247a7a691ae8da7585cbdbdddb235a481232dc1d99485d0cfb7a4988dd925d5",
+    "tree/build/phase3-v1-workload-runtime-a-p4/kernel.elf": "d02d849fbe73cc0d492eaace4ef077fa9ffb20ba82efcfa58d1d1875236e273b",
+    "tree/build/exec-probe/kernel.elf": "af971b2dbf1104f7c5b4b06d1513dae5e2d3f6e44b363f7e020ab76029b2d603"
+  },
+  "generated_A_user_bytes": {
+    "build/b410-stats/b-mm/mm/aspace.c": "934c8c7c0d0cd3feadfdb9765d3cd474e93dc9b6d842fafba81fb63fb7a83d41",
+    "build/b410-stats/b-mm/include/kernel/mm.h": "9f6231af375e5f026ef336ea3a01cb2db730d8e9a308ab6aba89caa7ea9639ab",
+    "build/normal/b-mm/mm/aspace.c": "934c8c7c0d0cd3feadfdb9765d3cd474e93dc9b6d842fafba81fb63fb7a83d41",
+    "build/normal/b-mm/include/kernel/mm.h": "9f6231af375e5f026ef336ea3a01cb2db730d8e9a308ab6aba89caa7ea9639ab",
+    "build/phase3-verify/b-mm/mm/aspace.c": "934c8c7c0d0cd3feadfdb9765d3cd474e93dc9b6d842fafba81fb63fb7a83d41",
+    "build/phase3-verify/b-mm/include/kernel/mm.h": "9f6231af375e5f026ef336ea3a01cb2db730d8e9a308ab6aba89caa7ea9639ab",
+    "build/phase3-v1-a-p4-shell/b-mm/mm/aspace.c": "934c8c7c0d0cd3feadfdb9765d3cd474e93dc9b6d842fafba81fb63fb7a83d41",
+    "build/phase3-v1-a-p4-shell/b-mm/include/kernel/mm.h": "9f6231af375e5f026ef336ea3a01cb2db730d8e9a308ab6aba89caa7ea9639ab",
+    "build/phase3/b-mm/mm/aspace.c": "934c8c7c0d0cd3feadfdb9765d3cd474e93dc9b6d842fafba81fb63fb7a83d41",
+    "build/phase3/b-mm/include/kernel/mm.h": "9f6231af375e5f026ef336ea3a01cb2db730d8e9a308ab6aba89caa7ea9639ab",
+    "build/phase3-v1-workload-runtime-a-p4/b-mm/mm/aspace.c": "934c8c7c0d0cd3feadfdb9765d3cd474e93dc9b6d842fafba81fb63fb7a83d41",
+    "build/phase3-v1-workload-runtime-a-p4/b-mm/include/kernel/mm.h": "9f6231af375e5f026ef336ea3a01cb2db730d8e9a308ab6aba89caa7ea9639ab",
+    "build/exec-probe/b-mm/mm/aspace.c": "934c8c7c0d0cd3feadfdb9765d3cd474e93dc9b6d842fafba81fb63fb7a83d41",
+    "build/exec-probe/b-mm/include/kernel/mm.h": "9f6231af375e5f026ef336ea3a01cb2db730d8e9a308ab6aba89caa7ea9639ab"
+  }
+}

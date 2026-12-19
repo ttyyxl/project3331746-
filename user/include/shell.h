@@ -12,7 +12,8 @@ struct script {
     struct command cmd[SH_CMDS];
     int count;
 };
-/* get returns byte or negative EOF. put returns zero or negative error.
+#define SH_INPUT_ERROR (-2)
+/* get returns a byte, -1 for EOF or SH_INPUT_ERROR for a failed read. put returns zero or negative error.
  * spawn is for a process-independent output backend. */
 struct console {
     int (*get)(void);

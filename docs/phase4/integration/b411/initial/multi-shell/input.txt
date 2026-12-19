@@ -1,0 +1,7 @@
+echo B411_RAWX_OK
+echo B411_DELX_OK
+echo pipeline | cat | cat | wc
+echo B411_FILE > /note
+cat < /note | cat | wc
+ps
+echo B49_DONE

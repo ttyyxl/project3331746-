@@ -1,0 +1,9 @@
+mkdir /tmp
+cd /tmp
+echo B49_RELATIVE_OK > note
+cat note
+cat note | wc
+ls .
+fsstat
+/bin/bprobe
+echo B49_DONE
