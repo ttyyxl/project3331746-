@@ -1,10 +1,18 @@
 #include <kernel/arch.h>
+#ifdef CONFIG_UART_RX
+#include <kernel/uart_rx.h>
+#endif
 #include <kernel/mm.h>
 #include <kernel/proc.h>
 #include <kernel/syscall.h>
 #include <kernel/panic.h>
 #ifdef H2_BOOT
 #include <kernel/init.h>
+#endif
+
+#ifdef UART_USER_VERIFY
+#include <kernel/uart.h>
+static int uart_user_observed, uart_user_timer_reported;
 #endif
 
 _Noreturn void arch_kernel_fault(uint64_t, uint64_t, uint64_t, uint64_t);
@@ -37,11 +45,28 @@ _Noreturn void arch_user_trap_handler(uint64_t cause, uint64_t epc,
 #ifdef H2_USER_PROBE
         h2_user_observe(p, epc);
 #endif
+#ifdef UART_USER_VERIFY
+        if (uart_user_observed && !uart_user_timer_reported) {
+            uart_user_timer_reported = 1;
+            uart_puts("UART U-mode: returned and next user timer PASS\n");
+        }
+#endif
         proc_user_timer_return(tf, status);
         if (proc_current() != p || proc_trapframe(p) != tf || tf->epc != epc)
             panic("wrong timer continuation");
 #ifdef H2_USER_PROBE
         h2_user_finish();
+#endif
+#ifdef CONFIG_UART_RX
+    } else if (cause == ((1UL << 63) | 9UL)) {
+        uart_external_irq();
+#ifdef UART_USER_VERIFY
+        unsigned char byte;
+        if (uart_read(&byte, 1) != 1 || byte != 'Z')
+            panic("UART U-mode input mismatch");
+        uart_user_observed = 1;
+        uart_puts("UART U-mode: external IRQ and byte Z PASS\n");
+#endif
 #endif
     } else if (!(cause >> 63) && cause <= 31) {
         proc_fault((int32_t)cause);

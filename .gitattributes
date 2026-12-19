@@ -36,3 +36,4 @@ docs/phase4/integration/b49/**/serial.log -text -whitespace
 docs/phase4/integration/b49/**/qmp.log -text -whitespace
 docs/phase4/integration/b49/**/trace.txt -text -whitespace
 docs/phase4/integration/b49/**/qmp.txt -text -whitespace
+docs/evidence/ABC_FINAL_SMOKE/** -text -whitespace

@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <kernel/arch.h>
 #include <kernel/block.h>
+#include <kernel/trace.h>
 #include <kernel/mm.h>
 #include <kernel/panic.h>
 #include <uapi/errno.h>
@@ -28,6 +29,80 @@ static struct {
     int readonly;
 } disk;
 
+/* Runtime callbacks are installed once, before starting process consumers.
+ * They are invoked with local IRQs disabled; no device spinlock is held.
+ * The sleeping lock remains owned until completion AND trace emission. */
+static struct block_runtime_ops runtime_ops;
+static int runtime_enabled;
+static int request_owned;
+static uint64_t successful_writes;
+uint64_t block_successful_write_count(void)
+{
+    uint64_t irq = arch_irq_save();
+    uint64_t value = successful_writes;
+    arch_irq_restore(irq);
+    return value;
+}
+
+int block_runtime_enable(const struct block_runtime_ops *ops)
+{
+    uint64_t irq = arch_irq_save();
+    uint64_t sources;
+    __asm__ volatile("csrr %0, sie" : "=r"(sources));
+    int rc = 0;
+    if (irq || sources || runtime_enabled || request_owned)
+        rc = -EBUSY;
+    else if (!disk.ready)
+        rc = -EIO;
+    else if (!ops || !ops->allowed || !ops->lock || !ops->unlock)
+        rc = -EINVAL;
+#ifdef TEST_BLOCK_IRQ
+    else
+        rc = -ENOTSUP;
+#else
+    else {
+        runtime_ops = *ops;
+        runtime_enabled = 1;
+    }
+#endif
+    arch_irq_restore(irq);
+    return rc;
+}
+
+static int request_enter(uint64_t *entry_irq)
+{
+    *entry_irq = arch_irq_save();
+    if (runtime_enabled) {
+        if (!runtime_ops.allowed()) {
+            arch_irq_restore(*entry_irq);
+            return -EPERM;
+        }
+        int rc = runtime_ops.lock();
+        if (rc != 0) {
+            arch_irq_restore(*entry_irq);
+            return rc < 0 ? rc : -EIO;
+        }
+    }
+    if (request_owned) {
+        if (runtime_enabled)
+            runtime_ops.unlock();
+        arch_irq_restore(*entry_irq);
+        return -EBUSY;
+    }
+    request_owned = 1;
+    arch_irq_restore(*entry_irq);
+    return 0;
+}
+
+static void request_leave(uint64_t entry_irq)
+{
+    (void)arch_irq_save();
+    request_owned = 0;
+    if (runtime_enabled)
+        runtime_ops.unlock();
+    arch_irq_restore(entry_irq);
+}
+
 static uint32_t reg_read(unsigned offset)
 {
     __asm__ volatile("fence iorw, iorw" : : : "memory");
@@ -46,7 +121,7 @@ static void reg_write(unsigned offset, uint32_t value)
 /* Only driver-owned, page-allocated buffers reach this helper. */
 static uint64_t dma_address(const void *memory, uint64_t length)
 {
-#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
+#ifdef TEST_BLOCK_PAGING
     uint64_t physical;
     if (kernel_dma_address(memory, length, &physical) != 0)
         panic("invalid block DMA mapping");
@@ -112,7 +187,7 @@ static int early_failure(int error)
 
 static int unsupported_address_mode(uint64_t satp)
 {
-#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
+#ifdef TEST_BLOCK_PAGING
     return (satp >> 60) != 8;
 #else
     return satp != 0;
@@ -255,20 +330,21 @@ static uint64_t block_time(void)
     return value;
 }
 
-static int block_transfer(blkno_t bno, void *dst512,
-                          const void *src512, int writing)
+static int block_transfer_owned(blkno_t bno, void *dst512,
+                          const void *src512, int writing,
+                          enum trace_write_phase phase, uint64_t txn_id)
 {
+#ifndef CONFIG_BLOCK_TRACE
+    (void)phase;
+    (void)txn_id;
+#endif
     uint64_t irq = arch_irq_save();
     uint64_t satp, sources;
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
 
-#ifdef H2_BOOT
-    /* Single hart: polling holds SIE off. STIE may stay armed. */
-    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
-#else
-    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
-#endif
+    if (unsupported_address_mode(satp) ||
+        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
         arch_irq_restore(irq);
         return -ENOTSUP;
     }
@@ -287,6 +363,13 @@ static int block_transfer(blkno_t bno, void *dst512,
         return -EPERM;
     }
 
+    if (runtime_enabled)
+        arch_irq_restore(irq);
+
+    if (writing && successful_writes == UINT64_MAX) {
+        arch_irq_restore(irq);
+        return -EOVERFLOW;
+    }
     uint8_t *memory = disk.request;
     uint64_t request_pa = dma_address(memory, PAGE_SIZE);
     struct block_request *request = (struct block_request *)memory;
@@ -332,6 +415,9 @@ static int block_transfer(blkno_t bno, void *dst512,
     __asm__ volatile("csrs sie, %0" : : "r"(1UL << 9) : "memory");
     arch_irq_restore(ARCH_SSTATUS_SIE);
 #endif
+#ifdef BLOCK_RUNTIME_TEST
+    block_runtime_poll_hook();
+#endif
     uint64_t start = block_time();
     while (
 #ifdef TEST_BLOCK_TIMEOUT
@@ -356,7 +442,7 @@ static int block_transfer(blkno_t bno, void *dst512,
             arch_irq_restore(irq);
 #ifdef CONFIG_BLOCK_TRACE
             if (writing)
-                trace_write_error((uint64_t)bno, -EIO);
+                trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
 #endif
             return -EIO;
         }
@@ -372,7 +458,7 @@ static int block_transfer(blkno_t bno, void *dst512,
             arch_irq_restore(irq);
 #ifdef CONFIG_BLOCK_TRACE
             if (writing)
-                trace_write_error((uint64_t)bno, -ETIMEDOUT);
+                trace_write_error_ctx((uint64_t)bno, -ETIMEDOUT, phase, txn_id);
 #endif
             return -ETIMEDOUT;
         }
@@ -398,7 +484,7 @@ static int block_transfer(blkno_t bno, void *dst512,
         disk.ready = 0;
 #ifdef CONFIG_BLOCK_TRACE
         if (writing)
-            trace_write_error((uint64_t)bno, -EIO);
+            trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
 #endif
         arch_irq_restore(irq);
         return -EIO;
@@ -416,7 +502,7 @@ static int block_transfer(blkno_t bno, void *dst512,
         arch_irq_restore(irq);
 #ifdef CONFIG_BLOCK_TRACE
         if (writing)
-            trace_write_error((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO);
+            trace_write_error_ctx((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO, phase, txn_id);
 #endif
         return result == 2 ? -ENOTSUP : -EIO;
     }
@@ -424,15 +510,21 @@ static int block_transfer(blkno_t bno, void *dst512,
         disk.ready = 0;
 #ifdef CONFIG_BLOCK_TRACE
         if (writing)
-            trace_write_error((uint64_t)bno, -EIO);
+            trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
 #endif
         arch_irq_restore(irq);
         return -EIO;
     }
 
+    if (writing) {
+        uint64_t count_irq = arch_irq_save();
+        ++successful_writes;
+        arch_irq_restore(count_irq);
+    }
+
 #ifdef CONFIG_BLOCK_TRACE
     if (writing)
-        trace_write_ok((uint64_t)bno, memory + 512);
+        trace_write_ok_ctx((uint64_t)bno, memory + 512, phase, txn_id);
 #endif
 
     if (!writing) {
@@ -448,14 +540,36 @@ static int block_transfer(blkno_t bno, void *dst512,
     return 0;
 }
 
+static int block_transfer(blkno_t bno, void *dst512,
+                          const void *src512, int writing,
+                          enum trace_write_phase phase, uint64_t txn_id)
+{
+    uint64_t irq;
+    int rc = request_enter(&irq);
+    if (rc != 0)
+        return rc;
+    rc = block_transfer_owned(bno, dst512, src512, writing, phase, txn_id);
+    request_leave(irq);
+    return rc;
+}
+
 int block_read(blkno_t bno, void *dst512)
 {
-    return block_transfer(bno, dst512, NULL, 0);
+    return block_transfer(bno, dst512, NULL, 0, TRACE_PHASE_NONE, 0);
 }
 
 int block_write(blkno_t bno, const void *src512)
 {
-    return block_transfer(bno, NULL, src512, 1);
+    return block_transfer(bno, NULL, src512, 1, TRACE_PHASE_NONE, 0);
+}
+
+int block_write_ctx(blkno_t bno, const void *src512,
+                    enum trace_write_phase phase, uint64_t txn_id)
+{
+    /* Reject invalid context before submitting any request or trace output. */
+    if ((unsigned)phase > (unsigned)TRACE_PHASE_RECOVERY_CLEAR)
+        return -EINVAL;
+    return block_transfer(bno, NULL, src512, 1, phase, txn_id);
 }
 
 int block_flush(void)
@@ -464,19 +578,15 @@ int block_flush(void)
     return -ENOTSUP;
 }
 
-int storage_fence(void)
+static int storage_fence_owned(void)
 {
     uint64_t irq = arch_irq_save();
     uint64_t satp, sources;
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
 
-#ifdef H2_BOOT
-    /* Single hart: polling holds SIE off. STIE may stay armed. */
-    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
-#else
-    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
-#endif
+    if (unsupported_address_mode(satp) ||
+        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
         arch_irq_restore(irq);
         return -ENOTSUP;
     }
@@ -492,4 +602,15 @@ int storage_fence(void)
 #endif
     uart_puts("MODEL_FENCE: model-ordered-512\n");
     return 0;
+}
+
+int storage_fence(void)
+{
+    uint64_t irq;
+    int rc = request_enter(&irq);
+    if (rc != 0)
+        return rc;
+    rc = storage_fence_owned();
+    request_leave(irq);
+    return rc;
 }

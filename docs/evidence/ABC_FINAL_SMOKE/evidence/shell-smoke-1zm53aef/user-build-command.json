@@ -1,0 +1,8 @@
+[
+  "make",
+  "-C",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/user",
+  "OUT=/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/shell-smoke-1zm53aef/user",
+  "all",
+  "check-programs"
+]

@@ -25,8 +25,12 @@ _Noreturn void arch_enter_user(struct trapframe *tf,
     uint64_t kernel_satp, sources;
     __asm__ volatile("csrr %0, satp" : "=r"(kernel_satp));
     __asm__ volatile("csrr %0, sie" : "=r"(sources));
-    if ((kernel_satp >> 60) != 8 || sources != (1UL << 5))
-        panic("user return requires Sv39 and STIE");
+    uint64_t expected_sources = 1UL << 5; /* STIE */
+#ifdef CONFIG_UART_RX
+    expected_sources |= 1UL << 9; /* SEIE */
+#endif
+    if ((kernel_satp >> 60) != 8 || sources != expected_sources)
+        panic("user return requires Sv39 and configured IRQ sources");
 
     /* Always replace trusted kernel fields before entering user mode. */
     tf->kernel_satp = kernel_satp;

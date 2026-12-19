@@ -1,5 +1,8 @@
 #include <stdint.h>
 #include <kernel/arch.h>
+#ifdef CONFIG_UART_RX
+#include <kernel/uart_rx.h>
+#endif
 #include <kernel/proc.h>
 #include <kernel/panic.h>
 #ifdef H2_BOOT_VERIFY
@@ -45,5 +48,11 @@ void arch_kernel_irq_dispatch(uint64_t cause, uint64_t epc,
             panic("proc_tick returned with SIE enabled");
         return;
     }
+#ifdef CONFIG_UART_RX
+    if (cause == ((1UL << 63) | 9UL)) {
+        uart_external_irq();
+        return;
+    }
+#endif
     arch_kernel_fault(cause, epc, tval, status);
 }

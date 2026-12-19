@@ -1,0 +1,11 @@
+[
+  "/usr/bin/python3",
+  "-B",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/tests/b49_gate.py",
+  "--base",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/gate-smoke-ffztt8_c/base.img",
+  "--kernel",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/gate-smoke-ffztt8_c/kernel.elf",
+  "--out",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/gate-smoke-ffztt8_c/gate"
+]
