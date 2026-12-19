@@ -1,0 +1,51 @@
+{
+  "integration_sha": "619bb0163880f13ef3c728e89577c6a8e48fea77",
+  "status": "B_NORMAL_CONFIG_PASS_WITH_TRACE_OFF_CONFIGURATION_FINDING",
+  "host_passed": 93,
+  "non_matrix_successful_boots": 13,
+  "full_trace_off_boot": "FAIL_FW_CFG_UNMAPPED",
+  "driver_trace_off_user": "PASS",
+  "matrix": {
+    "counts": {
+      "PASS": 960,
+      "STRUCT_FAIL": 22,
+      "SEMANTIC_FAIL": 0,
+      "RECOVERY_FAIL": 0,
+      "TIMEOUT": 0,
+      "TRACE_INVALID": 0,
+      "ENV_ERROR": 0,
+      "IO_UNCERTAIN": 0
+    },
+    "fixtures": {
+      "PASS": 0,
+      "STRUCT_FAIL": 0,
+      "SEMANTIC_FAIL": 0,
+      "RECOVERY_FAIL": 0,
+      "TIMEOUT": 0,
+      "TRACE_INVALID": 0,
+      "ENV_ERROR": 0,
+      "IO_UNCERTAIN": 0
+    },
+    "total": 982,
+    "blocked_parents": 0,
+    "failed_steps": [
+      "overwrite/no-log/overwrite/run",
+      "mkdir/no-log/mkdir/run",
+      "unlink/no-log/unlink/run",
+      "create/no-log/create/run",
+      "reuse/no-log/reuse/run",
+      "append/no-log/append/run"
+    ],
+    "incomplete_suites": [],
+    "blocked_records": [],
+    "original": 345,
+    "participating": 262,
+    "second_prefixes": 637,
+    "boots": 982,
+    "compared": 637,
+    "matched": 637,
+    "denominator": 982
+  },
+  "committed": false,
+  "pushed": false
+}

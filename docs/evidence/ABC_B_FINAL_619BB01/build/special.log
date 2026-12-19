@@ -1,0 +1,11 @@
+["/usr/bin/python3", "-B", "/tmp/abc-b-run/tree/tests/b410_check.py", "--build", "/tmp/abc-b-run", "--out", "/tmp/abc-b-run/special"]
+Traceback (most recent call last):
+  File "/tmp/abc-b-run/tree/tests/b410_check.py", line 134, in <module>
+    main()
+  File "/tmp/abc-b-run/tree/tests/b410_check.py", line 53, in main
+    shutil.copyfile(repo/"tests"/name,tree/"tests"/name)
+  File "/usr/lib/python3.10/shutil.py", line 234, in copyfile
+    raise SameFileError("{!r} and {!r} are the same file".format(src, dst))
+shutil.SameFileError: PosixPath('/tmp/abc-b-run/tree/tests/b410.mk') and PosixPath('/tmp/abc-b-run/tree/tests/b410.mk') are the same file
+
+exit_code=1

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "allowed_states": [
+    {
+      "/probe": {
+        "exists": false
+      }
+    },
+    {
+      "/probe": {
+        "exists": true,
+        "type": "dir"
+      }
+    }
+  ]
+}

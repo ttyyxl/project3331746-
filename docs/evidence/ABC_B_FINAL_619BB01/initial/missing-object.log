@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/tmp/abc-b-final/tests/abc_b_traceoff.py", line 43, in <module>
+    main()
+  File "/tmp/abc-b-final/tests/abc_b_traceoff.py", line 24, in main
+    run(["make","-C",str(tree),"-f","Makefile","-f","tests/abc_b_traceoff.mk",
+  File "/tmp/abc-b-final/tests/b47_verify.py", line 35, in run
+    raise RuntimeError(f"command failed ({rc}): {log}")
+RuntimeError: command failed (2): /tmp/abc-b-traceoff-final/build.log

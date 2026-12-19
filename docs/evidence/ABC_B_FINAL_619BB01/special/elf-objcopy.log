@@ -1,0 +1,3 @@
+["riscv64-unknown-elf-objcopy", "-O", "binary", "-j", ".text", "/tmp/abc-b-run/special-final/elf-code.elf", "/tmp/abc-b-run/special-final/elf-code.bin"]
+
+exit_code=0

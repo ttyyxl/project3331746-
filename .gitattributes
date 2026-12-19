@@ -51,3 +51,7 @@ docs/devlog/成员B第3阶段第15次上传过程记录.md -whitespace
 docs/phase4/integration/b411/**/*.log -text -whitespace
 docs/phase4/integration/b411/**/trace.txt -text -whitespace
 docs/phase4/integration/b411/**/qmp.txt -text -whitespace
+# Preserve ABC fixed-baseline acceptance evidence.
+docs/evidence/ABC_B_FINAL_619BB01/**/*.log -text -whitespace
+docs/evidence/ABC_B_FINAL_619BB01/**/trace.txt -text -whitespace
+docs/evidence/ABC_B_FINAL_619BB01/**/qmp.txt -text -whitespace

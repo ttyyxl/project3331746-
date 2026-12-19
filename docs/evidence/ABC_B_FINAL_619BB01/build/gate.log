@@ -1,0 +1,4 @@
+["/usr/bin/python3", "-B", "/tmp/abc-b-run/tree/tests/b49_gate.py", "--base", "/tmp/abc-b-run/base.img", "--kernel", "/tmp/abc-b-run/tree/build/phase3-v1-workload-runtime-a-p4/kernel.elf", "--out", "/tmp/abc-b-run/gate"]
+B49_GATE: PASS, 5 recovery boots, 2 corrupt rejections, no INIT
+
+exit_code=0

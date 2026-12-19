@@ -1,0 +1,7 @@
+Sab 19 Des 2026 10:10:04  UTC
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+Python 3.10.12
+gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0
+riscv64-unknown-elf-gcc () 10.2.0
+QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)
+619bb0163880f13ef3c728e89577c6a8e48fea77 integration: pin ABC providers and record real recovery and shell smoke

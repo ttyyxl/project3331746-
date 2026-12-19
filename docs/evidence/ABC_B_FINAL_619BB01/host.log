@@ -1,0 +1,103 @@
+test_public_headers_compile_and_layouts_remain_frozen (test_abi_compile.AbiCompileTests) ... ok
+test_exit_locked (test_b_closure.Closure) ... ok
+test_init_reap (test_b_closure.Closure) ... ok
+test_mutex_handoff (test_b_closure.Closure) ... ok
+test_pipe_and_mutex_errors (test_b_closure.Closure) ... ok
+test_scheduler_workers (test_b_closure.Closure) ... ok
+test_shell (test_b_closure.Closure) ... ok
+test_order_and_errors (test_b_serial.Serial) ... ok
+test_process (test_b_serial.Serial) ... ok
+test_b_syscall_source_compiles_with_fs_adapter_enabled (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_chdir_adapter_checks_current_process_before_user_copy (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_fd_ownership (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_open_adapter_uses_only_public_c_file_api (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_open_dispatch_is_gated_by_filesystem_integration (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_redirection_closes_unexpectedly_allocated_fd (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_empty_load_checks (test_b_tools.BTools) ... ok
+test_help_is_not_a_run (test_b_tools.BTools) ... ok
+test_existing_output_is_preserved (test_boot_runner.BootRunnerTests) ... ok
+test_exit_zero_without_marker_is_not_match (test_boot_runner.BootRunnerTests) ... ok
+test_missing_executable (test_boot_runner.BootRunnerTests) ... ok
+test_missing_makefile_is_environment_error (test_boot_runner.BootRunnerTests) ... ok
+test_panic_takes_precedence (test_boot_runner.BootRunnerTests) ... ok
+test_panic_without_newline_is_bounded (test_boot_runner.BootRunnerTests) ... ok
+test_split_marker (test_boot_runner.BootRunnerTests) ... ok
+test_split_panic_line (test_boot_runner.BootRunnerTests) ... ok
+test_success_marker_and_raw_log (test_boot_runner.BootRunnerTests) ... ok
+test_target_batch_stops_after_first_failure (test_boot_runner.BootRunnerTests) ... ok
+test_timeout (test_boot_runner.BootRunnerTests) ... ok
+test_damage (test_crash.Capture) ... ok
+test_raw_is_not_v1 (test_crash.Capture) ... ok
+test_real (test_crash.Capture) ... ok
+test_sparse_image_preserves_holes_and_tail (test_crash.Capture) ... ok
+test_checker (test_crash_batch.Batch) ... ok
+test_commit_prefix (test_crash_batch.Batch) ... ok
+test_missing_counted (test_crash_batch.Batch) ... {'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 1, 'TRACE_INVALID': 0, 'ENV_ERROR': 1, 'IO_UNCERTAIN': 1}
+ok
+test_recovery_only (test_crash_batch.Batch) ... ok
+test_timeout_retained (test_crash_batch.Batch) ... ok
+test_boundaries (test_crash_fifth.Fifth) ... ok
+test_checker_crash (test_crash_fifth.Fifth) ... ok
+test_counts_and_direct (test_crash_fifth.Fifth) ... ok
+test_recovery_during_workload (test_crash_fifth.Fifth) ... ok
+test_interrupted_suite (test_crash_fourth.Fourth) ... ok
+test_no_boot_is_not_acceptance (test_crash_fourth.Fourth) ... ok
+test_no_log_mutation_requires_write (test_crash_fourth.Fourth) ... ok
+test_recovery_sequence (test_crash_fourth.Fourth) ... ok
+test_second_crash_uses_cut (test_crash_recovery.RecoveryPrefixes) ... ok
+test_changed_cut (test_crash_third.Third) ... ok
+test_corrupt_result (test_crash_third.Third) ... ok
+test_six_specs (test_crash_third.Third) ... ok
+test_untraced (test_crash_third.Third) ... ok
+test_loader_maps_segments_bss_stack_and_rejects_invalid_images (test_elf_loader.ElfLoaderHostTests) ... ok
+test_exec_image_argv_and_failure_rollback (test_exec_image_host.ExecImageHostTests) ... ok
+test_probe_isolated_from_production_sys_exec (test_exec_probe_config.ExecProbeConfigTests) ... ok
+test_probe_sources_exist (test_exec_probe_config.ExecProbeConfigTests) ... ok
+test_processes (test_foreground.Foreground) ... ok
+test_real_mm_fork_blocking_wait_and_retry (test_phase2_linux_context.RealMemoryLifecycle) ... ok
+test_pair_binding_ownership_and_rollback (test_proc_aspace_host.ProcAspaceHostTests) ... ok
+test_atomic_pair_replacement_and_ownership (test_proc_exec_commit_host.ProcExecCommitHostTests) ... ok
+test_exit_and_deferred_reap (test_proc_exit_host.ProcExitHostTests) ... ok
+test_protocol (test_proc_fork_wait_host.HostTests) ... ok
+test_empty_queue_idle_and_timer_wakeup_protocol (test_proc_idle_host.ProcIdleHostTests) ... ok
+test_process_publication_and_ready_queue_invariants (test_proc_runqueue_host.ProcRunqueueIntegrationHostTests) ... ok
+test_scheduler_start_and_yield_handoff_protocol (test_proc_scheduler_host.ProcSchedulerHostTests) ... ok
+test_sleep_wakeup_and_mutex_handoff (test_proc_sleep_host.ProcSleepHostTests) ... ok
+test_actual_proc_snapshot_serialization (test_proc_snapshot_host.ProcSnapshotHostTests) ... ok
+test_protocol (test_proc_timeslice_host.HostTests) ... ok
+test_reject_invalid_timer_origin (test_proc_timeslice_host.HostTests) ... ok
+test_fifo_round_robin_queue_invariants (test_runqueue_host.RunqueueHostTests) ... ok
+test_invalid_operations_are_diagnosed (test_sync_host.SyncHostTests) ... ok
+test_real_sync_implementation_nested_irq_semantics (test_sync_host.SyncHostTests) ... ok
+test_dispatch_values_register_preservation_and_exit (test_syscall_host.SyscallHostTests) ... ok
+test_dynamic_segment (test_user_elf_check.UserElfCheckerTests) ... ok
+test_nonexecutable_entry (test_user_elf_check.UserElfCheckerTests) ... ok
+test_synthetic_schema (test_user_elf_check.UserElfCheckerTests) ... ok
+test_truncated_file (test_user_elf_check.UserElfCheckerTests) ... ok
+test_undefined_symbol (test_user_elf_check.UserElfCheckerTests) ... ok
+test_writable_executable_segment (test_user_elf_check.UserElfCheckerTests) ... ok
+test_wrong_float_abi (test_user_elf_check.UserElfCheckerTests) ... ok
+test_wrong_machine (test_user_elf_check.UserElfCheckerTests) ... ok
+test_makefile_builds_and_checks_both_elfs (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_probe_exercises_all_p3_01_calls (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_emits_b09_b10_acceptance_markers (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_emits_phase3_acceptance_markers (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_exercises_heap_fork_wait_and_rollback (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_exercises_meminfo_syscall (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_exercises_multi_process_scheduling_stress (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_exercises_orphan_reaping (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_exercises_process_table_capacity (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_production_init_validates_process_snapshot_accounting (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_public_api_types (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_startup_routes_main_status_through_exit_wrapper (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_syscall_register_abi (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_wrappers_use_frozen_syscall_numbers (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+
+----------------------------------------------------------------------
+Ran 93 tests in 34.599s
+
+OK
+{"case": 0, "expected_panic": null, "actual_status": "ENV_ERROR", "inspection": {"status": "NOT_RUN"}, "passed": false}
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 0, 'IO_UNCERTAIN': 0}
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 1, 'IO_UNCERTAIN': 0}
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 2, 'IO_UNCERTAIN': 0}

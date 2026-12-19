@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/tmp/abc-b-final/tests/abc_b_final.py", line 74, in <module>
+    main()
+  File "/tmp/abc-b-final/tests/abc_b_final.py", line 67, in main
+    run([sys.executable,"-B",str(tree/"tests/b410_check.py"),"--build",str(out),
+  File "/tmp/abc-b-final/tests/b47_verify.py", line 35, in run
+    raise RuntimeError(f"command failed ({rc}): {log}")
+RuntimeError: command failed (1): /tmp/abc-b-run/special.log

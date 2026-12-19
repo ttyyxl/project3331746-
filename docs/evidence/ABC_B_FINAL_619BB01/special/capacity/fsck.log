@@ -1,0 +1,5 @@
+["/usr/bin/python3", "-B", "/tmp/abc-b-run/tree/tools/fsck/main.py", "--image", "/tmp/abc-b-run/special-final/capacity/disk.img", "--json", "/tmp/abc-b-run/special-final/capacity/fsck.json"]
+Status: STRUCTURAL_OK
+Report: /tmp/abc-b-run/special-final/capacity/fsck.json
+
+exit_code=0

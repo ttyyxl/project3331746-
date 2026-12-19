@@ -1,0 +1,3 @@
+["riscv64-unknown-elf-gcc", "-march=rv64ima", "-mabi=lp64", "-mcmodel=medany", "-msmall-data-limit=0", "-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-pie", "-Wall", "-Wextra", "-Werror", "-I/tmp/abc-b-run/tree/include", "-I/tmp/abc-b-run/tree/user/include", "-nostdlib", "-nostartfiles", "-static", "-no-pie", "-Wl,--build-id=none", "-Wl,-Ttext=0x1000", "/tmp/abc-b-run/tree/tests/b410_elf.S", "-o", "/tmp/abc-b-run/special-final/elf-code.elf"]
+
+exit_code=0

@@ -1,0 +1,38 @@
+{
+  "shell": {
+    "first": {
+      "writes": 999,
+      "output_sha256": "d5c6615fb33bc9d6bc6a8ea6cbda45d9ae2a13c1daaa4ef86633bf8439f05c3f"
+    },
+    "reboot": {
+      "writes": 0,
+      "output_sha256": "d5c6615fb33bc9d6bc6a8ea6cbda45d9ae2a13c1daaa4ef86633bf8439f05c3f"
+    }
+  },
+  "gate": {
+    "workload": {
+      "input_sha256": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa",
+      "final_sha256": "f09422456e575fe12b13c6e03e4ccc2855dddde49ce2ba000d07c76204dd2583"
+    },
+    "clean": {
+      "input_sha256": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa",
+      "final_sha256": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa"
+    },
+    "commit": {
+      "input_sha256": "0c80038b787c12c13b3171707eb2b31420412556c23ecee7209455c0738aab7f",
+      "final_sha256": "f09422456e575fe12b13c6e03e4ccc2855dddde49ce2ba000d07c76204dd2583"
+    },
+    "commit-no-log": {
+      "input_sha256": "0c80038b787c12c13b3171707eb2b31420412556c23ecee7209455c0738aab7f",
+      "final_sha256": "f09422456e575fe12b13c6e03e4ccc2855dddde49ce2ba000d07c76204dd2583"
+    },
+    "corrupt-log": {
+      "input_sha256": "ddbfe363caa952d974539007fc57f680af126d2d3f10d850f122b04d7eeff414",
+      "final_sha256": "ddbfe363caa952d974539007fc57f680af126d2d3f10d850f122b04d7eeff414"
+    },
+    "corrupt-no-log": {
+      "input_sha256": "ddbfe363caa952d974539007fc57f680af126d2d3f10d850f122b04d7eeff414",
+      "final_sha256": "ddbfe363caa952d974539007fc57f680af126d2d3f10d850f122b04d7eeff414"
+    }
+  }
+}

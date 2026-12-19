@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/tmp/abc-b-final/tests/abc_b_traceoff.py", line 38, in <module>
+    main()
+  File "/tmp/abc-b-final/tests/abc_b_traceoff.py", line 24, in main
+    boot(tree/"build/abc-b-stats-off/kernel.elf",disk,out/"run",
+  File "/tmp/abc-b-final/tests/b49_shell.py", line 47, in boot
+    wait_for(b"Init: embedded ELF published")
+  File "/tmp/abc-b-final/tests/b49_shell.py", line 42, in wait_for
+    raise RuntimeError("guest panic")
+RuntimeError: guest panic

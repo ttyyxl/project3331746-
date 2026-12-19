@@ -1,0 +1,7 @@
+["/usr/bin/python3", "-B", "/tmp/abc-b-final/tools/b_p4_image.py", "--programs", "/tmp/abc-b-run/special-final/capacity/bin", "--mkfs", "/tmp/abc-b-run/tree/tools/mkfs/mkfs.py", "--out", "/tmp/abc-b-run/special-final/capacity/disk.img", "--probe"]
+Created 16MB base.img
+Formatted base.img with Root directory and Bitmap.
+Image SHA256: 66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa
+image_sha256 7fd84c36a2eda446461c64646d0e072722db80bbde47875fde777343e047f154
+
+exit_code=0

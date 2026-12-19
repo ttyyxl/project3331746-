@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "fsstat_calls": 8,
+  "provider_failure": "real bitmap read",
+  "elf_bytes": 12584,
+  "elf_sha256": "40343dbf3ba30683a1aba95a7227d0bb532752737fa0389e02f722f5b8c2f2fa",
+  "elf_indirect_block": 996,
+  "elf_disk_sha256": "07c2929c2e57f1111de23319818f87f559644e5113abd1f9c79072164c48cada",
+  "boots": 4,
+  "files": {
+    "b410.mk": "3ba2fa268a7ed0d9617ca12bcdeef73a3068b3b32a229852e322f2a73bfaa55f",
+    "b410_fsstat.c": "ea7689102794758c6503d703aca7c1319a87721ca9dfb0259dcc246bbee3f011",
+    "b410_stats_user.c": "17a61fca8bc71e416cadd50cd678fe47f1c7ab062a54c6bfd84bddd924ae4065",
+    "b410_elf.S": "4c735209190bf184044e999e8df975bf423671f557f2c818521c142f72bb7f07"
+  }
+}

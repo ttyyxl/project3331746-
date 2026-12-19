@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "integration_sha": "619bb0163880f13ef3c728e89577c6a8e48fea77",
+  "driver_trace_enabled": false,
+  "boot_mmio_mapping": true,
+  "statistics_calls": 8,
+  "write_events": 0,
+  "kernel_sha256": "6110210861732878c61bd515793357ba4fc332e6c1609d4f4c31aed8255ea994"
+}

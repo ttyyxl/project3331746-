@@ -1,0 +1,4 @@
+["/usr/bin/python3", "-B", "/tmp/abc-b-run/tree/tests/b49_shell.py", "--kernel", "/tmp/abc-b-run/tree/build/phase3-v1-a-p4-shell/kernel.elf", "--image", "/tmp/abc-b-run/shell.img", "--fsck", "/tmp/abc-b-run/tree/tools/fsck/main.py", "--out", "/tmp/abc-b-run/shell"]
+B49_SHELL: PASS, both QEMU exits 0, fsck and reboot content verified
+
+exit_code=0
