@@ -140,3 +140,12 @@ void spin_unlock_pair_for_sched(struct spinlock *condition,
     outer_irq_flags = 0;
     /* Deliberately leave SIE disabled across the context switch. */
 }
+
+/* Single-hart runtime I/O may sleep only outside spin critical sections. */
+bool spin_can_sleep(void)
+{
+    uint64_t flags = arch_irq_save();
+    bool result = irq_depth == 0;
+    arch_irq_restore(flags);
+    return result;
+}

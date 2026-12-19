@@ -51,6 +51,7 @@ bool spin_holding(struct spinlock *lk);
  * A/C must not use this as a general locking or scheduling interface.
  */
 void spin_assert_schedulable(void);
+bool spin_can_sleep(void);
 
 void mutex_init(struct mutex *m, const char *name);
 void mutex_lock(struct mutex *m);

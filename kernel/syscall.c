@@ -1,6 +1,7 @@
 #ifdef B_C_FS_MOUNT
 #include <kernel/fd.h>
 #include <kernel/fs.h>
+#include <kernel/console.h>
 #include <kernel/uart.h>
 #endif
 #include <kernel/proc.h>
@@ -127,6 +128,14 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
     if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
     struct file *f = fd_get(p, (int)fd);
     if (!f) return -EBADF;
+    /* fd_get has released the FD lock. Console handles user copying and
+     * may sleep, so do not hold filesystem or FD locks here. */
+    if (f->type == FILE_TYPE_CONSOLE) {
+        int result = writing ? console_write(f, (const void *)(uintptr_t)addr, n)
+                             : console_read(f, (void *)(uintptr_t)addr, n);
+        file_put(f);
+        return result;
+    }
     int err = 0;
     size_t done = 0;
     void *buf = NULL;
@@ -267,8 +276,16 @@ void syscall_dispatch(struct trapframe *tf)
             tf->a0 = (uint64_t)(int64_t)result;
         }
 #else
-        /* Production disk-path exec awaits C's filesystem adapter. */
+#ifdef B_C_FS_MOUNT
+        {
+            extern int proc_exec_path(uint64_t, uint64_t);
+            int result = proc_exec_path(tf->a0, tf->a1);
+            if (!result) return; /* The old trapframe has been released. */
+            tf->a0 = (uint64_t)(int64_t)result;
+        }
+#else
         tf->a0 = enosys;
+#endif
 #endif
         break;
     case SYS_GETPID: {

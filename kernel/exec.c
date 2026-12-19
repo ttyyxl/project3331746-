@@ -1,4 +1,8 @@
 #include <kernel/exec.h>
+#ifdef B_C_FS_MOUNT
+#include <kernel/fs.h>
+#include <kernel/sync.h>
+#endif
 #include <kernel/elf.h>
 #include <kernel/mm.h>
 #include <kernel/proc.h>
@@ -193,3 +197,48 @@ out_scratch:
     page_free(scratch);
     return result;
 }
+
+#ifdef B_C_FS_MOUNT
+/* Serialize the bounded ELF staging area until image loading completes.
+ * The filesystem owns the opened file and all disk operations. */
+static unsigned char elf_buffer[(8 + 128) * 512];
+static struct mutex elf_mutex;
+
+void exec_disk_init(void)
+{
+    mutex_init(&elf_mutex, "exec-image");
+}
+
+int proc_exec_path(uint64_t path_user, uint64_t argv_user)
+{
+    struct proc *p = proc_current();
+    char path[128];
+    if (!p || !p->aspace) return -EINVAL;
+    int err = copyinstr(p->aspace, path, path_user, sizeof(path));
+    if (err) return err;
+    if (path[0] != '/') return -ENOTSUP;
+    struct file *f = fs_open(path, 0);
+    if (!f) return -ENOENT;
+    mutex_lock(&elf_mutex);
+    size_t n = 0;
+    while (n < sizeof(elf_buffer)) {
+        size_t chunk = sizeof(elf_buffer) - n;
+        if (chunk > 4096) chunk = 4096;
+        int r = fs_pread(f, n, elf_buffer + n, chunk);
+        if (r < 0) { err = r; goto done; }
+        if (!r) break;
+        n += r;
+    }
+    if (n == sizeof(elf_buffer)) {
+        unsigned char extra;
+        int r = fs_pread(f, n, &extra, 1);
+        if (r != 0) { err = r < 0 ? r : -EFBIG; goto done; }
+    }
+    err = proc_exec_image(elf_buffer, n, argv_user);
+done:
+    mutex_unlock(&elf_mutex);
+    fs_close(f);
+    return err;
+}
+
+#endif

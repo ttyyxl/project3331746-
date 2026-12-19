@@ -5,6 +5,18 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
+#ifdef B_C_FS_MOUNT
+#include <kernel/fs.h>
+#include <kernel/sync.h>
+#include <kernel/proc.h>
+#ifdef CONFIG_UART_RX
+#include <kernel/uart_rx.h>
+#endif
+static struct mutex block_io_mutex;
+static int block_io_allowed(void) { return spin_can_sleep() && proc_current() != NULL; }
+static int block_io_lock(void) { mutex_lock(&block_io_mutex); return 0; }
+static void block_io_unlock(void) { mutex_unlock(&block_io_mutex); }
+#endif
 
 #ifdef H2_BOOT
 #include <kernel/proc.h>
@@ -102,6 +114,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     int disk_status = block_init();
     if (disk_status == 0) {
         binit();
+#ifdef B_C_FS_MOUNT
+        if (fs_init() || !fs_root() || !fs_isdir(fs_root()))
+            panic("filesystem mount failed");
+#endif
         uart_puts("HB1: block and buffer cache ready\n");
     } else {
         uart_puts("HB1: block device unavailable\n");
@@ -143,6 +159,16 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     uart_puts("Early platform interfaces: OK\n");
 
 #ifdef H2_BOOT
+#ifdef B_C_FS_MOUNT
+    mutex_init(&block_io_mutex, "block");
+    const struct block_runtime_ops ops = {
+        block_io_allowed, block_io_lock, block_io_unlock
+    };
+    if (block_runtime_enable(&ops)) panic("block runtime enable failed");
+#ifdef CONFIG_UART_RX
+    uart_rx_init();
+#endif
+#endif
     init_boot_start();
     arch_kernel_vector_restore();
     arch_timer_init(100000);

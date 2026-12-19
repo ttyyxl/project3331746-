@@ -1,5 +1,6 @@
 #ifdef B_C_FS_MOUNT
 #include <kernel/fd.h>
+#include <kernel/console.h>
 #endif
 #include <kernel/mm.h>
 #include <stddef.h>
@@ -76,6 +77,20 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
     error = proc_prepare_first_run(p, arch_user_return);
 #ifdef B_C_FS_MOUNT
     if (!error) error = proc_init_cwd(p);
+    if (!error) {
+        struct file *console = NULL;
+        error = file_new_console(O_RDWR, &console);
+        if (!error) {
+            for (int i = 0; i < 3 && !error; ++i) {
+                if (i) file_get(console);
+                int fd = fd_install(p, console);
+                if (fd != i) {
+                    file_put(console);
+                    error = fd < 0 ? fd : -EIO;
+                }
+            }
+        }
+    }
 #endif
     if (error == 0)
         error = proc_publish_runnable(p);
@@ -99,8 +114,14 @@ release:
     return error;
 }
 
+#ifdef B_C_FS_MOUNT
+extern void exec_disk_init(void);
+#endif
 void init_boot_start(void)
 {
+#ifdef B_C_FS_MOUNT
+    exec_disk_init();
+#endif
 #ifdef H2_INIT_PROBE
     extern void init_loader_selftest(void);
     init_loader_selftest();
