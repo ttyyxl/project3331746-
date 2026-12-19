@@ -1,0 +1,3 @@
+actual C API build: expected incompatibility, exit 2
+C real mount and B console/cwd probe: PASS, QEMU exit 0
+real C transaction/recovery: PASS; 6 second prefixes, QMP exit 0

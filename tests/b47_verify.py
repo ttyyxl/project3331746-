@@ -13,7 +13,8 @@ A = "6f8be8c2ba958791620041a1476f035f98288d82"
 B_FILES = [
     "Makefile", "kernel/init.c", "kernel/main.c", "kernel/sync.c",
     "kernel/sync_internal.h", "kernel/boot_p4.c", "kernel/boot_p4.h",
-    "kernel/block_runtime_b.c", "tests/b47.mk", "tests/b47_runtime.c",
+    "kernel/block_runtime_b.c", "kernel/proc.c", "kernel/proc_internal.h",
+    "kernel/mutex.c", "tests/b47.mk", "tests/b47_runtime.c",
     "tests/b47_events.c",
 ]
 A_FILES = [

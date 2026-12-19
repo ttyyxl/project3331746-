@@ -13,6 +13,9 @@ extern int fd_fail_slot;
 // Success consumes f. Failure leaves it with the caller.
 int fd_check_capacity(struct proc *p);
 int fd_install(struct proc *p, struct file *f);
+/* Install standard console FDs on an unpublished process. Failure removes
+ * only references installed by this call. */
+int fd_install_console(struct proc *p);
 /* Reserve two invisible FD slots, then atomically publish both file refs. */
 int fd_reserve_pair(struct proc *p, int out_fds[2]);
 void fd_cancel_pair(struct proc *p, const int fds[2]);

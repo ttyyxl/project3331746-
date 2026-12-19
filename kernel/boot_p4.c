@@ -8,6 +8,9 @@
 #include <uapi/errno.h>
 #ifdef B_FS_V1
 #include <kernel/fs.h>
+#ifdef B_C_LEGACY_MOUNT
+#include "fs_mount_b.h"
+#endif
 #endif
 #include "boot_p4.h"
 #ifdef B_WORKLOAD
@@ -70,7 +73,11 @@ static int storage(const struct boot_config *c)
     int rc = block_init();
     if (rc) return rc;
     binit();
+#ifdef B_C_LEGACY_MOUNT
+    return b_fs_mount_legacy();
+#else
     return fs_mount();
+#endif
 #endif
 }
 static void finish(int rc)

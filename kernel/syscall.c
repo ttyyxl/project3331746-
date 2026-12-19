@@ -2,6 +2,9 @@
 #include <kernel/fd.h>
 #include <kernel/exec.h>
 #include <kernel/fs.h>
+#ifdef B_FS_V1
+#include "console_io_b.h"
+#endif
 #include <kernel/pipe.h>
 #include <kernel/uart.h>
 #endif
@@ -140,6 +143,15 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
     if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
     struct file *f = fd_get(p, (int)fd);
     if (!f) return -EBADF;
+#ifdef B_FS_V1
+    /* Console owns user copying and may sleep. fd_get has released the
+     * table lock; retain only the file reference across the call. */
+    if (f->type == FILE_TYPE_CONSOLE) {
+        int result = b_console_io(f, writing, addr, n);
+        file_put(f);
+        return result;
+    }
+#endif
     int err = 0;
     size_t done = 0;
     void *buf = NULL;

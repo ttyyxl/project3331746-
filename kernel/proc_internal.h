@@ -1,6 +1,7 @@
 #ifndef LITHEOS_PROC_INTERNAL_H
 #define LITHEOS_PROC_INTERNAL_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <uapi/abi.h>
@@ -46,5 +47,11 @@ void proc_scheduler_reap_exited(void);
 
 /* Exposed only to B tests for validating the prepared first-run target. */
 uintptr_t proc_first_run_entry_address(void);
+
+#ifdef __riscv
+/* Single-hart boot only, with SIE clear and before scheduler handoff. */
+bool proc_boot_exclusive(void);
+void mutex_assert_boot_released(void);
+#endif
 
 #endif

@@ -152,7 +152,7 @@ ifeq ($(MODE),phase3)
 CFLAGS += -DB_PHASE3
 ifeq ($(B_FS_V1),1)
 CFLAGS += -DB_FS_V1 -DB_C_FS_MOUNT
-SOURCES += kernel/fd.c kernel/pipe_file.c $(V1_PROVIDER_SOURCES)
+SOURCES += kernel/fd.c kernel/pipe_file.c kernel/console_io_b.c $(V1_PROVIDER_SOURCES)
 endif
 ifeq ($(B_VERIFY),1)
 CFLAGS += -DB_VERIFY
@@ -179,6 +179,13 @@ B_TRACE_REV ?= $(shell git rev-parse HEAD)
 CFLAGS += -DB_A_P4 -DTEST_BLOCK_PAGING -DB_TRACE_REV='"$(B_TRACE_REV)"' -DCONFIG_BLOCK_TRACE
 CFLAGS += -Wl,--wrap=arch_kernel_irq_dispatch
 SOURCES += kernel/boot_p4.c kernel/block_runtime_b.c kernel/boot_gate.c
+ifeq ($(B_C_LEGACY_MOUNT),1)
+ifneq ($(B_FS_V1),1)
+$(error B_C_LEGACY_MOUNT requires B_FS_V1=1)
+endif
+CFLAGS += -DB_C_LEGACY_MOUNT
+SOURCES += kernel/fs_mount_b.c
+endif
 SOURCES += drivers/boot_config.c drivers/trace.c drivers/trace_codec.c
 ifneq ($(B_WORKLOAD),)
 SOURCES += kernel/workload_a.c

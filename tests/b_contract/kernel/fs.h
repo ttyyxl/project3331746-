@@ -6,6 +6,10 @@
 #include <uapi/abi.h>
 struct inode;
 struct file;
+#ifdef B_FS_V1
+enum { FILE_TYPE_NONE, FILE_TYPE_REG, FILE_TYPE_DIR, FILE_TYPE_CONSOLE, FILE_TYPE_PIPE };
+struct file { uint32_t type; };
+#endif
 struct pipe;
 struct inode* fs_root(void);
 struct inode* namei_at(struct inode *start, char *path,

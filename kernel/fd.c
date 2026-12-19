@@ -2,6 +2,7 @@
 #include <kernel/fs.h>
 #include <kernel/proc.h>
 #include <uapi/errno.h>
+#include <uapi/abi.h>
 
 static int free_slot(struct proc *p)
 {
@@ -41,6 +42,34 @@ int fd_install(struct proc *p, struct file *f)
     spin_unlock(&fd_lock);
     return slot;
 }
+
+#if defined(B_FS_V1) || defined(B_C_LEGACY_TEST)
+extern int file_new_console(uint32_t mode, struct file **out);
+int fd_install_console(struct proc *p)
+{
+    if (!p || p->state != EMBRYO) return -EINVAL;
+    /* Construction owns the unpublished process exclusively. */
+    for (int i = 0; i < 3; ++i)
+        if (p->fds[i] || (p->fd_reserved & (uint16_t)(1u << i)))
+            return -EBUSY;
+    int installed = 0, rc = 0;
+    for (; installed < 3; ++installed) {
+        struct file *f = NULL;
+        rc = file_new_console(installed ? O_RDWR : O_RDONLY, &f);
+        if (rc) break;
+        if (!f) { rc = -EIO; break; }
+        int slot = fd_install(p, f);
+        if (slot != installed) {
+            if (slot >= 0) fd_close(p, slot);
+            else file_put(f);
+            rc = slot < 0 ? slot : -EIO;
+            break;
+        }
+    }
+    if (rc) while (installed) fd_close(p, --installed);
+    return rc;
+}
+#endif
 
 int fd_remove(struct proc *p, int fd, struct file **out)
 {

@@ -1,0 +1,5 @@
+["python3", "-B", "/tmp/b48-checked/tree/tools/fsck/main.py", "--image", "/tmp/b48-checked/recovery.img", "--expect", "/tmp/b48-checked/tree/tests/workloads/mkdir.expect.json", "--json", "/tmp/b48-checked/fsck.json"]
+Status: PASS
+Report: /tmp/b48-checked/fsck.json
+
+exit_code=0

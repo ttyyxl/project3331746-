@@ -28,3 +28,6 @@ docs/phase4/integration/b47/**/serial.log -text -whitespace
 docs/phase4/integration/b47/**/qmp.log -text -whitespace
 docs/phase4/integration/b47/**/serial.txt -text -whitespace
 docs/phase4/integration/b47/**/qmp.txt -text -whitespace
+# Preserve raw B48 guest and QMP output.
+docs/phase4/integration/b48/**/serial.log -text -whitespace
+docs/phase4/integration/b48/**/qmp.log -text -whitespace

@@ -88,15 +88,7 @@ int init_spawn_image(const void *image, size_t length, struct proc **out)
 #ifdef B_C_FS_MOUNT
     if (!error) error = proc_init_cwd(p);
 #ifdef B_FS_V1
-    for (int i=0; !error && i<3; ++i) {
-        struct file *f = NULL;
-        error = file_new_console(i ? O_WRONLY : O_RDONLY, &f);
-        if (!error) {
-            int slot = fd_install(p, f);
-            if (slot < 0 && f) file_put(f);
-            if (slot != i) error = slot < 0 ? slot : -EIO;
-        }
-    }
+    if (!error) error = fd_install_console(p);
 #endif
 #endif
     if (error == 0)

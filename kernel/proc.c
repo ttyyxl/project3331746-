@@ -268,6 +268,17 @@ void proc_release_slot(struct proc *p)
     spin_unlock(&table_lock);
 }
 
+#ifdef __riscv
+bool proc_boot_exclusive(void)
+{
+    uint64_t flags = arch_irq_save();
+    bool boot = !(flags & ARCH_SSTATUS_SIE) && initialized &&
+                !scheduler_started && current_proc == NULL;
+    arch_irq_restore(flags);
+    return boot;
+}
+#endif
+
 struct proc *proc_current(void)
 {
     if (!initialized)
@@ -1427,6 +1438,9 @@ _Noreturn void proc_scheduler_start(void)
     if (proc_current() != NULL)
         panic("proc_scheduler_start: current process already exists");
 
+#if defined(__riscv) && defined(H2_BOOT)
+    mutex_assert_boot_released();
+#endif
     scheduler_started = true;
 
     for (;;) {

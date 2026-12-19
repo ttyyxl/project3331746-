@@ -1,5 +1,6 @@
 """Run each sample on an exclusive copy. Keep failures in the denominator."""
 import argparse
+import base64
 import shutil
 import subprocess as sp
 import sys
@@ -44,7 +45,7 @@ def recovery(events):
         state = events[1]['commit_state']
         writes = [e for e in events if e['event']=='WRITE_OK']
         if state=='empty':
-            check(not writes and end['replayed_blocks']==0,'empty commit replayed')
+            check(not events[2:-2] and end['replayed_blocks']==0,'empty commit replayed')
         else:
             check(state=='valid' and 2<=len(writes)<=17,'invalid replay size')
             homes, clear = writes[:-1], writes[-1]
@@ -52,10 +53,14 @@ def recovery(events):
             check(all(e['phase']=='RECOVERY_HOME' and 20<=e['block']<32768 for e in homes)
                   and len({e['block'] for e in homes})==len(homes)==end['replayed_blocks'],
                   'home ownership or count')
+            txn = clear.get('txn_id')
+            check(type(txn) is int and txn > 0 and
+                  all(e.get('txn_id') == txn for e in homes), 'recovery transaction')
+            check(base64.b64decode(clear['data_b64'], validate=True) == bytes(512),
+                  'nonzero commit clear')
             phases = [e.get('phase',e['event']) for e in events[2:-2]]
-            last_home = len(phases)-1-phases[::-1].index('RECOVERY_HOME')
-            check('MODEL_FENCE' in phases[last_home+1:phases.index('RECOVERY_CLEAR')]
-                  and phases[-1]=='MODEL_FENCE','missing recovery fence')
+            check(phases == ['RECOVERY_HOME']*len(homes) +
+                  ['MODEL_FENCE','RECOVERY_CLEAR','MODEL_FENCE'], 'recovery fence order')
     return end
 
 

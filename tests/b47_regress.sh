@@ -6,7 +6,8 @@ mkdir "$out"
 repo=$(git rev-parse --show-toplevel)
 git -C "$repo" archive HEAD | tar xf - -C "$out"
 for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h \
-         kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c; do
+         kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c \
+         kernel/proc.c kernel/proc_internal.h kernel/mutex.c; do
     cp "$repo/$f" "$out/$f"
 done
 cd "$out"
