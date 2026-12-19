@@ -68,7 +68,10 @@ static void verify_cache_pressure(void) {
 }
 
 static _Noreturn void stop(void) {
+    uint64_t writes = trace_write_count();
+    CHECK(block_successful_write_count() == writes);
     trace_end();
+    CHECK(block_successful_write_count() == writes);
     register unsigned long eid __asm__("a7") = 8;
     __asm__ volatile("ecall" : : "r"(eid) : "memory");
     panic("关机失败");
@@ -160,6 +163,14 @@ _Noreturn void journal_verify(void) {
     CHECK(old->data[0] == 41 || old->data[0] == 0);
     int rc = fs_init();
     verify_cwd(rc == 0);
+    if (!rc) {
+        struct fsstat_v1 sample;
+        fs_stats(&sample);
+        CHECK(sample.version == 1 && sample.size == sizeof sample);
+        CHECK(sample.raw_block_writes == trace_write_count());
+        CHECK(sample.raw_block_writes == block_successful_write_count());
+        uart_puts("C9: mount write counter PASS\n");
+    }
 #ifdef FS_OP_VERIFY
     CHECK(!rc);
     verify_file();
@@ -207,6 +218,10 @@ _Noreturn void journal_verify(void) {
         CHECK(journal_log(TARGET - 1, data) == 0);
         CHECK(journal_commit() == 0);
     }
+    struct fsstat_v1 live;
+    fs_stats(&live);
+    CHECK(live.raw_block_writes && live.raw_block_writes == trace_write_count());
+    CHECK(live.raw_block_writes == block_successful_write_count());
     CHECK(journal_begin(4) == 0);
     for (unsigned i = 0; i < 2; i++) {
         data[0] = 41 + i;

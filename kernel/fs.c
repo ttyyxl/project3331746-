@@ -1,3 +1,4 @@
+#include <kernel/block.h>
 #include "kernel/proc.h"
 #include "kernel/pipe.h"
 #include "kernel/uart.h"
@@ -1620,8 +1621,11 @@ void fs_stats(struct fsstat_v1 *out) {
             if ((i || j) && !inodes[j].type) ++out->free_inodes;
         buf_drop(b);
     }
+    /* 设备计数已包含日志、安装与恢复，不能再加日志局部写次数。 */
+    uint64_t journal_writes;
     journal_counts(&out->committed_txns, &out->aborted_txns,
-                   &out->replayed_blocks, &out->raw_block_writes);
+                   &out->replayed_blocks, &journal_writes);
+    out->raw_block_writes = block_successful_write_count();
     fs_leave();
     return;
 failed:

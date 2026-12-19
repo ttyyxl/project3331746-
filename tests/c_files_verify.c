@@ -1,3 +1,4 @@
+#include <kernel/block.h>
 #include <kernel/fs.h>
 #include <kernel/buf.h>
 #include <kernel/mm.h>
@@ -61,7 +62,9 @@ static void metadata_check(void) {
     buf_read_fail_block = FS_BITMAP_START;
     CHECK(file_write(f, "abc", 3) == -EIO);
     fs_stats(&after);
-    CHECK(!after.version);
+    for (unsigned i = 0; i < sizeof after; ++i)
+        CHECK(((const unsigned char *)&after)[i] == 0);
+    uart_puts("C9: zero snapshot PASS\n");
     buf_read_fail_block = FS_INODE_START + f->ip->ino / 8;
     CHECK(file_write(f, "abc", 3) == -EIO);
     CHECK(!f->offset && !f->ip->disk_inode.size && !f->ip->disk_inode.direct[0]);
@@ -117,6 +120,19 @@ static void pipe_check(void) {
 }
 
 _Noreturn void c_files_verify(void) {
+    /* 在一次性镜像原样写回末块，证明日志外的成功请求也会计入。 */
+    struct fsstat_v1 sample;
+    fs_stats(&sample);
+    CHECK(sample.version == 1 && sample.size == sizeof sample && !sample.raw_block_writes);
+    CHECK(!block_read(FS_TOTAL_BLOCKS - 1, data));
+    CHECK(!storage_fence());
+    CHECK(block_write(FS_TOTAL_BLOCKS - 1, 0) < 0);
+    CHECK(!block_successful_write_count());
+    CHECK(!block_write(FS_TOTAL_BLOCKS - 1, data));
+    fs_stats(&sample);
+    CHECK(sample.raw_block_writes == 1 && !sample.committed_txns);
+    CHECK(block_successful_write_count() == 1);
+    uart_puts("C9: direct write counter PASS\n");
     pipe_check();
     size_t len = init_elf_end - init_elf_start;
     CHECK(len > 4096 && len < FS_MAX_BYTES && init_elf_start[0] == 127);
@@ -138,6 +154,7 @@ _Noreturn void c_files_verify(void) {
         CHECK(file_write(f, data, 1) == -EFBIG && f->offset == FS_MAX_BYTES);
         file_put(f);
         fs_stats(&after);
+        CHECK(after.raw_block_writes == block_successful_write_count());
         CHECK(after.logical_bytes_written == len + FS_MAX_BYTES);
         CHECK(after.committed_txns && after.raw_block_writes > after.committed_txns);
         CHECK(before.free_inodes == after.free_inodes + 3);

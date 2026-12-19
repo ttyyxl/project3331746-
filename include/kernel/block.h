@@ -56,6 +56,14 @@ int block_write_ctx(blkno_t bno, const void *src512,
 
 /* Unsupported real flush returns -ENOTSUP. */
 int block_flush(void);
+/* Per-boot device lifetime, independent of trace build/session. Snapshot saves
+ * and restores IRQ state, never sleeps/allocates/emits. Counts each 512B write
+ * after validated successful completion: journal, recovery and direct writes.
+ * Reads, fences and failed/uncertain/rejected requests do not count. Zero before
+ * first success. No reset API; use start/end deltas for experiments. Not physical
+ * media writes. At UINT64_MAX reject further writes with -EOVERFLOW before DMA
+ * publication; no wrap. Cross-boot identity requires run_id/boot_id. */
+uint64_t block_successful_write_count(void);
 
 /* Profile-dependent boundary; not automatically a real hardware flush. */
 int storage_fence(void);

@@ -9,7 +9,7 @@
 3. fs_lookup_dir 返回新引用，交由调用者 inode_put。fs_mkdir_at 与 fs_unlink_at 支持相对路径。后者只删普通文件，目录返回 -EISDIR。绝对路径忽略 cwd，空 cwd 默认根。只读打开目录后使用 file_getdents，cap 与返回值均按条目计，offset 按盘上槽计。跳过空槽，返回点项。共享打开对象共享偏移。file_stat 输出版本 1。沿用现有 dirent_v1 大小 40、自然对齐 4，未更改 ABI。
 4. pipe_create 同时交付两个文件引用。file_read、file_write 使用内核缓冲区。dup 和 fork 仅 file_get，最后一次 file_put 才关闭端点。include/kernel/pipe.h、kernel/pipe.c、kernel/pipe_file.c 逐字沿用 B 的 0036f31，联合构建只链接一份。Console 用户地址继续走 B 已有 console_read 和 console_write 分支。
 5. 旧磁盘 Exec 路径可继续用 fs_open、fs_pread、fs_close。建议改为 fs_exec_open(cwd,path,&ip)、fs_exec_pread(ip,dst,n,off)、fs_exec_close(ip)，执行引用阻止写入与截断。每次调用均检查负错误及 EOF。B 当前 proc_exec_path 仍排除相对路径，p3_console_fixture.py 仍限制 4096 字节。C 的测试程序独立创建真实大文件，可用首轮持久化镜像检查 /bin/app。该镜像不包含完整 Shell 套件。
-6. fs_stats 统计当前启动的事务、恢复块和文件写入量。raw_block_writes 当前覆盖 C 的日志写入、安装、清零和重放，不含其他模块直接发起的设备写入。完整设备计数需与 A 对齐。目录盘上仍以 32 字节为一槽。
+6. fs_stats 统计当前启动的事务、恢复块和文件写入量。raw_block_writes 直接读取 block_successful_write_count()，包括本次启动该设备所有经驱动确认成功的 512 字节写请求。失败快照全部清零，消费方须校验 version 和 size。目录盘上仍以 32 字节为一槽。
 
 ## 可复现验证
 
