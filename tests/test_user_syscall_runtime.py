@@ -200,7 +200,9 @@ class UserSyscallRuntimeTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, init)
 
-        self.assertNotIn("user_bytes >", init)
+        self.assertIn("mapped_bytes(child) != 0", init)
+        self.assertIn("mapped_bytes(getpid()) != base_bytes + 8192", init)
+        self.assertIn("mapped_bytes(self) != base_bytes + 4096", init)
 
     def test_production_init_emits_b09_b10_acceptance_markers(self):
         verify = (ROOT / "tests/b_verify.c").read_text()

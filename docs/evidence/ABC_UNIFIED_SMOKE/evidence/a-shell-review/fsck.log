@@ -1,0 +1,5 @@
+["python3", "-B", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/tree/tools/fsck/main.py", "--image", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/a-shell-review/disk.img", "--json", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/a-shell-review/fsck.json"]
+Status: STRUCTURAL_OK
+Report: /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/a-shell-review/fsck.json
+
+exit_code=0

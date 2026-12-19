@@ -42,8 +42,6 @@ int sh_parse(const char *s, struct script *p)
             }
             if (!c->argc || ++p->count >= SH_CMDS)
                 return -EINVAL;
-            if (*s == '|' && p->count > 1 && p->cmd[p->count-2].pipe_next)
-                return -EINVAL;
             c->pipe_next = *s++ == '|';
             c++;
             continue;
@@ -120,12 +118,14 @@ static int builtin(struct command *c, const struct console *io)
         ssize_t n = ps(rows, 32);
         if (n < 0)
             return 1;
-        OUT(io->put("PID NAME"));
+        OUT(io->put("PID NAME USER_BYTES"));
         for (ssize_t i = 0; i < n; ++i) {
             OUT(io->put("\n"));
             OUT(number(io, rows[i].pid));
             OUT(io->put(" "));
             OUT(io->put(rows[i].name));
+            OUT(io->put(" "));
+            OUT(number(io, rows[i].user_bytes));
         }
     } else if (same(name, "meminfo")) {
         struct meminfo_v1 m;
@@ -193,23 +193,26 @@ int sh_loop(const struct console *io)
     if (!io || !io->get || !io->put)
         return -EINVAL;
     char line[SH_LINE];
-    int after_cr = 0;
-    int status = 0;
+    int status = 0, after_cr = 0;
     for (;;) {
         int n = 0, ch, overflow = 0;
-        while ((ch = io->get()) >= 0) {
+        for (;;) {
+            ch = io->get();
+            /* Never execute a truncated command after a device error. */
+            if (ch < -1)
+                return -EIO;
             if (after_cr) {
                 after_cr = 0;
-                if (ch == '\n') continue;
+                if (ch == '\n')
+                    continue;
             }
-            if (ch == '\r' || ch == '\n') {
+            if (ch == '\r' || ch == '\n' || ch == -1) {
                 after_cr = ch == '\r';
                 break;
             }
-            /* Raw UART supplies both BS and DEL. Never revive an invalid
-             * or overlong command by erasing its trailing bytes. */
             if (ch == '\b' || ch == 127) {
-                if (n && !overflow) --n;
+                if (n && !overflow)
+                    --n;
                 continue;
             }
             if (ch == 0 || n == SH_LINE-1)

@@ -37,3 +37,45 @@ docs/phase4/integration/b49/**/qmp.log -text -whitespace
 docs/phase4/integration/b49/**/trace.txt -text -whitespace
 docs/phase4/integration/b49/**/qmp.txt -text -whitespace
 docs/evidence/ABC_FINAL_SMOKE/** -text -whitespace
+
+
+
+docs/evidence/H1_AB_STAGE1/**/*.log -text -whitespace
+docs/evidence/H2_CONTEXT_PAGING/**/*.log -text -whitespace
+docs/evidence/H2_TIMER_IDLE/**/*.log -text -whitespace
+docs/evidence/H2_USER_PREEMPT/**/*.log -text -whitespace
+docs/evidence/H2_FORK_WAIT/**/*.log -text -whitespace
+docs/evidence/H2_B_INDEPENDENT/** -text
+docs/evidence/H2_B_INDEPENDENT/**/*.log -whitespace
+docs/evidence/H2_AC_MKFS_FSCK/** -text
+docs/evidence/H2_AC_MKFS_FSCK/**/*.log -whitespace
+docs/evidence/H2_BOOT_IDLE/** -text
+docs/evidence/H2_BOOT_IDLE/**/*.log -whitespace
+docs/evidence/H2_BOOT_IDLE/candidate.diff -whitespace
+docs/evidence/H2_INIT_ELF/** -text
+docs/evidence/H2_INIT_ELF/**/*.log -whitespace
+docs/evidence/H2_INIT_ELF/candidate.diff -whitespace
+docs/evidence/H2_EXEC_INDEPENDENT/** -text
+docs/evidence/H2_EXEC_INDEPENDENT/**/*.log -whitespace
+docs/evidence/H2_EXEC_INTEGRATION/** -text
+docs/evidence/H2_EXEC_INTEGRATION/**/*.log -whitespace
+docs/evidence/H2_EXEC_INTEGRATION/B_EXEC.patch -whitespace
+docs/evidence/P3_01_RUNTIME/** -text
+docs/evidence/P3_01_RUNTIME/**/*.log -whitespace
+docs/evidence/P3_01_RUNTIME/candidate.diff -whitespace
+# Preserve raw QEMU and QMP output, including CRLF and firmware spacing.
+docs/phase4/integration/b47/**/serial.log -text -whitespace
+docs/phase4/integration/b47/**/qmp.log -text -whitespace
+docs/phase4/integration/b47/**/serial.txt -text -whitespace
+docs/phase4/integration/b47/**/qmp.txt -text -whitespace
+# Preserve raw B48 guest and QMP output.
+docs/phase4/integration/b48/**/serial.log -text -whitespace
+docs/phase4/integration/b48/**/qmp.log -text -whitespace
+# Preserve B49 firmware and monitor output.
+docs/phase4/integration/b49/**/serial.log -text -whitespace
+docs/phase4/integration/b49/**/qmp.log -text -whitespace
+docs/phase4/integration/b49/**/trace.txt -text -whitespace
+docs/phase4/integration/b49/**/qmp.txt -text -whitespace
+docs/evidence/ABC_FINAL_SMOKE/** -text -whitespace
+
+docs/evidence/ABC_UNIFIED_SMOKE/** -text -whitespace

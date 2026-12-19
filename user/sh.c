@@ -7,8 +7,10 @@ static int get(void)
 {
     unsigned char byte;
     ssize_t n = sh_read(0, &byte, 1);
-    if (n < 0)
+    if (n < 0 || n > 1) {
         failed = 1;
+        return SH_INPUT_ERROR;
+    }
     return n == 1 ? byte : -1;
 }
 

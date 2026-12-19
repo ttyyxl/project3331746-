@@ -34,6 +34,7 @@ ssize_t file_getdents(struct file *, struct dirent_v1 *, size_t);
 int file_new_console(uint32_t, struct file **);
 int fs_exec_open(struct inode *,const char *,struct inode **);
 ssize_t fs_pread(struct inode *,void *,size_t,uint64_t);
+ssize_t fs_exec_pread(struct inode *,void *,size_t,uint64_t);
 void fs_exec_close(struct inode *);
 int fs_open(struct inode *, const char *, uint32_t, struct file **);
 int fs_mkdir(struct inode *, const char *);

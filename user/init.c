@@ -43,14 +43,15 @@ static bool process_name_is_init(const char name[16])
 
 /*
  * B-owned SYS_PS fields must describe a live published process consistently.
- * user_bytes is intentionally not interpreted here: its value depends on
- * A's address-space accounting interface, which is not part of this package.
+ * Scheduler reaping detaches mappings before another user process runs.
  */
 static bool valid_process_record(const struct procinfo_v1 *entry)
 {
     return entry != NULL &&
            entry->version == UAPI_VERSION &&
            entry->pid > 0 &&
+           (entry->state == B09_PROC_STATE_ZOMBIE ? entry->user_bytes == 0 :
+            entry->user_bytes != 0 && entry->user_bytes % 4096 == 0) &&
            entry->state >= B09_PROC_STATE_RUNNABLE &&
            entry->state <= B09_PROC_STATE_ZOMBIE &&
            process_name_is_init(entry->name);
@@ -642,6 +643,16 @@ static int run_orphan_reap_probe(pid_t parent_pid)
     return 0;
 }
 
+static uint64_t mapped_bytes(pid_t pid)
+{
+    struct procinfo_v1 rows[4];
+    ssize_t count = ps(rows, 4);
+    for (ssize_t i = 0; i < count; ++i)
+        if (rows[i].pid == pid)
+            return rows[i].user_bytes;
+    return UINT64_MAX;
+}
+
 int main(void)
 {
     if (marker != 0)
@@ -681,6 +692,10 @@ int main(void)
     if (heap_base <= 0)
         return 10;
 
+    uint64_t base_bytes = mapped_bytes(self);
+    if (base_bytes == UINT64_MAX || !base_bytes || base_bytes % 4096 ||
+        sbrk(0) != heap_base || mapped_bytes(self) != base_bytes)
+        return 36;
     int64_t old = sbrk(16);
     if (old != heap_base)
         return 11;
@@ -693,6 +708,11 @@ int main(void)
     if (*heap_slot != parent_value)
         return 12;
 
+    if (mapped_bytes(self) != base_bytes + 4096 ||
+        sbrk(4080) != heap_base + 16 || mapped_bytes(self) != base_bytes + 4096 ||
+        sbrk(1) != heap_base + 4096 || mapped_bytes(self) != base_bytes + 8192 ||
+        sbrk(-4081) != heap_base + 4097 || mapped_bytes(self) != base_bytes + 4096)
+        return 37;
     old = sbrk(-16);
     if (old != heap_base + 16)
         return 13;
@@ -700,7 +720,7 @@ int main(void)
         return 14;
     if (sbrk(INT64_MAX) != -(int64_t)ENOMEM)
         return 15;
-    if (sbrk(0) != heap_base)
+    if (sbrk(0) != heap_base || mapped_bytes(self) != base_bytes)
         return 16;
 
     /* Recreate a private heap page for the fork-copy isolation check. */
@@ -722,6 +742,11 @@ int main(void)
     if (child == 0) {
         if (getpid() <= 0 || *heap_slot != parent_value)
             exit(41);
+        if (mapped_bytes(getpid()) != base_bytes + 4096 ||
+            sbrk(4096) != heap_base + 16 ||
+            mapped_bytes(getpid()) != base_bytes + 8192 ||
+            mapped_bytes(self) != base_bytes + 4096)
+            exit(43);
         *heap_slot = child_value;
         exit(42);
     }
@@ -733,6 +758,8 @@ int main(void)
     if (wait((int *)(uintptr_t)0x1000) != -(pid_t)EFAULT)
         return 19;
 
+    if (mapped_bytes(child) != 0 || mapped_bytes(self) != base_bytes + 4096)
+        return 38;
     int status = -1;
     pid_t waited = wait(&status);
     if (waited != child || status != 42)
@@ -772,9 +799,14 @@ int main(void)
     if (capacity_result != 0)
         return 80 + capacity_result;
 
+    struct meminfo_v1 prior, recovered;
+    if (meminfo(&prior)) return 39;
     int orphan_result = run_orphan_reap_probe(self);
     if (orphan_result != 0)
         return 120 + orphan_result;
+    if (meminfo(&recovered) || recovered.free_pages != prior.free_pages ||
+        mapped_bytes(self) != base_bytes + 4096)
+        return 40;
 
     old = sbrk(-16);
     if (old != heap_base + 16 || sbrk(0) != heap_base)
@@ -783,7 +815,7 @@ int main(void)
     struct procinfo_v1 entries[4];
     ssize_t count = ps(entries, 4);
     if (count != 1 ||
-        !valid_init_running_record(&entries[0], self))
+        !valid_init_running_record(&entries[0], self) || entries[0].user_bytes != base_bytes)
         return 24;
 
     bool found_self = false;

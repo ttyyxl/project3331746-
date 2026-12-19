@@ -1,0 +1,125 @@
+["make", "-C", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/tree/user", "OUT=/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user", "all", "check-programs"]
+make: Entering directory '/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/tree/user'
+mkdir -p "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user"
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-pic -fno-pie -c crt0.S -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -DSH_FILES -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c shell.c -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/shell.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c syscall.c -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/shell.o foreground.c sh.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/sh.elf
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c init.c -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/init.o
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/init.o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/init.elf
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c syscall_probe.c -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/syscall_probe.o
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/syscall_probe.o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/syscall_probe.elf
+mkdir -p /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/ls
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/cat
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/echo
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/mkdir
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/rm
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/ps
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/wc
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/meminfo
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o commands.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/fsstat
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/crt0.o service.c /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/ulib.o -o /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/init
+cp /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/sh.elf /home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/sh
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/ls
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/cat
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/echo
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/mkdir
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/rm
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/ps
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/wc
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/meminfo
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/fsstat
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/init
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin/sh
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+make: Leaving directory '/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/tree/user'
+
+exit_code=0

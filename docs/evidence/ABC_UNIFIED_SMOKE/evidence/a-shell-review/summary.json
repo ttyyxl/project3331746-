@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "processes": [
+    [
+      "1",
+      "1",
+      "6",
+      "24576",
+      "init"
+    ],
+    [
+      "2",
+      "2",
+      "6",
+      "28672",
+      "init"
+    ],
+    [
+      "13",
+      "1",
+      "1",
+      "24576",
+      "init"
+    ]
+  ],
+  "raw_input": true,
+  "multi_stage_pipe": true
+}

@@ -289,6 +289,17 @@ static int64_t sys_sbrk(int64_t delta)
 }
 
 #ifdef B_FS_V1
+static int64_t sys_fsstat(uint64_t addr)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace) return -EINVAL;
+    struct fsstat_v1 snapshot = {0};
+    fs_stats(&snapshot);
+    if (snapshot.version != UAPI_VERSION || snapshot.size != sizeof(snapshot))
+        return -EIO;
+    return copyout(p->aspace, addr, &snapshot, sizeof(snapshot));
+}
+
 /* V1 directories have at most 64 slots. Precheck the requested range
  * before advancing the shared directory cursor. */
 static int64_t metadata(uint64_t fd, uint64_t dst, uint64_t cap, bool listing)
@@ -337,36 +348,7 @@ out:
     return rc;
 }
 
-/* The ELF loader consumes contiguous bytes. Serialize one bounded staging
- * area with a sleeping mutex, never the process or FD table spinlock. */
-static int disk_exec(uint64_t path_ptr, uint64_t argv)
-{
-    static unsigned char image[69632] __attribute__((aligned(8)));
-    static struct mutex lock = {.lk={.name="exec"}, .name="exec"};
-    struct proc *p = proc_current();
-    char path[128];
-    if (!p || !p->cwd || !p->aspace) return -EINVAL;
-    int rc = copyinstr(p->aspace,path,path_ptr,sizeof(path));
-    if (rc || !path[0]) return rc ? rc : -EINVAL;
-    mutex_lock(&lock);
-    struct inode *ip = NULL;
-    rc = fs_exec_open(p->cwd,path,&ip);
-    if (!rc && !ip) rc = -EIO;
-    if (!rc) {
-        size_t n = 0;
-        while (n < sizeof(image)) {
-            size_t chunk = sizeof(image)-n < 2048 ? sizeof(image)-n : 2048;
-            ssize_t got = fs_pread(ip,image+n,chunk,n);
-            if (!got) break;
-            if (got<0 || got>(ssize_t)chunk) { rc = got<0 ? (int)got : -EIO; break; }
-            n += got;
-        }
-        fs_exec_close(ip);
-        if (!rc) rc = n ? proc_exec_image(image,n,argv) : -ENOEXEC;
-    }
-    mutex_unlock(&lock);
-    return rc;
-}
+
 #endif
 
 /*
@@ -424,7 +406,7 @@ void syscall_dispatch(struct trapframe *tf)
         }
 #elif defined(B_FS_V1)
         {
-            int rc = disk_exec(tf->a0, tf->a1);
+            int rc = proc_exec_path(tf->a0, tf->a1);
             if (!rc) return;
             tf->a0 = (uint64_t)(int64_t)rc;
         }
@@ -536,20 +518,7 @@ void syscall_dispatch(struct trapframe *tf)
         break;
     case SYS_FSSTAT:
 #ifdef B_FS_V1
-    {
-        struct proc *p = proc_current();
-        struct fsstat_v1 snapshot = {0};
-        if (!p || !p->aspace) {
-            tf->a0 = (uint64_t)(int64_t)-EINVAL;
-            break;
-        }
-        fs_stats(&snapshot);
-        if (snapshot.version != UAPI_VERSION || snapshot.size != sizeof(snapshot)) {
-            tf->a0 = (uint64_t)(int64_t)-EIO;
-            break;
-        }
-        tf->a0 = (uint64_t)(int64_t)copyout(p->aspace, tf->a0, &snapshot, sizeof(snapshot));
-    }
+        tf->a0 = (uint64_t)sys_fsstat(tf->a0);
 #else
         tf->a0 = enosys;
 #endif

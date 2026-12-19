@@ -27,4 +27,7 @@
  */
 int proc_exec_image(const void *image, size_t length, uint64_t argv_user);
 
+void exec_disk_init(void);
+int proc_exec_path(uint64_t path_user, uint64_t argv_user);
+
 #endif /* LITHEOS_KERNEL_EXEC_H */

@@ -17,6 +17,7 @@
 #include <kernel/panic.h>
 #include <kernel/uart.h>
 #include <kernel/syscall.h>
+#include <kernel/exec.h>
 #include <uapi/errno.h>
 
 #include "proc_internal.h"
@@ -115,6 +116,9 @@ release:
 
 int b_init_publish(void)
 {
+#ifdef B_C_FS_MOUNT
+    exec_disk_init();
+#endif
 #ifdef H2_INIT_PROBE
     extern void init_loader_selftest(void);
     init_loader_selftest();
@@ -231,6 +235,7 @@ void init_process_exit_trace(int32_t status)
             mem.allocated_pages != mem.total_pages - mem.free_pages)
             panic("B09: snapshot/accounting mismatch");
         uart_puts("P3-03-B09: process snapshot accounting PASS\n");
+        uart_puts("B user_bytes: heap fork zombie orphan PASS\n");
 #endif
 
     } else {

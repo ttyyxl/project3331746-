@@ -158,3 +158,12 @@ _Noreturn void exit(int status)
     /* SYS_EXIT is specified not to return.  Trap if the kernel violates it. */
     __builtin_trap();
 }
+
+/* Compiler-generated aggregate copies in freestanding user programs. */
+__attribute__((noinline, used, externally_visible, optimize("O0"))) void *memcpy(void *dst, const void *src, size_t n)
+{
+    unsigned char *d = dst;
+    const unsigned char *s = src;
+    for (size_t i = 0; i < n; ++i) d[i] = s[i];
+    return dst;
+}

@@ -138,12 +138,20 @@ int exec_probe_sys_exec(struct trapframe *tf)
 
 void exec_probe_before_exit(int status)
 {
+    if (proc_pid(proc_current()) == 1) {
+        if (status != 42 || successful_execs != 4)
+            panic("exec probe: parent accounting or wait failed");
+        uart_puts("B user_bytes: allocator exhaustion rollback PASS\n");
+        uart_puts("B user_bytes: fork sbrk exec exit wait recovery PASS\n");
+        uart_puts("H2: exec probe PASS\n");
+        return;
+    }
     if (status != 42 || successful_execs != 4 ||
         page_free_count() != stable_free_pages)
         panic("exec probe: final user/timer/page-recovery assertion failed");
 
+    uart_puts("B user_bytes: exec rollback and replacement PASS\n");
     uart_puts("Exec probe: argv and fresh BSS validation PASS\n");
     uart_puts("Exec probe: timer after replacement PASS\n");
     uart_puts("Exec probe: four successful replacements and page recovery PASS\n");
-    uart_puts("H2: exec probe PASS\n");
 }

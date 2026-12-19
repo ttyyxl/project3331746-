@@ -82,8 +82,8 @@ int main(void)
             "parent identity and state are serialized");
     require(records[0].user_ticks == UINT64_C(12345) &&
             records[0].context_switches == UINT64_C(678) &&
-            records[0].user_bytes == UINT64_C(0x0123456789abcdef),
-            "parent accounting fields are copied without reinterpretation");
+            records[0].user_bytes == 0,
+            "unbound PCB must not publish stale bytes");
     require(name_is_init(records[0].name),
             "parent name is copied and fully NUL terminated");
 
