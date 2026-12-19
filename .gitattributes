@@ -81,3 +81,5 @@ docs/evidence/ABC_FINAL_SMOKE/** -text -whitespace
 docs/evidence/ABC_UNIFIED_SMOKE/** -text -whitespace
 
 docs/evidence/ABC_UNIFIED_RECHECK/** -text -whitespace
+
+docs/evidence/ABC_UNIFIED_COUNTER/** -text -whitespace
