@@ -1,0 +1,6 @@
+{
+  "status": "PASS",
+  "recovery_cases": 5,
+  "corrupt_rejected": 2,
+  "final_sha256": "f09422456e575fe12b13c6e03e4ccc2855dddde49ce2ba000d07c76204dd2583"
+}

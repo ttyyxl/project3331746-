@@ -79,3 +79,5 @@ docs/phase4/integration/b49/**/qmp.txt -text -whitespace
 docs/evidence/ABC_FINAL_SMOKE/** -text -whitespace
 
 docs/evidence/ABC_UNIFIED_SMOKE/** -text -whitespace
+
+docs/evidence/ABC_UNIFIED_RECHECK/** -text -whitespace

@@ -1,0 +1,18 @@
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+python3 -B tools/b_mm.py build/phase3-v1-workload-runtime-a-p4/b-mm
+fatal: path 'include/kernel/mm.h' exists on disk, but not in '6deeb29da54548536e368966bfc53fee7ceb0527'
+Traceback (most recent call last):
+  File "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/tools/b_mm.py", line 20, in <module>
+    prepare(Path(sys.argv[1]))
+  File "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/tools/b_mm.py", line 13, in prepare
+    data = subprocess.check_output(['git', 'show', REV + ':' + source], cwd=repo)
+  File "/usr/lib/python3.10/subprocess.py", line 421, in check_output
+    return run(*popenargs, stdout=PIPE, timeout=timeout, check=True,
+  File "/usr/lib/python3.10/subprocess.py", line 526, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['git', 'show', '6deeb29da54548536e368966bfc53fee7ceb0527:include/kernel/mm.h']' returned non-zero exit status 128.
+make: *** [Makefile:238: build/phase3-v1-workload-runtime-a-p4/b-mm/mm/aspace.c] Error 1
