@@ -135,6 +135,13 @@ $(error FS_OP_VERIFY requires JOURNAL_VERIFY=1)
 endif
 CFLAGS += -DFS_OP_VERIFY
 endif
+ifeq ($(C_FILES_VERIFY),1)
+ifneq ($(MODE),bc-fs-probe)
+$(error C_FILES_VERIFY requires MODE=bc-fs-probe)
+endif
+CFLAGS += -DC_FILES_VERIFY
+SOURCES += tests/c_files_verify.c
+endif
 ifeq ($(FS_LOCK_VERIFY),1)
 ifneq ($(MODE),bc-fs-probe)
 $(error FS_LOCK_VERIFY requires MODE=bc-fs-probe)
@@ -204,7 +211,7 @@ endif
 # 探针在 init 进程 first-run 上下文运行，通过后回用户态（INIT exit 7）；
 # 喂字节驱动见 tools/console_verify_feed.py。
 ifneq ($(filter bc-fs-probe bc-fs-lifecycle bc-fs-lifecycle-rv64 bc-fs-regression,$(MODE)),)
-SOURCES += kernel/console.c
+SOURCES += kernel/console.c kernel/pipe.c kernel/pipe_file.c
 endif
 ifeq ($(CONSOLE_VERIFY),1)
 ifeq ($(UART_INPUT),1)

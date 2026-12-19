@@ -148,10 +148,26 @@ static int validate(void) {
     return 0;
 }
 
+static uint64_t commits, aborts, replays, writes_ok;
+
+static int journal_write(uint32_t block, const void *src,
+                         enum trace_write_phase phase, uint64_t id) {
+    int rc = block_write_ctx(block, src, phase, id);
+    if (!rc) ++writes_ok;
+    return rc;
+}
+
+void journal_counts(uint64_t *c, uint64_t *a, uint64_t *r, uint64_t *w) {
+    *c = commits;
+    *a = aborts;
+    *r = replays;
+    *w = writes_ok;
+}
+
 static int install(int recovery, int *done) {
     for (int i = 0; i < tx.count; i++) {
         uint32_t target = tx.entries[i].target;
-        int rc = block_write_ctx(target, image[i],
+        int rc = journal_write(target, image[i],
             recovery ? TRACE_PHASE_RECOVERY_HOME : TRACE_PHASE_HOME_INSTALL, tx.txn_id);
         if (rc) return rc;
         bcache_invalidate(target);
@@ -160,7 +176,7 @@ static int install(int recovery, int *done) {
     /* 屏障三：确认所有目标已安装，方可清除提交标志。 */
     int rc = storage_fence();
     if (rc) return rc;
-    rc = block_write_ctx(FS_LOG_COMMIT_BLK, zero,
+    rc = journal_write(FS_LOG_COMMIT_BLK, zero,
         recovery ? TRACE_PHASE_RECOVERY_CLEAR : TRACE_PHASE_LOG_CLEAR, tx.txn_id);
     if (rc) return rc;
     /* 屏障四：清零完成后才允许复用日志区。 */
@@ -179,6 +195,7 @@ int journal_replay(void) {
         rc = install(1, &done);
         if (!rc && last_id < tx.txn_id) last_id = tx.txn_id;
     }
+    replays += done;
     EVENT(trace_recovery_end(done, rc));
     blocked = rc != 0;
     release();
@@ -249,6 +266,7 @@ void journal_abort(int error) {
         for (int k = 0; k < FS_BLOCK_SIZE; k++) b->data[k] = undo[i].before[k];
         b->dirty = undo[i].dirty;
     }
+    ++aborts;
     EVENT(trace_tx_abort(tx.txn_id, error));
     (void)error;
     release();
@@ -257,7 +275,7 @@ void journal_abort(int error) {
 static int publish(void) {
     for (int i = 0; i < tx.count; i++) {
         tx.entries[i].payload_crc = j_crc32(image[i], FS_BLOCK_SIZE);
-        if (block_write_ctx(FS_LOG_PAYLOAD_BLK + i, image[i],
+        if (journal_write(FS_LOG_PAYLOAD_BLK + i, image[i],
                             TRACE_PHASE_LOG_PAYLOAD, tx.txn_id)) return -EIO;
     }
     uint8_t d[FS_BLOCK_SIZE];
@@ -275,7 +293,7 @@ static int publish(void) {
     }
     uint32_t stored_crc = j_crc32(d, FS_BLOCK_SIZE);
     wr_le32(d + 20, stored_crc);
-    if (block_write_ctx(FS_LOG_DESC_BLK, d, TRACE_PHASE_LOG_DESC, tx.txn_id) < 0) return -EIO;
+    if (journal_write(FS_LOG_DESC_BLK, d, TRACE_PHASE_LOG_DESC, tx.txn_id) < 0) return -EIO;
 
     for (int i = 0; i < FS_BLOCK_SIZE; i++) c[i] = 0;
     wr_le32(c + 0, J_COMMIT_MAGIC);
@@ -288,10 +306,11 @@ static int publish(void) {
     /* 屏障一：提交前保证描述符与全部后像有序。 */
     if (storage_fence()) return -EIO;
     /* 自尝试写提交标志起，失败只能停服，不能报告普通回滚。 */
-    if (block_write_ctx(FS_LOG_COMMIT_BLK, c, TRACE_PHASE_LOG_COMMIT, tx.txn_id))
+    if (journal_write(FS_LOG_COMMIT_BLK, c, TRACE_PHASE_LOG_COMMIT, tx.txn_id))
         panic("IO_UNCERTAIN: 日志提交写失败");
     /* 屏障二：确认提交后才向外发布事件并安装。 */
     if (storage_fence()) panic("IO_UNCERTAIN: 提交屏障失败");
+    ++commits;
     EVENT(trace_tx_committed(tx.txn_id));
     return 0;
 }

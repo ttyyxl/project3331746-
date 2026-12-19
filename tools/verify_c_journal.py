@@ -82,6 +82,12 @@ if sys.argv[2:] == ['--file']:
                     '--json', str(logs / 'file-fsck.json')], check=True)
     # 故障镜像只用于耗尽分配器，不能用于结构验收。
     full = bytearray(saved)
+    # 将唯一测试文件的末块补齐到块边界，下一字节必须新分配。
+    ino, name = struct.unpack_from('<I28s', full, 60*512 + 64)
+    assert name.rstrip(b'\0') == b'journal-test'
+    size_at = 20*512 + ino*64 + 4
+    assert struct.unpack_from('<I', full, size_at)[0] == 2500
+    struct.pack_into('<I', full, size_at, 2560)
     full[52*512:60*512] = b'\xff' * (8*512)
     rejected, events = run('file-full', full, 'FILE: full bitmap rollback PASS')
     assert rejected == full and events[-1]['success_write_count'] == 0

@@ -2,6 +2,31 @@
 #define LITHEOS_FS_H
 
 #include <stdint.h>
+#include <stdbool.h>
+#include <uapi/abi.h>
+#define FS_FILE_READ 1u
+#define FS_FILE_WRITE 2u
+#define FS_MAX_BYTES (136u * FS_BLOCK_SIZE)
+struct pipe;
+struct file;
+struct inode;
+/* B 适配入口使用 FS_FILE_* 位。原生标志入口单独接受 O_*。 */
+int fs_open_at(struct inode *, char *, uint32_t, struct file **);
+int fs_open_flags(struct inode *, const char *, uint32_t, struct file **);
+void fs_stats(struct fsstat_v1 *);
+int fs_mkdir_at(struct inode *, const char *);
+int fs_unlink_at(struct inode *, const char *);
+int fs_lookup_dir(struct inode *, const char *, struct inode **);
+int fs_exec_open(struct inode *, const char *, struct inode **);
+void fs_exec_close(struct inode *);
+ssize_t fs_exec_pread(struct inode *, void *, size_t, uint64_t);
+int file_new_inode(struct inode *, uint32_t, struct file **);
+int file_new_pipe(struct pipe *, bool, struct file **);
+int pipe_create(struct file **, struct file **);
+ssize_t file_read(struct file *, void *, size_t);
+ssize_t file_write(struct file *, const void *, size_t);
+int file_stat(struct file *, struct stat_v1 *);
+ssize_t file_getdents(struct file *, struct dirent_v1 *, size_t);
 #include "shared/fs_disk.h"
 
 #define MAX_INODES 32

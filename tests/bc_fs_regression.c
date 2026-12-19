@@ -284,7 +284,7 @@ void bc_fs_regression_run(void)
         else uart_puts("FAIL: big read\n");
         if (fs_read(bf, 4096, rbuf, 8) == 0) uart_puts("PASS: 读越界返回 0\n");
         else uart_puts("FAIL: 读越界\n");
-        if (fs_write(bf, 4096, wbuf, 1) == -EFBIG) uart_puts("PASS: 超出 4KB 上限已拒绝\n");
+        if (fs_write(bf, 69632, wbuf, 1) == -EFBIG) uart_puts("PASS: 超出 68 KiB 上限已拒绝\n");
         else uart_puts("FAIL: EFBIG\n");
         inode_put(bf);
     } else {
@@ -585,10 +585,10 @@ void bc_fs_regression_run(void)
     {
         struct inode *ov = create("/ov.txt", 1);
         if (ov) {
-            if (fs_write(ov, 4096, (void *)"x", 1) == -EFBIG)
-                uart_puts("PASS: offset=4096 写入已拒绝\n");
+            if (fs_write(ov, 69632, (void *)"x", 1) == -EFBIG)
+                uart_puts("PASS: offset=69632 写入已拒绝\n");
             else
-                uart_puts("FAIL: offset=4096 未拒绝\n");
+                uart_puts("FAIL: offset=69632 未拒绝\n");
             if (fs_write(ov, 4095, (void *)"x", 1) == 1)
                 uart_puts("PASS: offset=4095 写入 1 字节\n");
             else

@@ -103,14 +103,14 @@ static _Noreturn void verify_file(void) {
     struct file *f = fs_open(path, 0);
     if (f && !block_alloc_peek()) {
         /* 仅供宿主构造的全满位图镜像，文件前五块已存在。 */
-        CHECK(f->ip->disk_inode.size == sizeof content);
+        CHECK(f->ip->disk_inode.size == 5 * BSIZE);
         fs_close(f);
         f = fs_open(path, 1);
         CHECK(f);
         f->offset = 5 * BSIZE;
         op_id = 103;
         CHECK(fs_fwrite(f, content, 1) == -ENOSPC);
-        CHECK(f->offset == 5 * BSIZE && f->ip->disk_inode.size == sizeof content);
+        CHECK(f->offset == 5 * BSIZE && f->ip->disk_inode.size == 5 * BSIZE);
         CHECK(!f->ip->disk_inode.direct[5] && !journal_active());
         fs_close(f);
         op_id = 104;

@@ -176,6 +176,10 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     /* Console 集成：必须晚于 block_init（其前置要求 sie==0）。 */
     uart_rx_init();
 #endif
+#ifdef C_FILES_VERIFY
+    extern _Noreturn void c_files_verify(void);
+    c_files_verify();
+#endif
 #ifdef FS_LOCK_VERIFY
     extern _Noreturn void fs_lock_verify(void);
     fs_lock_verify();
