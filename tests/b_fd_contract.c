@@ -19,6 +19,14 @@ int main(void)
     struct inode cwd = {1};
     struct proc p = {.cwd = &cwd}, child = {.state = EMBRYO};
     struct file a = {1}, b = {1};
+    int slot = fd_reserve(&p);
+    assert(slot == 0 && !fd_get(&p, slot) && fd_inherit(&p, &child) == -EBUSY);
+    assert(fd_publish(&p, slot, NULL) == -EINVAL);
+    fd_cancel(&p, slot);
+    assert(!p.fd_reserved && fd_publish(&p, slot, &a) == -EINVAL);
+    assert(fd_reserve(&p) == slot && fd_publish(&p, slot, &a) == 0);
+    struct file *held = NULL;
+    assert(!p.fd_reserved && fd_remove(&p, slot, &held) == 0 && held == &a);
     int pair[2];
     assert(fd_reserve_pair(&p, pair) == 0);
     assert(!fd_get(&p, 0) && fd_inherit(&p, &child) == -EBUSY);

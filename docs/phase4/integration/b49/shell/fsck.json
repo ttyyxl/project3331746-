@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": 1,
+  "structural_checked": true,
+  "semantic_checked": false,
+  "expect_supplied": false,
+  "matched_state": null,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": 18,
+    "owned_data_blocks": 1139
+  },
+  "warnings": [],
+  "image": "/tmp/b49-checked/life/shell/disk.img",
+  "image_sha256": "ca6d835f5a9f15061f5a12e9ebb13f10d139d83b793b7797f91f6b04430c0c4c",
+  "image_bytes": 16777216,
+  "structural_ok": true,
+  "semantic_ok": null,
+  "status": "STRUCTURAL_OK",
+  "errors": [],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation",
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership",
+    "directory_slots",
+    "directory_reachability",
+    "single_name_ownership"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "EMPTY"
+  },
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 1199,
+    "free_blocks": 31569,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 1139,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 18,
+    "regular_files": 14,
+    "directories": 4,
+    "distinct_referenced_blocks": 1139
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": [],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "directory_summary": {
+    "directories": 4,
+    "ordinary_entries": 17
+  },
+  "tree_summary": {
+    "active": 18,
+    "reachable": 18,
+    "directories": 4
+  },
+  "link_summary": {
+    "active_inodes": 18,
+    "ordinary_references": 17,
+    "root_references": 0
+  },
+  "exit_code": 0
+}

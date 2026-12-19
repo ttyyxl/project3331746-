@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+import base64
 from pathlib import Path
 sys.path.insert(0,'tools/crash')
 from batch import save, load, recovery
@@ -24,13 +25,15 @@ class Fourth(unittest.TestCase):
         begin=dict(event='RECOVERY_BEGIN',commit_state='valid')
         end=dict(event='RECOVERY_END',result=0,replayed_blocks=1)
         home=dict(event='WRITE_OK',phase='RECOVERY_HOME',block=60,txn_id=1)
-        clear=dict(event='WRITE_OK',phase='RECOVERY_CLEAR',block=2,txn_id=1)
+        clear=dict(event='WRITE_OK',phase='RECOVERY_CLEAR',block=2,txn_id=1,
+                   data_b64=base64.b64encode(bytes(512)).decode())
         fence=dict(event='MODEL_FENCE')
         def run(writes,state='valid'):
             return recovery([dict(event='BOOT'),dict(begin,commit_state=state),*writes,end,
                              dict(event='TRACE_END')])
         self.assertIs(run([home,fence,clear,fence]),end)
-        for wrong in [[],[home],[home,clear,fence],[home,fence,clear],
+        for wrong in [[home,fence,dict(clear,data_b64=None),fence],
+                      [],[home],[home,clear,fence],[home,fence,clear],
                       [home,home,fence,clear,fence],[dict(home,block=2),fence,clear,fence],
                       [home,fence,dict(clear,block=3),fence],[clear,fence,home,fence]]:
             with self.subTest(wrong=wrong),self.assertRaises(ValueError):

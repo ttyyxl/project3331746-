@@ -43,6 +43,37 @@ int fd_install(struct proc *p, struct file *f)
     return slot;
 }
 
+int fd_reserve(struct proc *p)
+{
+    spin_lock(&fd_lock);
+    int fd = free_slot(p);
+    if (fd >= 0) p->fd_reserved |= (uint16_t)(1u << fd);
+    spin_unlock(&fd_lock);
+    return fd;
+}
+
+void fd_cancel(struct proc *p, int fd)
+{
+    if (!p || fd < 0 || fd >= NOFILE) return;
+    spin_lock(&fd_lock);
+    p->fd_reserved &= (uint16_t)~(1u << fd);
+    spin_unlock(&fd_lock);
+}
+
+int fd_publish(struct proc *p, int fd, struct file *f)
+{
+    if (!p || !f || fd < 0 || fd >= NOFILE) return -EINVAL;
+    uint16_t bit = (uint16_t)(1u << fd);
+    spin_lock(&fd_lock);
+    bool valid = (p->fd_reserved & bit) && !p->fds[fd];
+    if (valid) {
+        p->fds[fd] = f;
+        p->fd_reserved &= (uint16_t)~bit;
+    }
+    spin_unlock(&fd_lock);
+    return valid ? 0 : -EINVAL;
+}
+
 #if defined(B_FS_V1) || defined(B_C_LEGACY_TEST)
 extern int file_new_console(uint32_t mode, struct file **out);
 int fd_install_console(struct proc *p)

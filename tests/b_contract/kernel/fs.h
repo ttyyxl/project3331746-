@@ -4,11 +4,12 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <uapi/abi.h>
+#define FS_MAX_BYTES (136u * 512u)
 struct inode;
 struct file;
 #ifdef B_FS_V1
 enum { FILE_TYPE_NONE, FILE_TYPE_REG, FILE_TYPE_DIR, FILE_TYPE_CONSOLE, FILE_TYPE_PIPE };
-struct file { uint32_t type; };
+struct file { uint32_t type; struct inode *ip; uint32_t offset; };
 #endif
 struct pipe;
 struct inode* fs_root(void);

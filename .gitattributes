@@ -31,3 +31,8 @@ docs/phase4/integration/b47/**/qmp.txt -text -whitespace
 # Preserve raw B48 guest and QMP output.
 docs/phase4/integration/b48/**/serial.log -text -whitespace
 docs/phase4/integration/b48/**/qmp.log -text -whitespace
+# Preserve B49 firmware and monitor output.
+docs/phase4/integration/b49/**/serial.log -text -whitespace
+docs/phase4/integration/b49/**/qmp.log -text -whitespace
+docs/phase4/integration/b49/**/trace.txt -text -whitespace
+docs/phase4/integration/b49/**/qmp.txt -text -whitespace

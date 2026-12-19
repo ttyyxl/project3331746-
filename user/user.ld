@@ -20,6 +20,8 @@ SECTIONS
     .data : {
         __global_pointer$ = . + 0x800;
         *(.data .data.* .sdata .sdata.*)
+        /* Keep the RW load segment valid even for text-only programs. */
+        BYTE(0)
     } :data
     .bss (NOLOAD) : {
         *(.bss .bss.* .sbss .sbss.*)

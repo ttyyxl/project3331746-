@@ -1,13 +1,12 @@
 """Run each sample on an exclusive copy. Keep failures in the denominator."""
 import argparse
 import base64
-import shutil
 import subprocess as sp
 import sys
 import time
 import uuid
 from pathlib import Path
-from core import verify_disk, boot, check, load, parse, prefixes, save, sha
+from core import write_image, verify_disk, boot, check, load, parse, prefixes, save, sha
 
 STATUSES = 'PASS STRUCT_FAIL SEMANTIC_FAIL RECOVERY_FAIL TIMEOUT TRACE_INVALID ENV_ERROR IO_UNCERTAIN'.split()
 
@@ -56,6 +55,7 @@ def recovery(events):
             txn = clear.get('txn_id')
             check(type(txn) is int and txn > 0 and
                   all(e.get('txn_id') == txn for e in homes), 'recovery transaction')
+            check(isinstance(clear.get('data_b64'), str), 'missing commit clear data')
             check(base64.b64decode(clear['data_b64'], validate=True) == bytes(512),
                   'nonzero commit clear')
             phases = [e.get('phase',e['event']) for e in events[2:-2]]
@@ -75,9 +75,11 @@ def sample(folder, image, digest, expected, m, k, count):
     try:
         kernel = Path(m['kernel'])
         check(sha(kernel)==m['kernel_sha256'], 'kernel changed')
-        shutil.copyfile(image,folder/'input.img')
+        data = image.read_bytes()
+        write_image(folder/'input.img', data)
         check(sha(folder/'input.img')==digest,'cut changed')
-        shutil.copyfile(folder/'input.img',disk)
+        write_image(disk, data)
+        del data
         save(folder/'expect.json',expected)
         result['status']='TRACE_INVALID'
         events,writes = boot(folder,kernel,disk,m['mode'],m['scenario'],m['workload_sha256'],

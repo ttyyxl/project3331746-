@@ -92,6 +92,17 @@ def parse(path, identity=None, disk_version=1):
     return events, writes
 
 
+def write_image(path, data):
+    """Keep every independent image for report audit without storing zero runs."""
+    with path.open('xb') as out:
+        for pos in range(0, len(data), 65536):
+            chunk = data[pos:pos+65536]
+            if chunk != bytes(len(chunk)):
+                out.seek(pos)
+                out.write(chunk)
+        out.truncate(len(data))
+
+
 def prefixes(base, trace, out, expected, disk_version=1):
     check(base.stat().st_size == SIZE and sha(base) == expected, 'base mismatch')
     events, writes = parse(trace, disk_version=disk_version)
@@ -103,7 +114,7 @@ def prefixes(base, trace, out, expected, disk_version=1):
             block, data = writes[k-1]
             disk[block*512:block*512+512] = data
         image = out / f'cut-{k}.img'
-        image.write_bytes(disk)
+        write_image(image, disk)
         hashes.append(sha(image))
     shutil.copyfile(trace, out/'trace.txt')
     save(out/'cuts.json', dict(base_image_sha256=expected, images=hashes,
@@ -117,7 +128,8 @@ def version(*args):
 def boot(folder, kernel, image, mode, scenario, workload, action, run):
     bid = uuid.uuid4().hex
     cmd = ['qemu-system-riscv64','-machine','virt','-global','virtio-mmio.force-legacy=false',
-           '-bios','default','-m','128M','-smp','1','-nographic','-monitor','none',
+           '-bios','default','-m','128M','-smp','1','-display','none',
+           '-serial',f'file:{folder / "trace.txt"}','-qmp','stdio',
            '-kernel',str(kernel),'-drive',f'file={image},if=none,format=raw,id=d,cache=writethrough',
            '-device','virtio-blk-device,drive=d']
     for key, value in dict(run_id=run, boot_id=bid, mode=action, scenario=scenario,
@@ -135,34 +147,47 @@ def boot(folder, kernel, image, mode, scenario, workload, action, run):
                     mode=mode, trace_enabled=True, action=action, scenario=scenario)
     save(folder/'launch.json',manifest)
     trace = folder/'trace.txt'
-    with trace.open('xb') as log:
-        p = sp.Popen(cmd, stdout=log, stderr=sp.STDOUT, stdin=sp.DEVNULL)
+    trace.touch(exist_ok=False)
+    with (folder/'qmp.txt').open('xb') as log:
+        p = sp.Popen(cmd, stdout=log, stderr=sp.STDOUT, stdin=sp.PIPE)
         try:
             deadline = time.monotonic()+30
             with trace.open('rb') as reader:
                 pending = b''
+                seen_end = False
                 while True:
                     lines = (pending+reader.read()).split(b'\n')
                     pending = lines.pop()
                     if any(line.startswith(PREFIX) and b'"TRACE_END"' in line for line in lines):
+                        seen_end = True
+                    if seen_end and (action != 'recovery-only' or any(
+                            marker in trace.read_bytes() for marker in (
+                                b'B P4 recovery-only complete before scheduler',
+                                b'B P4 boot stopped before scheduler'))):
                         break
                     if p.poll() is not None:
-                        break
+                        raise ValueError('qemu exited before trace end')
                     if time.monotonic() > deadline:
                         raise TimeoutError('boot')
                     time.sleep(.02)
+            p.communicate(b'{"execute":"qmp_capabilities"}\n{"execute":"quit"}\n', timeout=4)
         finally:
-            p.terminate()
-            try:
-                p.wait(3)
-            except sp.TimeoutExpired:
+            if p.poll() is None:
                 p.kill()
                 p.wait()
             match = re.search(rb'OpenSBI [^\r\n]+',trace.read_bytes())
             manifest.update(qemu_exit=p.returncode, opensbi_version=match[0].decode() if match else 'unknown')
             save(folder/'manifest.json',manifest)
     events, writes = parse(trace,(run,bid),manifest['disk_version'])
-    check(p.returncode in (0,-15), 'qemu exit')
+    if action == 'recovery-only':
+        raw = trace.read_bytes()
+        check(b'Init: embedded ELF published' not in raw, 'INIT during recovery')
+        if events[-2].get('result') == 0:
+            check(b'B P4 recovery-only complete before scheduler' in raw, 'recovery gate')
+    messages = [json.loads(line) for line in (folder/'qmp.txt').read_text().splitlines()]
+    check(p.returncode == 0 and sum('return' in m for m in messages) == 2 and
+          any(m.get('data',{}).get('reason') == 'host-qmp-quit' for m in messages),
+          'qemu QMP exit')
     return events, writes
 
 

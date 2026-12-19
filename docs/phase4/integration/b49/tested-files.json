@@ -1,0 +1,20 @@
+{
+  "Makefile": "b22452b0d6e83dc4a07473727102817946deccd860bda7a3935c8ee728e65f22",
+  "user/user.ld": "f77de682d470a2fde59741de58d5081505c5adcff7bebdaee73fef5163a343b4",
+  "kernel/syscall.c": "2c4b51ee873f78c7e85a9d93c724664f9dd723811e648045a368197c1058fddc",
+  "kernel/boot_p4.c": "5fdb81d1c17da6ca82a7dabacae8dbde8c3f027aa55c9d21dd38b0f9d8b81f02",
+  "kernel/boot_p4.h": "8e843069399a1326433b263c8b3d6da1be7d7c45cb3f744a37571266b4d8aa61",
+  "kernel/main.c": "5e12dbcf979bc7b1e4a0d0a1f8548abec2c74f6a6a9ede73f595a3450e0279ad",
+  "kernel/fd.c": "53553ab22a9e7ecf5473432476632f84040473633224c08d0cabcbcbdc8336f7",
+  "include/kernel/fd.h": "35d5a4e13c41b183ff2b5d84ebc846c0babfe804540711f4f62980be35f5cb7e",
+  "tools/b_p4_image.py": "d63d4a70fbc7a823f67d8c850d5062be2c615c239796272d6479b317acf5dedc",
+  "tests/b49_build.py": "a710840a88aa313354dfb032293fa31a532f60dc4d477c4755e415b5f4ec080f",
+  "tests/b49_gate.py": "a14ca7b5ddc4e8fa845377c5095563935c67a26d8b0442438b2a6905824896e8",
+  "tests/b49_shell.py": "26f296ad83008edc581981eebdc7323f5ce5f9a0b895ed561065f8a82ac89e35",
+  "tests/b49_suite.py": "703204ed6749830879c1ba33b92306158719cf35e89f931367430592fee968a8",
+  "tests/b49_user_probe.c": "eaf53f5b1227de98158f564c94723c0a0a736fcc764e43410ff6397dcc231519",
+  "tools/crash/core.py": "5bdf9b36a8ccafcc2b7167e2faddfa556315c951cf13f9b4ef99109a7f645812",
+  "tools/crash/suite.py": "c19499b6ba8475467325fc1bcadc65cd360545a897c4244acecc00707ea17437",
+  "tools/crash/batch.py": "6cc5b6cf0b093ef86bbef7dbdf5ac3b517cf715cbd24a8055351084ad8e2eab3",
+  "tools/crash/report.py": "fa42206e146e935b9dd6e71eb4daea2e0c0f8232a242d5179bf7cb22ef9cf010"
+}

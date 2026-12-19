@@ -12,6 +12,10 @@ extern int fd_fail_slot;
 #endif
 // Success consumes f. Failure leaves it with the caller.
 int fd_check_capacity(struct proc *p);
+/* Reserve before a filesystem operation that can modify disk state. */
+int fd_reserve(struct proc *p);
+void fd_cancel(struct proc *p, int fd);
+int fd_publish(struct proc *p, int fd, struct file *f);
 int fd_install(struct proc *p, struct file *f);
 /* Install standard console FDs on an unpublished process. Failure removes
  * only references installed by this call. */

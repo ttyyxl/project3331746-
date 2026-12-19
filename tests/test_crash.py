@@ -2,12 +2,22 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from tools.crash.core import parse, PREFIX
+from tools.crash.core import parse, PREFIX, write_image
 
 trace = Path('docs/phase4/trace.txt')
 
 
 class Capture(unittest.TestCase):
+    def test_sparse_image_preserves_holes_and_tail(self):
+        with tempfile.TemporaryDirectory() as d:
+            image = Path(d) / "cut.img"
+            data = bytes(65535) + b"AB" + bytes(131072)
+            write_image(image, data)
+            self.assertEqual(image.read_bytes(), data)
+            with self.assertRaises(FileExistsError):
+                write_image(image, b"")
+            self.assertEqual(image.read_bytes(), data)
+
     def test_real(self):
         self.assertEqual(len(parse(trace,disk_version=0)[1]),12)
 

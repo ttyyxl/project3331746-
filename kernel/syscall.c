@@ -32,9 +32,7 @@ _Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
  * B only copies the user path, requests a C-owned file object, and installs
  * that reference into the current process FD table.
  *
- * The current C public cwd-aware API supports opening existing regular files
- * only.  O_CREATE/O_TRUNC are rejected until C publishes matching cwd-aware
- * operations; do not emulate them by reaching into C inode internals.
+ * Reserve the descriptor before C may create or truncate a file.
  */
 static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
 {
@@ -71,18 +69,25 @@ static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
     }
     struct file *f = NULL;
 #ifdef B_FS_V1
-    /* Check capacity before a create/truncate can mutate the disk.
-     * A V1 process is single-threaded and owns its FD table. */
-    err = fd_check_capacity(p);
-    if (err < 0)
-        return err;
+    int fd = fd_reserve(p);
+    if (fd < 0) return fd;
     err = fs_open(p->cwd, path, flags, &f);
+    if (err || !f) {
+        fd_cancel(p, fd);
+        return err ? err : -EIO;
+    }
+    err = fd_publish(p, fd, f);
+    if (err) {
+        fd_cancel(p, fd);
+        file_put(f);
+        return err;
+    }
+    return fd;
 #else
     uint32_t mode = access == O_RDONLY ? FS_FILE_READ :
                     access == O_WRONLY ? FS_FILE_WRITE :
                     (FS_FILE_READ | FS_FILE_WRITE);
     err = fs_open_at(p->cwd, path, mode, &f);
-#endif
     if (err)
         return err;
     if (!f)
@@ -94,6 +99,7 @@ static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
         return fd;
     }
     return fd;
+#endif
 }
 
 static int64_t sys_pipe(uint64_t user_fds)
@@ -155,6 +161,9 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
     int err = 0;
     size_t done = 0;
     void *buf = NULL;
+#ifdef B_FS_V1
+    struct mutex *request = NULL;
+#endif
     // Validate access direction even on zero-length requests. V1 guarantees
     // no offset or blocking side effect for a zero byte transfer.
     {
@@ -166,8 +175,28 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
         err = -EINVAL;
         goto out;
     }
+#ifdef B_FS_V1
+    if (writing && f->type == FILE_TYPE_REG && n > FS_MAX_BYTES) {
+        err = -EFBIG;
+        goto out;
+    }
+#endif
     err = uaccess_check(p->aspace, addr, n, writing ? U_READ : U_WRITE);
     if (err) goto out;
+#ifdef B_FS_V1
+    if (f->type == FILE_TYPE_REG) {
+        /* C locks one file_read/file_write at a time. Keep dup/fork users of
+         * the same file together across the size check and all chunks.
+         * The 128 contiguous V1 file slots map to distinct sleeping locks. */
+        static struct mutex requests[128];
+        request = &requests[((uintptr_t)f / sizeof(*f)) % 128];
+        mutex_lock(request);
+        if (writing && f->offset > FS_MAX_BYTES - n) {
+            err = -EFBIG;
+            goto out;
+        }
+    }
+#endif
     buf = page_alloc();
     if (!buf) {
         err = -ENOMEM;
@@ -189,6 +218,9 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
             break;
         }
         if (!writing && copyout(p->aspace, addr + done, buf, r)) {
+#ifdef B_FS_V1
+            if (request) mutex_unlock(request);
+#endif
             page_free(buf);
             file_put(f);
             uart_puts("read: validated mapping lost\n");
@@ -198,6 +230,9 @@ static int64_t sys_io(uint64_t fd, uint64_t addr, uint64_t n, bool writing)
         if ((size_t)r < len) break;
     }
 out:
+#ifdef B_FS_V1
+    if (request) mutex_unlock(request);
+#endif
     if (buf) page_free(buf);
     file_put(f);
     return done ? (int64_t)done : err;
@@ -509,8 +544,10 @@ void syscall_dispatch(struct trapframe *tf)
             break;
         }
         fs_stats(&snapshot);
-        snapshot.version = UAPI_VERSION;
-        snapshot.size = sizeof(snapshot);
+        if (snapshot.version != UAPI_VERSION || snapshot.size != sizeof(snapshot)) {
+            tf->a0 = (uint64_t)(int64_t)-EIO;
+            break;
+        }
         tf->a0 = (uint64_t)(int64_t)copyout(p->aspace, tf->a0, &snapshot, sizeof(snapshot));
     }
 #else

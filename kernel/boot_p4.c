@@ -8,9 +8,6 @@
 #include <uapi/errno.h>
 #ifdef B_FS_V1
 #include <kernel/fs.h>
-#ifdef B_C_LEGACY_MOUNT
-#include "fs_mount_b.h"
-#endif
 #endif
 #include "boot_p4.h"
 #ifdef B_WORKLOAD
@@ -54,30 +51,37 @@ static int begin(const struct boot_config *c)
 }
 static int configure(const struct boot_config *c)
 {
+#ifdef B_FS_V1
+    enum fs_policy policy = FS_LOG;
+    if (c->configured) {
+        if (same(c->journal, "no-log")) policy = FS_NO_LOG;
+        else if (!same(c->journal, "log")) return -EINVAL;
+    }
+    int rc = fs_set_policy(policy);
+    if (rc) return rc;
+#endif
 #ifdef B_WORKLOAD
     if (same(c->mode, "normal")) return -EINVAL;
-    int rc = b_accept_boot(c, workload_finish);
-    return rc == 1 ? 0 : rc;
+    int accepted = b_accept_boot(c, workload_finish);
+    return accepted == 1 ? 0 : accepted;
 #else
+#ifdef B_FS_V1
+    if (same(c->mode, "recovery-only")) return 0;
+#endif
     return same(c->mode, "normal") ? 0 : -ENOSYS;
 #endif
 }
 static int storage(const struct boot_config *c)
 {
-    /* No C policy setter or authoritative recovery result is available in
-     * this B checkout. Never mount under an unselected experiment policy. */
-    if (c->configured || !same(c->mode, "normal")) return -ENOSYS;
+    (void)c;
 #ifndef B_FS_V1
     return -ENOSYS;
 #else
     int rc = block_init();
     if (rc) return rc;
     binit();
-#ifdef B_C_LEGACY_MOUNT
-    return b_fs_mount_legacy();
-#else
+    /* Mount owns replay and root validation. Its final result gates INIT. */
     return fs_mount();
-#endif
 #endif
 }
 static void finish(int rc)
@@ -94,7 +98,8 @@ int b_p4_boot(void)
     int rc = boot_config_read(&config);
     if (rc) return rc;
     rc = boot_gate_run(&gate, &config, &ops);
-    if (rc || same(config.mode, "recovery-only")) return rc ? rc : -ENOSYS;
+    if (rc) return rc;
+    if (same(config.mode, "recovery-only")) return B_BOOT_RECOVERY_DONE;
     rc = b_block_runtime_install();
     if (rc) end_trace(rc);
     return rc;

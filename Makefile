@@ -41,6 +41,9 @@ $(error B_A_P4 requires B_WORKLOAD=runtime or no workload)
 endif
 BUILD := $(BUILD)-a-p4
 endif
+ifeq ($(B_P4_SHELL),1)
+BUILD := $(BUILD)-shell
+endif
 KERNEL := $(BUILD)/kernel.elf
 
 CFLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
@@ -154,6 +157,19 @@ ifeq ($(B_FS_V1),1)
 CFLAGS += -DB_FS_V1 -DB_C_FS_MOUNT
 SOURCES += kernel/fd.c kernel/pipe_file.c kernel/console_io_b.c $(V1_PROVIDER_SOURCES)
 endif
+ifeq ($(B_P4_INTEGRATED),1)
+ifneq ($(B_A_P4):$(B_FS_V1),1:1)
+$(error B_P4_INTEGRATED requires B_A_P4=1 and B_FS_V1=1)
+endif
+CFLAGS += -DB_C_FS
+SOURCES += kernel/fs.c kernel/journal.c kernel/console.c kernel/uart_rx.c
+endif
+ifeq ($(B_P4_SHELL),1)
+ifneq ($(B_P4_INTEGRATED):$(B_WORKLOAD),1:)
+$(error B_P4_SHELL requires B_P4_INTEGRATED=1 without B_WORKLOAD)
+endif
+CFLAGS += -DCONFIG_UART_RX -DTEST_PLIC
+endif
 ifeq ($(B_VERIFY),1)
 CFLAGS += -DB_VERIFY
 SOURCES += tests/b_verify.c
@@ -179,13 +195,6 @@ B_TRACE_REV ?= $(shell git rev-parse HEAD)
 CFLAGS += -DB_A_P4 -DTEST_BLOCK_PAGING -DB_TRACE_REV='"$(B_TRACE_REV)"' -DCONFIG_BLOCK_TRACE
 CFLAGS += -Wl,--wrap=arch_kernel_irq_dispatch
 SOURCES += kernel/boot_p4.c kernel/block_runtime_b.c kernel/boot_gate.c
-ifeq ($(B_C_LEGACY_MOUNT),1)
-ifneq ($(B_FS_V1),1)
-$(error B_C_LEGACY_MOUNT requires B_FS_V1=1)
-endif
-CFLAGS += -DB_C_LEGACY_MOUNT
-SOURCES += kernel/fs_mount_b.c
-endif
 SOURCES += drivers/boot_config.c drivers/trace.c drivers/trace_codec.c
 ifneq ($(B_WORKLOAD),)
 SOURCES += kernel/workload_a.c

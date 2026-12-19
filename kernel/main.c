@@ -5,6 +5,12 @@
 #include <kernel/arch.h>
 #include <kernel/panic.h>
 #include <kernel/uart.h>
+#ifdef B_A_P4
+#include "boot_p4.h"
+#endif
+#ifdef CONFIG_UART_RX
+#include <kernel/uart_rx.h>
+#endif
 
 #ifdef H2_BOOT
 #include <kernel/proc.h>
@@ -148,13 +154,18 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
 
 #ifdef H2_BOOT
 #ifdef B_A_P4
-    extern int b_p4_boot(void);
-    if (b_p4_boot()) {
-        uart_puts("B P4 boot stopped before scheduler\n");
+    int boot_result = b_p4_boot();
+    if (boot_result) {
+        uart_puts(boot_result == B_BOOT_RECOVERY_DONE ?
+                  "B P4 recovery-only complete before scheduler\n" :
+                  "B P4 boot stopped before scheduler\n");
         for (;;) __asm__ volatile("wfi");
     }
 #else
     init_boot_start();
+#endif
+#ifdef CONFIG_UART_RX
+    uart_rx_init();
 #endif
     arch_kernel_vector_restore();
     arch_timer_init(100000);

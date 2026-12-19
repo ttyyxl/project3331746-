@@ -1,0 +1,11 @@
+{
+  "base.img": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa",
+  "extended/shell.img": "1a61b03c08ffcfc820a0cf5cbf5aabd6b09b6ce3d68de3db1a8cd1b080c25e0f",
+  "extended/bin/bprobe": "4713a657a0a54d9b2ee1c235f70e0a7437479f18ae6ca9e5ed0d05df887b9c61",
+  "tree/build/phase3-v1-a-p4-shell/kernel.elf": "2a7888e3c2e0ede459ea4d8d3a10598c0e5f0fd441bf67b5453a056e452e0baa",
+  "tree/build/phase3-v1-workload-runtime-a-p4/kernel.elf": "ef5f62f77abdef1aa7cfc3cc3e1ea362137d5e870315dd4637caa51ef09b49ba",
+  "c8/tree/build/phase3-v1-a-p4-shell/kernel.elf": "2a8762c0f7cc87cc15d076cf78e3269a962eb097ae936c1c5bc2a63864b77c6b",
+  "c8/tree/build/phase3-v1-workload-runtime-a-p4/kernel.elf": "f206df9dae12a9a350fc90162dee9e323d23c84eb86d0fb22add5c359721b2f7",
+  "life/bin/bprobe": "2078bb279dc40dac595cec97d9d35b497c99e7979fb77fa8f523ae4c19bd91b9",
+  "life/shell.img": "93f14ee1245eeb7d8e36eccca90062403e07fdc6ea223ae49f7beafc1ccc3156"
+}
