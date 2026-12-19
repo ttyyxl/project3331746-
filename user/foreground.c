@@ -25,22 +25,14 @@ static int redirect(int target, const char *path, int source)
     return 0;
 }
 
-static void drop_pipe(int ends[2])
+static _Noreturn void launch(struct command *c, int input, int output,
+                              int next_read)
 {
-    if (ends[0] >= 0) {
-        close(ends[0]);
-        close(ends[1]);
-    }
-}
-
-static _Noreturn void launch(struct command *c, int ends[2], int right)
-{
-    if (redirect(0, c->input, right ? ends[0] : -1) ||
-        redirect(1, c->output, right ? -1 : ends[1])) {
-        drop_pipe(ends);
+    if (redirect(0, c->input, input) || redirect(1, c->output, output))
         exit(126);
-    }
-    drop_pipe(ends);
+    if (input >= 0) close(input);
+    if (output >= 0) close(output);
+    if (next_read >= 0) close(next_read);
     char path[128];
     for (int j = 0; j < 5; ++j) path[j] = "/bin/"[j];
     char *name = c->argv[0];
@@ -66,38 +58,40 @@ int sh_foreground(struct script *script)
     int result = 0;
     for (int i = 0; i < script->count; ++i) {
         struct command *c = &script->cmd[i];
-        int ends[2] = {-1, -1};
         if (is_cd(c)) {
             if (c->argc != 2 || c->pipe_next || c->input || c->output)
                 return -EINVAL;
             result = chdir(c->argv[1]);
             continue;
         }
-        if (c->pipe_next) {
-            if (i+1 >= script->count || c[1].pipe_next || is_cd(c+1))
+        int end = i;
+        while (script->cmd[end].pipe_next) {
+            if (end + 1 >= script->count || is_cd(&script->cmd[end+1]))
                 return -EINVAL;
-            int err = pipe(ends);
-            if (err) return err;
-            ++i;
+            ++end;
         }
-        int left = fork();
-        if (!left) launch(c, ends, 0);
-        int right = -1;
-        if (left > 0 && c->pipe_next) {
-            right = fork();
-            if (!right) launch(c+1, ends, 1);
+        int children[SH_CMDS], count = 0, input = -1, error = 0;
+        for (int j = i; j <= end; ++j) {
+            int ends[2] = {-1, -1};
+            if (j < end && (error = pipe(ends)) < 0) break;
+            int pid = fork();
+            if (!pid) launch(&script->cmd[j], input, ends[1], ends[0]);
+            if (input >= 0) close(input);
+            if (ends[1] >= 0) close(ends[1]);
+            input = ends[0];
+            if (pid < 0) { error = pid; break; }
+            children[count++] = pid;
         }
-        drop_pipe(ends);
-        if (left < 0) return left;
-        // Closing the parent ends before wait allows EOF/EPIPE on either path.
-        int last = right > 0 ? right : left;
-        for (int remaining = 1 + (right > 0); remaining; --remaining) {
+        if (input >= 0) close(input);
+        int last = count ? children[count-1] : -1;
+        for (int remaining = count; remaining; --remaining) {
             int status;
             int pid = wait(&status);
             if (pid < 0) return pid;
             if (pid == last) result = status;
         }
-        if (c->pipe_next && right < 0) return right;
+        if (error < 0) return error;
+        i = end;
     }
     return result;
 }

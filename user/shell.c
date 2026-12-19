@@ -42,8 +42,6 @@ int sh_parse(const char *s, struct script *p)
             }
             if (!c->argc || ++p->count >= SH_CMDS)
                 return -EINVAL;
-            if (*s == '|' && p->count > 1 && p->cmd[p->count-2].pipe_next)
-                return -EINVAL;
             c->pipe_next = *s++ == '|';
             c++;
             continue;

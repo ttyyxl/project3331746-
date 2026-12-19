@@ -136,16 +136,10 @@ int proc_chdir(struct proc *p, char *path)
         component = path[i] == '/' ? 0 : component + 1;
         if (i >= 127 || component > 27) return -ENAMETOOLONG;
     }
-    char *end = path;
-    while (*end == '/') ++end;
-    char name[28];
-    struct inode *next = *end ? namei_at(p->cwd, path, NULL, name) : fs_root();
-    if (!*end && next) inode_get(next);
-    if (!next) return -ENOENT;
-    if (!fs_isdir(next)) {
-        inode_put(next);
-        return -ENOTDIR;
-    }
+    struct inode *next = NULL;
+    int rc = fs_lookup_dir(p->cwd, path, &next);
+    if (rc) return rc;
+    if (!next) return -EIO;
     struct inode *old = p->cwd;
     p->cwd = next;
     inode_put(old);
@@ -204,4 +198,26 @@ int fd_inherit(struct proc *parent, struct proc *child)
         child->fds[i] = fd_get(parent, i);
     }
     return 0;
+}
+
+int fd_reserve_one(struct proc *p)
+{
+    spin_lock(&fd_lock);
+    int fd = free_slot(p);
+    if (fd >= 0) p->fd_reserved |= (uint16_t)(1u << fd);
+    spin_unlock(&fd_lock);
+    return fd;
+}
+int fd_commit_one(struct proc *p, int fd, struct file *f)
+{
+    if (!p || !f || fd < 0 || fd >= NOFILE) return -EINVAL;
+    spin_lock(&fd_lock);
+    uint16_t mask = (uint16_t)(1u << fd);
+    int ok = (p->fd_reserved & mask) && !p->fds[fd];
+    if (ok) {
+        p->fds[fd] = f;
+        p->fd_reserved &= (uint16_t)~mask;
+    }
+    spin_unlock(&fd_lock);
+    return ok ? fd : -EINVAL;
 }

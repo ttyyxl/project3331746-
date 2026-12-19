@@ -12,23 +12,15 @@ import tempfile
 
 source, output = map(Path, sys.argv[1:])
 mkfs = Path(__file__).resolve().parent / "mkfs/mkfs.py"
-names = ("init", "sh", "ls", "cat", "echo", "mkdir", "rm", "ps", "wc")
+names = ("init", "sh", "ls", "cat", "echo", "mkdir", "rm", "ps", "wc", "probe")
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.executable, str(mkfs)], cwd=tmp, check=True)
     data = bytearray((Path(tmp) / "base.img").read_bytes())
     files = []
     for name in names:
-        stripped = Path(tmp) / name
-        subprocess.run(["riscv64-unknown-elf-objcopy", "--strip-all",
-                        str(source / name), str(stripped)], check=True)
-        image = bytearray(stripped.read_bytes())
-        shoff = struct.unpack_from("<Q", image, 40)[0]
-        if shoff:
-            struct.pack_into("<Q", image, 40, 0)
-            struct.pack_into("<HHH", image, 58, 0, 0, 0)
-            del image[shoff:]
-        if len(image) > 4096:
-            raise ValueError(f"{name} exceeds C's direct-block limit")
+        image = bytearray((source / name).read_bytes())
+        if len(image) > 69632:
+            raise ValueError(f"{name} exceeds filesystem capacity")
         files.append(image)
     block = 61
     def alloc():
@@ -37,10 +29,10 @@ with tempfile.TemporaryDirectory() as tmp:
         block += 1
         data[52 * 512 + result // 8] |= 1 << (result % 8)
         return result
-    def inode(number, kind, size, blocks):
+    def inode(number, kind, size, blocks, indirect=0):
         struct.pack_into("<HHI8III4I", data, 20 * 512 + number * 64,
                          kind, 1, size, *(blocks + [0] * (8 - len(blocks))),
-                         0, 0, 0, 0, 0, 0)
+                         indirect, 0, 0, 0, 0, 0)
     def directory(b, entries):
         for i, (number, name) in enumerate(entries):
             struct.pack_into("<I28s", data, b * 512 + i * 32, number, name.encode())
@@ -55,7 +47,12 @@ with tempfile.TemporaryDirectory() as tmp:
             blocks.append(b)
             chunk = image[offset:offset + 512]
             data[b * 512:b * 512 + len(chunk)] = chunk
-        inode(number, 1, len(image), blocks)
+        indirect = 0
+        if len(blocks) > 8:
+            indirect = alloc()
+            for j, b in enumerate(blocks[8:]):
+                struct.pack_into("<I", data, indirect * 512 + j * 4, b)
+        inode(number, 1, len(image), blocks[:8], indirect)
         entries.append((number, name))
         print(name, len(image), hashlib.sha256(image).hexdigest())
     directory(binblock, entries)

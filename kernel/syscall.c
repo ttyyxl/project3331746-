@@ -48,8 +48,6 @@ static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
     uint32_t access = flags & 3u;
     if (access == 3u || ((flags & O_TRUNC) && access == O_RDONLY))
         return -EINVAL;
-    if (flags & (O_CREATE | O_TRUNC))
-        return -ENOTSUP;
 
     char path[128];
     int err = copyinstr(p->aspace, path, user_path, sizeof(path));
@@ -63,22 +61,71 @@ static int64_t sys_open(uint64_t user_path, uint64_t raw_flags)
         component = path[i] == '/' ? 0 : component + 1;
         if (component > 27) return -ENAMETOOLONG;
     }
-    uint32_t mode = access == O_RDONLY ? FS_FILE_READ :
-                    access == O_WRONLY ? FS_FILE_WRITE :
-                    (FS_FILE_READ | FS_FILE_WRITE);
+    int fd = fd_reserve_one(p);
+    if (fd < 0) return fd;
     struct file *f = NULL;
-    err = fs_open_at(p->cwd, path, mode, &f);
-    if (err)
-        return err;
-    if (!f)
-        return -EIO;
-
-    int fd = fd_install(p, f);
-    if (fd < 0) {
-        file_put(f);
-        return fd;
+    err = fs_open_flags(p->cwd, path, flags, &f);
+    if (!err && !f) err = -EIO;
+    if (!err) {
+        int result = fd_commit_one(p, fd, f);
+        if (result >= 0) return result;
+        err = result;
     }
-    return fd;
+    if (f) file_put(f);
+    int cancel[2] = {fd, -1};
+    fd_cancel_pair(p, cancel);
+    return err;
+}
+
+static int64_t sys_mutate(uint64_t addr, int remove)
+{
+    struct proc *p = proc_current();
+    char path[128];
+    if (!p || !p->aspace || !p->cwd) return -EINVAL;
+    int rc = copyinstr(p->aspace, path, addr, sizeof(path));
+    if (rc) return rc;
+    return remove ? fs_unlink_at(p->cwd, path) : fs_mkdir_at(p->cwd, path);
+}
+static int64_t sys_stat(uint64_t fd, uint64_t addr)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
+    struct file *f = fd_get(p, fd);
+    if (!f) return -EBADF;
+    struct stat_v1 st;
+    int rc = file_stat(f, &st);
+    file_put(f);
+    return rc ? rc : copyout(p->aspace, addr, &st, sizeof(st));
+}
+static int64_t sys_dents(uint64_t fd, uint64_t addr, uint64_t cap)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace || fd >= NOFILE) return -EBADF;
+    struct file *f = fd_get(p, fd);
+    if (!f) return -EBADF;
+    if (!cap) { file_put(f); return 0; }
+    size_t count = cap > PAGE_SIZE / sizeof(struct dirent_v1) ?
+        PAGE_SIZE / sizeof(struct dirent_v1) : cap;
+    int rc = uaccess_check(p->aspace, addr, count * sizeof(struct dirent_v1), U_WRITE);
+    if (rc) { file_put(f); return rc; }
+    struct dirent_v1 *rows = page_alloc();
+    if (!rows) { file_put(f); return -ENOMEM; }
+    ssize_t n = file_getdents(f, rows, count);
+    if (n > 0) {
+        rc = copyout(p->aspace, addr, rows, (size_t)n * sizeof(*rows));
+        if (rc) n = rc;
+    }
+    page_free(rows);
+    file_put(f);
+    return n;
+}
+static int64_t sys_fsstat(uint64_t addr)
+{
+    struct proc *p = proc_current();
+    if (!p || !p->aspace) return -EINVAL;
+    struct fsstat_v1 st;
+    fs_stats(&st);
+    return copyout(p->aspace, addr, &st, sizeof(st));
 }
 
 static int64_t sys_pipe(uint64_t user_fds)
@@ -341,12 +388,18 @@ void syscall_dispatch(struct trapframe *tf)
 #endif
         break;
     case SYS_MKDIR:
-        /* 15: mkdir - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = (uint64_t)sys_mutate(tf->a0, 0);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_UNLINK:
-        /* 16: unlink - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = (uint64_t)sys_mutate(tf->a0, 1);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_CHDIR:
 #ifdef B_C_FS_MOUNT
@@ -366,12 +419,18 @@ void syscall_dispatch(struct trapframe *tf)
 #endif
         break;
     case SYS_FSTAT:
-        /* 18: fstat - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = (uint64_t)sys_stat(tf->a0, tf->a1);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_GETDENTS:
-        /* 19: getdents - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = (uint64_t)sys_dents(tf->a0, tf->a1, tf->a2);
+#else
         tf->a0 = enosys;
+#endif
         break;
     case SYS_MEMINFO:
         tf->a0 = (uint64_t)sys_meminfo(tf->a0);
@@ -380,8 +439,11 @@ void syscall_dispatch(struct trapframe *tf)
         tf->a0 = (uint64_t)sys_ps(tf->a0, tf->a1);
         break;
     case SYS_FSSTAT:
-        /* 22: fsstat - TODO: v0.2 */
+#ifdef B_C_FS_MOUNT
+        tf->a0 = (uint64_t)sys_fsstat(tf->a0);
+#else
         tf->a0 = enosys;
+#endif
         break;
     default:
         /* Unknown syscall numbers also return -ENOSYS. */

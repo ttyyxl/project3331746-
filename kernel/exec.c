@@ -216,28 +216,28 @@ int proc_exec_path(uint64_t path_user, uint64_t argv_user)
     if (!p || !p->aspace) return -EINVAL;
     int err = copyinstr(p->aspace, path, path_user, sizeof(path));
     if (err) return err;
-    if (path[0] != '/') return -ENOTSUP;
-    struct file *f = fs_open(path, 0);
-    if (!f) return -ENOENT;
+    struct inode *ip = NULL;
+    err = fs_exec_open(p->cwd, path, &ip);
+    if (err) return err;
     mutex_lock(&elf_mutex);
     size_t n = 0;
     while (n < sizeof(elf_buffer)) {
         size_t chunk = sizeof(elf_buffer) - n;
         if (chunk > 4096) chunk = 4096;
-        int r = fs_pread(f, n, elf_buffer + n, chunk);
+        int r = fs_exec_pread(ip, elf_buffer + n, chunk, n);
         if (r < 0) { err = r; goto done; }
         if (!r) break;
         n += r;
     }
     if (n == sizeof(elf_buffer)) {
         unsigned char extra;
-        int r = fs_pread(f, n, &extra, 1);
+        int r = fs_exec_pread(ip, &extra, 1, n);
         if (r != 0) { err = r < 0 ? r : -EFBIG; goto done; }
     }
     err = proc_exec_image(elf_buffer, n, argv_user);
 done:
     mutex_unlock(&elf_mutex);
-    fs_close(f);
+    fs_exec_close(ip);
     return err;
 }
 

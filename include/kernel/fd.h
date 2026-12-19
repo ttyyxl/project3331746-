@@ -17,6 +17,8 @@ int fd_reserve_pair(struct proc *p, int out_fds[2]);
 void fd_cancel_pair(struct proc *p, const int fds[2]);
 int fd_publish_pair(struct proc *p, const int fds[2],
                     struct file *read_end, struct file *write_end);
+int fd_reserve_one(struct proc *p);
+int fd_commit_one(struct proc *p, int fd, struct file *f);
 int fd_dup(struct proc *p, int fd);
 int fd_close(struct proc *p, int fd);
 
