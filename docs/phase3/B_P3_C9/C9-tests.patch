@@ -1,0 +1,193 @@
+diff --git a/tests/p3_c9_counter.c b/tests/p3_c9_counter.c
+new file mode 100644
+--- /dev/null
++++ b/tests/p3_c9_counter.c
+@@ -0,0 +1,44 @@
++/* Test-only link wrappers. Production provider sources remain intact. */
++#include <kernel/block.h>
++#include <kernel/buf.h>
++#include <kernel/fs.h>
++#include <kernel/proc.h>
++#include <kernel/panic.h>
++#include <kernel/uart.h>
++extern uint64_t __real_block_successful_write_count(void);
++extern void __real_fs_stats(struct fsstat_v1 *);
++static uint64_t observed[256];
++static unsigned samples[256];
++uint64_t __wrap_block_successful_write_count(void)
++{
++    uint64_t value = __real_block_successful_write_count();
++#if C9_CASE == 2
++    value += (1ULL << 40);
++#endif
++    struct proc *p = proc_current();
++    if (p && p->pid > 0 && p->pid < 256) observed[p->pid] = value;
++    return value;
++}
++void __wrap_fs_stats(struct fsstat_v1 *out)
++{
++    struct proc *p = proc_current();
++    if (!p || p->pid <= 0 || p->pid >= 256) panic("C9 pid");
++    unsigned sample = ++samples[p->pid];
++#if C9_CASE == 1
++    if (sample == 2) buf_read_fail_block = FS_BITMAP_START;
++#endif
++    __real_fs_stats(out);
++#if C9_CASE == 1
++    if (sample == 2) {
++        buf_read_fail_block = 0;
++        for (unsigned i = 0; i < sizeof(*out); ++i)
++            if (((unsigned char *)out)[i]) panic("C9 partial failed snapshot");
++        uart_puts("C9 real metadata failure zero snapshot PASS\n");
++        return;
++    }
++#endif
++    (void)sample;
++    if (out->version != 1 || out->size != sizeof(*out) ||
++        out->raw_block_writes != observed[p->pid])
++        panic("C9 provider counter mismatch");
++}
+diff --git a/tests/p3_c9_guest.c b/tests/p3_c9_guest.c
+new file mode 100644
+--- /dev/null
++++ b/tests/p3_c9_guest.c
+@@ -0,0 +1,74 @@
++#include <ulib.h>
++#include <uapi/errno.h>
++#define CHECK(x) do { if (!(x)) { write(1, "C9_FSSTAT FAIL\n", 15); return __LINE__; } } while (0)
++static unsigned char data[513];
++static void decimal(uint64_t value)
++{
++    char digits[24]; unsigned n = 0;
++    do { digits[n++] = '0' + value % 10; value /= 10; } while (value);
++    while (n) write(1, &digits[--n], 1);
++}
++static int writer(const char *path)
++{
++    int fd = open(path, O_CREATE | O_TRUNC | O_RDWR);
++    CHECK(fd >= 0);
++    struct fsstat_v1 before, after;
++    for (unsigned i = 0; i < 8; ++i) {
++        CHECK(!fsstat(&before));
++        CHECK(write(fd, data, sizeof(data)) == sizeof(data));
++        CHECK(!fsstat(&after));
++        CHECK(after.raw_block_writes > before.raw_block_writes);
++        CHECK(after.committed_txns > before.committed_txns);
++        CHECK(!sleep(1));
++    }
++    struct stat_v1 st;
++    CHECK(!fstat(fd, &st) && st.size == 8 * sizeof(data));
++    CHECK(!close(fd));
++    fd = open(path, O_RDONLY);
++    CHECK(fd >= 0);
++    unsigned char back[513];
++    for (unsigned i = 0; i < 8; ++i) {
++        CHECK(read(fd, back, sizeof(back)) == sizeof(back));
++        for (unsigned j = 0; j < sizeof(back); ++j) CHECK(back[j] == data[j]);
++    }
++    CHECK(!close(fd));
++    return 0;
++}
++int main(void)
++{
++    struct fsstat_v1 before, after;
++    CHECK(!fsstat(&before));
++    CHECK(before.version == UAPI_VERSION && before.size == sizeof(before));
++#if C9_CASE == 1
++    unsigned char *bytes = (unsigned char *)&after;
++    for (unsigned i = 0; i < sizeof(after); ++i) bytes[i] = 0xa5;
++    CHECK(fsstat(&after) == -EIO);
++    for (unsigned i = 0; i < sizeof(after); ++i) CHECK(bytes[i] == 0xa5);
++    CHECK(!fsstat(&after) && after.version == UAPI_VERSION);
++    CHECK(after.raw_block_writes == before.raw_block_writes);
++    write(1, "C9 user EIO no-copyout recovery PASS\n", 36);
++#else
++#if C9_CASE == 2
++    CHECK(before.raw_block_writes >= (1ULL << 40));
++#endif
++    for (unsigned i = 0; i < sizeof(data); ++i) data[i] = i % 127;
++    pid_t child = fork();
++    CHECK(child >= 0);
++    if (!child) exit(writer("/work/child"));
++    CHECK(!writer("/work/parent"));
++    int status = -1;
++    CHECK(wait(&status) == child && status == 0);
++    CHECK(!fsstat(&after));
++    CHECK(after.raw_block_writes > before.raw_block_writes);
++    write(1, "C9 count before=", 16); decimal(before.raw_block_writes);
++    write(1, " after=", 7); decimal(after.raw_block_writes); write(1, "\n", 1);
++#if C9_CASE == 2
++    CHECK(after.raw_block_writes > (1ULL << 40));
++    write(1, "C9 user uint64 PASS\n", 20);
++#else
++    write(1, "C9 user concurrent writes PASS\n", 31);
++#endif
++#endif
++    write(1, "C9_FSSTAT PASS\n", 15);
++    return 0;
++}
+diff --git a/tools/p3_c9_regression.py b/tools/p3_c9_regression.py
+new file mode 100644
+--- /dev/null
++++ b/tools/p3_c9_regression.py
+@@ -0,0 +1,48 @@
++"""Run the offset-dependent EFBIG guest on a disposable VirtIO image."""
++import os
++from pathlib import Path
++import select
++import shutil
++import subprocess
++import sys
++import tempfile
++import time
++
++kernel, image = map(Path, sys.argv[1:])
++with tempfile.TemporaryDirectory() as tmp:
++    disk = Path(tmp) / "disk.img"
++    shutil.copyfile(image, disk)
++    cmd = ["qemu-system-riscv64", "-machine", "virt", "-bios", "default",
++           "-m", "128M", "-smp", "1", "-nographic", "-kernel", str(kernel),
++           "-global", "virtio-mmio.force-legacy=false", "-drive",
++           f"file={disk},if=none,format=raw,id=hd0", "-device",
++           "virtio-blk-device,drive=hd0"]
++    print("QEMU:", cmd, flush=True)
++    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
++                         stderr=subprocess.STDOUT)
++    def until(markers, seconds):
++        output = bytearray()
++        deadline = time.monotonic() + seconds
++        while not any(marker in output for marker in markers):
++            if time.monotonic() >= deadline:
++                raise RuntimeError("TIMEOUT")
++            if select.select([p.stdout], [], [], 0.1)[0]:
++                data = os.read(p.stdout.fileno(), 8192)
++                if not data:
++                    raise RuntimeError("QEMU exited")
++                output.extend(data)
++                sys.stdout.buffer.write(data)
++                sys.stdout.buffer.flush()
++        return output
++    try:
++        until([b"H2: starting scheduler"], 30)
++        time.sleep(1)
++        p.stdin.write(b"mkdir /work\nprobe\n")
++        p.stdin.flush()
++        result = until([b"C9_FSSTAT PASS", b"C9_FSSTAT FAIL"], 120)
++        if b"C9_FSSTAT PASS" not in result:
++            raise SystemExit(1)
++        print("\nC9_FSSTAT_REGRESSION: PASS", flush=True)
++    finally:
++        p.terminate()
++        p.wait(timeout=5)
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -290,3 +290,8 @@
+ 
+ clean:
+ 	rm -f $(KERNEL) $(BUILD)/kernel.map
++
++ifneq ($(C9_CASE),)
++CFLAGS += -DC9_CASE=$(C9_CASE) -Wl,--wrap=fs_stats -Wl,--wrap=block_successful_write_count
++SOURCES += tests/p3_c9_counter.c
++endif

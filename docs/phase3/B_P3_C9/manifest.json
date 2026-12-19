@@ -1,0 +1,32 @@
+{
+  "C": "89c56483d1db38b0357ae68229cceaaa51e1287e",
+  "B": "a85912ea27662dd66605358a2a9234ea2e1ba1d1",
+  "B_code": "485f8023ffb2ce32e223998ddaaea1ca40a15105",
+  "provider_sha256": {
+    "drivers/virtio_blk.c": "1cebd05a71fc022e9b8113f3a359426971c500f816ef1100b007577b0fba2074",
+    "include/kernel/block.h": "040c7d9f1a559c6676fafdd2d19d41281e68e5103c25f4c74b99a3aea710bb83",
+    "kernel/fs.c": "6ca8d9329a57af45d3acfc8e300218e811226433d80fe11efd1b118a0edc279d"
+  },
+  "cases": {
+    "0": {
+      "PASS": true,
+      "kernel_sha256": "2e7a76410ecb8b9707004e42672585e780414411247d7906d17905119f39095d",
+      "input_image_sha256": "22d0865fefb46048077c1a4f1b212da3c3e7e6cf41da3d64ac5ecc590cb36f09"
+    },
+    "1": {
+      "PASS": true,
+      "kernel_sha256": "2becdb74513b7cbe9e1b9f3903a5804939f530c45e985166480ee61e2f6a0d50",
+      "input_image_sha256": "0e964633c1bf29ac27486dd20362d89d802f6e43777ea58af81680946632cb6b"
+    },
+    "2": {
+      "PASS": true,
+      "kernel_sha256": "11889294510ccba4e6726beba17e5dcf767dae71594a69372f3551babf9a9a5d",
+      "input_image_sha256": "2e526abe6aa55c2c9691e3e47414eaeaf8a09a9bdd8dd7c4482cd9f26e40ca97"
+    },
+    "plain": {
+      "PASS": true,
+      "kernel_sha256": "70bd7cd14b8ba17301a53610fcd42b75ba3ec9e05e7349182ac65e7ce1f70d93",
+      "input_image_sha256": "22d0865fefb46048077c1a4f1b212da3c3e7e6cf41da3d64ac5ecc590cb36f09"
+    }
+  }
+}
