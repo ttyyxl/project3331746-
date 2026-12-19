@@ -1,5 +1,9 @@
 CROSS := riscv64-unknown-elf-
 CC := $(CROSS)gcc
+# 新工具链将 CSR 指令从基础 ISA 拆出，支持旧规范时保持 rv64ima 的原有语义。
+ifneq ($(shell $(CC) -misa-spec=2.2 -march=rv64ima -mabi=lp64 -x c -c /dev/null -o /dev/null 2>/dev/null && echo yes),)
+CC += -misa-spec=2.2
+endif
 
 MODE ?= normal
 VALID_MODES := h2-fork h2-fork-fault h2-user normal phase3 exec-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
@@ -191,7 +195,7 @@ SOURCES += tests/b_workload_probe.c
 endif
 endif
 ifeq ($(B_A_P4),1)
-B_TRACE_REV ?= $(shell git rev-parse HEAD)
+B_TRACE_REV ?= $(if $(wildcard .git),$(shell git rev-parse --verify HEAD 2>/dev/null || echo source-archive),source-archive)
 CFLAGS += -DB_A_P4 -DTEST_BLOCK_PAGING -DB_TRACE_REV='"$(B_TRACE_REV)"' -DCONFIG_BLOCK_TRACE
 # Global CONFIG_BLOCK_TRACE switch; boot identity/session output stays linked.
 P4_TRACE ?= 1
@@ -237,15 +241,9 @@ SOURCES += tests/init_loader.c
 endif
 endif
 
-# B consumes A's pinned provider without vendoring or editing A sources.
-# A full clone needs origin/feat/a-p3-user-bytes. Fail closed if unavailable.
+# 与 A 的 6deeb29 保持一致，直接编译当前源码树中的内存统计实现。
 ifneq ($(filter normal phase3 exec-probe,$(MODE)),)
-B_MM := $(BUILD)/b-mm
-SOURCES := $(subst mm/aspace.c,$(B_MM)/mm/aspace.c,$(SOURCES))
-CFLAGS := -DB_USER_BYTES -I$(B_MM)/include -Imm $(CFLAGS)
-HEADERS += $(B_MM)/include/kernel/mm.h
-$(B_MM)/mm/aspace.c $(B_MM)/include/kernel/mm.h &: tools/b_mm.py Makefile
-	python3 -B tools/b_mm.py $(B_MM)
+CFLAGS := -DB_USER_BYTES -Imm $(CFLAGS)
 endif
 
 .DEFAULT_GOAL := all

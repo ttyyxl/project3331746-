@@ -46,7 +46,7 @@ H2: user preemption PASS
 
 ## 四、归档与上传核对
 
-- H2-04C 归档目录：[H2_USER_PREEMPT](https://github.com/ttyyxl/project3331746-/tree/42b37f3f9f7378bdcdf0a373896f0e52f2b35563/docs/evidence/H2_USER_PREEMPT)，共 45 个文件，包含运行摘要、日志与哈希清单。
+- H2-04C 归档目录：[H2_USER_PREEMPT](../../evidence/history.md#e08)，共 45 个文件，包含运行摘要、日志与哈希清单。
 - [技术交接文档](../handoff/H2_USER_PREEMPT.md) 记录接口约定及复现方法。`.gitattributes` 增加本轮日志保护规则。
 - `git diff --cached --check` 通过。重新读取暂存区，核对 7 个源码文件及清单列出的证据哈希，确认交付范围共 54 个文件，新增 2121 行、删除 1 行。Python 缓存未纳入提交。
 - 推送前执行 `git fetch origin`，对比 `HEAD...origin/H2`，仅本地领先一个提交。执行 `git push origin H2`，GitHub 的 H2 从 `c2c0457` 更新至 `574f62d`。

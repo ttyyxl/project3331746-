@@ -399,3 +399,32 @@ struct trapframe *as_trapframe(struct aspace *as)
 {
     return as != NULL ? as->trapframe : NULL;
 }
+
+/* Walk allocated page-table pages instead of scanning the whole VA range. */
+static uint64_t count_user_bytes(pagetable_t table, unsigned level,
+                                 uint64_t base)
+{
+    uint64_t bytes = 0;
+    for (unsigned i = 0; i < 512; ++i) {
+        uint64_t entry = table[i];
+        if (!(entry & 1UL)) continue;
+        uint64_t va = base | ((uint64_t)i << (12 + 9 * level));
+        if (entry & (PT_R | PT_W | PT_X)) {
+            if ((entry & PT_U) && level == 0 &&
+                va >= AS_USER_MIN && va < AS_USER_END)
+                bytes += PAGE_SIZE;
+        } else {
+            if (level == 0)
+                panic("invalid page table depth during user statistics");
+            pagetable_t next =
+                (pagetable_t)(uintptr_t)((entry >> 10) << 12);
+            bytes += count_user_bytes(next, level - 1, va);
+        }
+    }
+    return bytes;
+}
+
+uint64_t as_user_bytes(const struct aspace *as)
+{
+    return as != NULL ? count_user_bytes(as->root, 2, 0) : 0;
+}

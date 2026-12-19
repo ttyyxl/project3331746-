@@ -20,7 +20,13 @@ LitheOS 是面向 RISC-V 64 的教学内核。在 QEMU virt 单 hart 上，用�
 
 ## 如何验证
 
-使用完整 Git 检出。仅下载 main 的源码压缩包会缺少构建依赖。按[复现步骤](docs/integration/experiments/README.md)准备两笔历史提交，编译并运行双启动测试。第一次启动在目录中创建文件并运行管道，第二次从同一镜像读回文件。成功时测试程序报告两次退出码均为 0。
+安装 RISC-V 裸机 GCC、QEMU virt 与 OpenSBI、Python 3、GNU Make 和 Bash，在源码根目录执行下列命令。只需当前源码树，支持仅克隆 main 或解压源码包。
+
+```bash
+bash tools/verify_main.sh
+```
+
+[复现步骤](docs/integration/experiments/README.md)包含所需工具和故障定位。第一次启动在目录中创建文件并运行管道，第二次从同一镜像读回文件。成功时测试程序报告两次退出码均为 0。
 
 历史断电实验采用 `model-ordered-512`。日志首次恢复通过 262/262，恢复途中再次中断通过 637/637。无日志对照通过 61/83，保留 22 个结构失败反例。模型不保证硬件 FLUSH。详见[独立审计](docs/evidence/ABC/A_ABC_FINAL_AUDIT/B411_INDEPENDENT_AUDIT/A独立审计结论.md)。
 

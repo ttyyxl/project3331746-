@@ -1,19 +1,15 @@
-"""Materialize A's exact user-byte provider in a private build directory."""
+"""为旧版独立测试复制当前源码树的内存接口和实现。"""
 from pathlib import Path
-import os
-import subprocess
+import shutil
 import sys
-
-REV = '6deeb29da54548536e368966bfc53fee7ceb0527'
 
 
 def prepare(out):
-    repo = os.environ.get('B_MM_REPO', Path(__file__).resolve().parents[1])
+    root = Path(__file__).resolve().parents[1]
     for source in ('include/kernel/mm.h', 'mm/aspace.c'):
-        data = subprocess.check_output(['git', 'show', REV + ':' + source], cwd=repo)
         target = out / source
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        shutil.copyfile(root / source, target)
 
 
 if __name__ == '__main__':

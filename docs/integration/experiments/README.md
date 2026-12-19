@@ -1,59 +1,35 @@
 # 联合实验与复现
 
-## 1. 准备历史依赖
+## 1. 准备本地环境
 
-在 Linux 的独立工作副本根目录使用 Bash、Git、GNU Make 4.3 或更新版本、Python 3、RISC-V 裸机 GCC 和带 OpenSBI 的 QEMU。下面的地址要求有原 GitHub 仓库读权限。若比赛仓库已包含两笔对象，可跳过 fetch。实际构建不需要切换分支。
+在 Linux 安装 Bash、GNU Make 4.3 或更新版本、Python 3、RISC-V 裸机 GCC 与配套 binutils、带 OpenSBI 的 QEMU。使用可写的源码目录和临时目录。内核、用户程序、探针和镜像均从当前源码生成。默认验证无需网络、旧分支、Git 凭据或已有镜像。
+
+```bash
+bash tools/verify_main.sh
+```
+
+[验证脚本](../../../tools/verify_main.sh)遇错即停，并在第一行打印新的临时目录。GCC 14.2 的默认 ISA 设置会对部分 CSR 指令报错，构建时自动探测编译器对 `-misa-spec=2.2` 的支持。若 QEMU 报找不到 BIOS，请检查固件目录中的 `opensbi-riscv64-generic-fw_dynamic.bin`。解包安装的 QEMU 可能需要通过包装命令增加 `-L 固件目录`。
+
+## 2. 构建和来源核对
+
+脚本分别构建 Shell、runtime 工作负载及各自的 trace 开关组合。每组单独清理并检查 init.elf 和 kernel.elf。只需编译一组时可执行以下命令。
 
 ```bash
 set -eu
-src=https://github.com/ttyyxl/project3331746-.git
-git fetch "$src" refs/heads/feat/a-p3-user-bytes refs/heads/dev-B-phase4
-git cat-file -e 6deeb29da54548536e368966bfc53fee7ceb0527:mm/aspace.c
-git cat-file -e 42b37f3f9f7378bdcdf0a373896f0e52f2b35563:tests/b49_user_probe.c
-export B_MM_REPO="$PWD"
+make MODE=phase3 B_A_P4=1 B_FS_V1=1 B_P4_INTEGRATED=1 B_P4_SHELL=1 P4_TRACE=1 clean
+make MODE=phase3 B_A_P4=1 B_FS_V1=1 B_P4_INTEGRATED=1 B_P4_SHELL=1 P4_TRACE=1 all
 ```
 
-[内存准备工具](../../../tools/b_mm.py)从第一笔提取 mm.h 和 aspace.c。第二笔用于用户态探针。比赛移交前应在独立检出运行上述对象检查。只推送 main 不能保证携带其他分支历史。
+| 本地输入 | 历史来源 | 用途 |
+|---|---|---|
+| [mm.h](../../../include/kernel/mm.h)、[aspace.c](../../../mm/aspace.c) | A `6deeb29da54548536e368966bfc53fee7ceb0527` | 直接编译原受测实现，按页统计用户映射字节 |
+| [b49_user_probe.c](../../../tests/b49_user_probe.c) | B `42b37f3f9f7378bdcdf0a373896f0e52f2b35563` | 直接使用已在主树中的探针 |
 
-## 2. 内核构建
-
-在同一个 Bash 终端执行。GCC 14.2 默认汇编配置在 rv64ima 下拒绝部分 CSR 指令，以下命令用 ISA 2.2 兼容配置。无需改动 Makefile。
-
-```bash
-set -eu
-for mode in B_P4_SHELL=1 B_WORKLOAD=runtime; do
-  for trace in 0 1; do
-    args=(MODE=phase3 B_A_P4=1 B_FS_V1=1 B_P4_INTEGRATED=1 "$mode"
-          P4_TRACE="$trace" B_TRACE_REV="$(git rev-parse HEAD)"
-          "CC=riscv64-unknown-elf-gcc -misa-spec=2.2")
-    make "${args[@]}" clean
-    make -B "${args[@]}" all
-  done
-done
-```
+以上提交号仅用于溯源。可在根目录运行 `sha256sum -c docs/contracts/build-inputs.sha256` 核对三份输入。Git 检出默认以 HEAD 标记 trace，未提交改动不包含在该标记中。无 Git 信息时使用 `source-archive`，正式归档时应另记实际源码版本及校验值。历史分支对照脚本仍要求相应旧版本，不属于本页默认验证流程。
 
 ## 3. 双启动演示
 
-以下脚本生成新的临时镜像，使用开启 trace 的 Shell。QEMU 需要能定位 opensbi-riscv64-generic-fw_dynamic.bin。云端解包安装的 QEMU 通过包装命令追加 `-L` 和固件目录，系统安装通常使用默认搜索路径。
-
-```bash
-set -eu
-out=$(mktemp -d)
-echo "$out"
-cc="riscv64-unknown-elf-gcc -misa-spec=2.2"
-make -C user OUT="$out/user" CC="$cc" all check-programs
-git show 42b37f3f9f7378bdcdf0a373896f0e52f2b35563:tests/b49_user_probe.c > "$out/probe.c"
-$cc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 \
-  -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pie \
-  -Wall -Wextra -Werror -Iinclude -Iuser/include -nostdlib -nostartfiles \
-  -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user/user.ld \
-  user/crt0.S "$out/probe.c" user/syscall.c -o "$out/user/bin/bprobe"
-python3 -B tools/b_p4_image.py --programs "$out/user/bin" --mkfs tools/mkfs/mkfs.py --out "$out/shell.img" --probe
-python3 -B tests/b49_shell.py --kernel build/phase3-v1-a-p4-shell/kernel.elf \
-  --image "$out/shell.img" --out "$out/result" --fsck tools/fsck/main.py
-```
-
-在 `5922ba0` 上用 GCC 14.2.0 与 QEMU 10.0.13 验证。四组内核均构建成功。第一次启动观测到 `B49_RELATIVE_OK` 和 `B49_USER_PASS`，第二次从同盘验证文件内容。两次退出码均为 0，fsck 通过。检查 `$out/result/first/serial.log` 和 `$out/result/reboot/serial.log`。实际交互见[测试脚本](../../../tests/b49_shell.py)。
+脚本在临时目录生成新镜像，运行开启 trace 的 Shell。[测试脚本](../../../tests/b49_shell.py)首次启动执行目录创建、相对路径、管道、重定向、fsstat 和用户态探针，第二次读回同一磁盘的文件。预期标记依次包括 `B49_USER_PASS`、`B49_REBOOT_PASS`。最终检查两次 QEMU 退出码和 fsck 结果。查看临时目录下的 `result/first/serial.log`、`result/reboot/serial.log` 和 `result/fsck.json`。
 
 ## 4. 历史断电矩阵
 
