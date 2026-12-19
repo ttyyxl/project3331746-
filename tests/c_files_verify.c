@@ -9,6 +9,51 @@
 extern const unsigned char init_elf_start[], init_elf_end[];
 static struct file *slots[128];
 static unsigned char data[FS_MAX_BYTES];
+static void metadata_check(void) {
+    struct fsstat_v1 before, after;
+    struct file *f, *g;
+    fs_stats(&before);
+    buf_read_fail_block = FS_DATA_START;
+    CHECK(fs_open_flags(0, "/bin", O_CREATE | O_RDWR, &g) == -EIO && !g);
+    buf_read_fail_block = 0;
+    buf_bwrite_force_fail = 1;
+    CHECK(fs_open_flags(0, "/fault", O_CREATE | O_RDWR, &g) == -EIO && !g);
+    buf_bwrite_force_fail = 0;
+    CHECK(fs_open_flags(0, "/fault", O_RDONLY, &g) == -ENOENT && !g);
+    CHECK(!fs_open_flags(0, "/fault", O_CREATE | O_RDWR, &f));
+    struct fsstat_v1 start;
+    fs_stats(&start);
+    buf_read_fail_block = FS_BITMAP_START;
+    CHECK(file_write(f, "abc", 3) == -EIO);
+    fs_stats(&after);
+    CHECK(!after.version);
+    buf_read_fail_block = FS_INODE_START + f->ip->ino / 8;
+    CHECK(file_write(f, "abc", 3) == -EIO);
+    CHECK(!f->offset && !f->ip->disk_inode.size && !f->ip->disk_inode.direct[0]);
+    buf_read_fail_block = 0;
+    fs_stats(&after);
+    CHECK(after.free_data_blocks == start.free_data_blocks);
+    CHECK(after.raw_block_writes == start.raw_block_writes);
+    CHECK(after.committed_txns == start.committed_txns);
+    CHECK(after.aborted_txns == start.aborted_txns + 2);
+    CHECK(file_write(f, "abc", 3) == 3);
+    buf_read_fail_block = FS_INODE_START + f->ip->ino / 8;
+    CHECK(fs_open_flags(0, "/fault", O_RDWR | O_TRUNC, &g) == -EIO && !g);
+    buf_read_fail_block = 0;
+    CHECK(f->offset == 3 && f->ip->disk_inode.size == 3);
+    file_put(f);
+    buf_read_fail_block = FS_BITMAP_START;
+    CHECK(fs_unlink("/fault") == -EIO);
+    buf_read_fail_block = 0;
+    CHECK(!fs_open_flags(0, "/fault", O_RDONLY, &f));
+    CHECK(file_read(f, data, 3) == 3 && data[0] == 'a' && data[1] == 'b' && data[2] == 'c');
+    file_put(f);
+    CHECK(!fs_unlink("/fault"));
+    fs_stats(&after);
+    CHECK(before.free_data_blocks == after.free_data_blocks && before.free_inodes == after.free_inodes);
+    uart_puts("C7: metadata rollback PASS\n");
+}
+
 
 static void pipe_check(void) {
     uint64_t pages = page_free_count();
@@ -140,6 +185,7 @@ _Noreturn void c_files_verify(void) {
         CHECK(!fs_mkdir_at(cwd, "sub"));
         CHECK(fs_unlink_at(cwd, "sub") == -EISDIR);
         CHECK(!fs_unlink("/bin/sub"));
+        metadata_check();
         uart_puts("C5: chunked ELF and stats PASS\n");
         uart_puts("C5: directory pagination truncate and reclaim PASS\n");
     }

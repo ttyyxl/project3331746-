@@ -67,6 +67,8 @@ for boot, expected in enumerate([
         res = subprocess.run(cmd, stdout=stream, stderr=subprocess.STDOUT, timeout=40)
     (out / f'boot{boot}.status').write_text(str(res.returncode))
     text = log.read_text()
+    if boot == 2 and "C7: metadata rollback PASS" not in text:
+        raise SystemExit(f"元数据回滚未通过，检查 {log}")
     expected.append('pipe EOF EPIPE partial allocation rollback')
     if res.returncode or 'panic' in text.lower() or any(
             f'C5: {mark} PASS' not in text for mark in expected):
