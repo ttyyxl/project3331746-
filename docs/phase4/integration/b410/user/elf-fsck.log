@@ -1,0 +1,5 @@
+["/usr/bin/python3", "-B", "/tmp/b410-final/tree/tools/fsck/main.py", "--image", "/tmp/b410-user-final/elf-run.img", "--json", "/tmp/b410-user-final/elf-fsck.json"]
+Status: STRUCTURAL_OK
+Report: /tmp/b410-user-final/elf-fsck.json
+
+exit_code=0

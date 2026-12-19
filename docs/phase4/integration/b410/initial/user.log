@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b410_check.py", line 102, in <module>
+    main()
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b410_check.py", line 55, in main
+    run(flags+["-nostdlib","-nostartfiles","-static","-no-pie","-Wl,--build-id=none",
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b47_verify.py", line 35, in run
+    raise RuntimeError(f"command failed ({rc}): {log}")
+RuntimeError: command failed (1): /tmp/b410-user/elf-build.log

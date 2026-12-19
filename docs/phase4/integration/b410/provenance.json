@@ -1,0 +1,231 @@
+{
+  "pins": {
+    "A": "663e14d08fb90a5fa0d6922ddd0ae687de03b81d",
+    "B": "387bded94a681ddaf5fb3ecb75c7fe6d95341391",
+    "C": "89c56483d1db38b0357ae68229cceaaa51e1287e"
+  },
+  "production_sources": {
+    "drivers/virtio_blk.c": {
+      "owner": "A",
+      "sha256": "25100f21326ac27b5ca756dd421fd4038f1ae5b8d71100aee3669f669d612c87"
+    },
+    "drivers/virtio_internal.h": {
+      "owner": "A",
+      "sha256": "86c20d4134a95a832cf14f5774ab270d33673bfe0a931094add8ba563f809152"
+    },
+    "drivers/boot_config.c": {
+      "owner": "A",
+      "sha256": "f5f5e55c15dd8ec4cab88e94f259c05f40dea8e8217c9ab0d5b9fcf4ba82ade5"
+    },
+    "drivers/trace.c": {
+      "owner": "A",
+      "sha256": "edfac1583102c4e7a24d320b1c0bbbb0fcdb9f50e569fcea974c1139529c4580"
+    },
+    "drivers/trace_codec.c": {
+      "owner": "A",
+      "sha256": "eb73da1ed3fe4d79641570941efab60abf51d9a7ec83083c174845de67ffaa6a"
+    },
+    "include/kernel/block.h": {
+      "owner": "A",
+      "sha256": "040c7d9f1a559c6676fafdd2d19d41281e68e5103c25f4c74b99a3aea710bb83"
+    },
+    "include/kernel/boot_config.h": {
+      "owner": "A",
+      "sha256": "30d9f5adb6662d68705225a62f7bfe4583ffd428c269703f58a7826d8bc1a422"
+    },
+    "include/kernel/boot_gate.h": {
+      "owner": "A",
+      "sha256": "a90de72213a0be57df7db3be2497e5cd16b3ad29e62f3b2fc35f944e72e7ef13"
+    },
+    "include/kernel/trace.h": {
+      "owner": "A",
+      "sha256": "897aae6306003562b48ba532872d47095bda9dab7c0a13476c94cb0c03978276"
+    },
+    "include/kernel/trace_codec.h": {
+      "owner": "A",
+      "sha256": "b4c42bad3709e1f5267561a2fa58770d03a26b0cd7968b647e27b9f8638bc2fd"
+    },
+    "kernel/boot_gate.c": {
+      "owner": "A",
+      "sha256": "e0ec2e9935d988277998538411938f7b87d660d53c56862019601f959e23b632"
+    },
+    "kernel/fs.c": {
+      "owner": "C",
+      "sha256": "6ca8d9329a57af45d3acfc8e300218e811226433d80fe11efd1b118a0edc279d"
+    },
+    "kernel/journal.c": {
+      "owner": "C",
+      "sha256": "529e618a9bb3f7f01195e6dcbe4efd92c3eaaa899ee60a7514c9d1d213f23193"
+    },
+    "kernel/console.c": {
+      "owner": "C",
+      "sha256": "46db8073d82474aa12fc09f2237bfda52943b0d2329153f8f0e952fea2607058"
+    },
+    "kernel/uart_rx.c": {
+      "owner": "C",
+      "sha256": "5774e9cc3280ad17076280ae11931d4600bf2770cb8ed04ba833011f47b8d103"
+    },
+    "kernel/buf.c": {
+      "owner": "C",
+      "sha256": "b179f79c6faf3325bdbd7d665f8f2b8d79783fbdbbeb77cdac6bb035739e9fbc"
+    },
+    "include/kernel/fs.h": {
+      "owner": "C",
+      "sha256": "874c101ecf60460f4d4da3f813e39583b1ce5a226f64097939e370370fdefa2f"
+    },
+    "include/kernel/journal.h": {
+      "owner": "C",
+      "sha256": "181b33e0ec811d3aa6395fe259e0060b8f0159d37f5962c34e3914f7aa1455a6"
+    },
+    "include/kernel/console.h": {
+      "owner": "C",
+      "sha256": "c26b3783e66049d9c38e7a1e1b9f5224a477c27a0e64faca52ad4912dc68b7da"
+    },
+    "include/kernel/uart_rx.h": {
+      "owner": "C",
+      "sha256": "fd7e0b382a80320179809cc17273fa49aa207d2283c0f43e3123fee8a15f56dd"
+    },
+    "include/kernel/buf.h": {
+      "owner": "C",
+      "sha256": "e1c023891eb993b2554efa1eb4bbd6b75d0ed4561850a980dcb2a3c55aa8fbee"
+    },
+    "include/shared/fs_disk.h": {
+      "owner": "C",
+      "sha256": "a0642517fc0c9fea287ed52930642ecd1b9e84face5a7dce9c5b092c1dae884e"
+    },
+    "arch/riscv/kernel_irq.c": {
+      "owner": "C",
+      "sha256": "5e72a0a6eda2b9df0e52f5062c659129f374a0c3ecc6fd972099a7281cfa9560"
+    },
+    "arch/riscv/proc_user_trap.c": {
+      "owner": "C",
+      "sha256": "e576a9bdf0c5a657a37274de1004748a19e9728f21325079dcf6e1d96b72c5b4"
+    },
+    "arch/riscv/user_return.c": {
+      "owner": "C",
+      "sha256": "be8e57800e999e3e63f80a401e9ad6c65a3d7c05d7071f16ebbfff09a0c501e8"
+    },
+    "tools/mkfs/mkfs.py": {
+      "owner": "C",
+      "sha256": "138183507bcd59ac44348fc6e71381d6aa76e9ff5942adeb12ed6648a1cadf48"
+    },
+    "Makefile": {
+      "owner": "B",
+      "sha256": "b22452b0d6e83dc4a07473727102817946deccd860bda7a3935c8ee728e65f22"
+    },
+    "kernel/main.c": {
+      "owner": "B",
+      "sha256": "5e12dbcf979bc7b1e4a0d0a1f8548abec2c74f6a6a9ede73f595a3450e0279ad"
+    },
+    "kernel/boot_p4.c": {
+      "owner": "B",
+      "sha256": "5fdb81d1c17da6ca82a7dabacae8dbde8c3f027aa55c9d21dd38b0f9d8b81f02"
+    },
+    "kernel/boot_p4.h": {
+      "owner": "B",
+      "sha256": "8e843069399a1326433b263c8b3d6da1be7d7c45cb3f744a37571266b4d8aa61"
+    },
+    "kernel/fd.c": {
+      "owner": "B",
+      "sha256": "53553ab22a9e7ecf5473432476632f84040473633224c08d0cabcbcbdc8336f7"
+    },
+    "include/kernel/fd.h": {
+      "owner": "B",
+      "sha256": "35d5a4e13c41b183ff2b5d84ebc846c0babfe804540711f4f62980be35f5cb7e"
+    },
+    "kernel/syscall.c": {
+      "owner": "B",
+      "sha256": "03ad1efeeffbfad1da88567aa1bc55b64cc64c2253f339b142f2590b3b7cdb6a"
+    },
+    "tools/b_p4_image.py": {
+      "owner": "B",
+      "sha256": "d63d4a70fbc7a823f67d8c850d5062be2c615c239796272d6479b317acf5dedc"
+    },
+    "tools/crash/core.py": {
+      "owner": "B",
+      "sha256": "5bdf9b36a8ccafcc2b7167e2faddfa556315c951cf13f9b4ef99109a7f645812"
+    },
+    "tools/crash/batch.py": {
+      "owner": "B",
+      "sha256": "6cc5b6cf0b093ef86bbef7dbdf5ac3b517cf715cbd24a8055351084ad8e2eab3"
+    },
+    "tools/crash/suite.py": {
+      "owner": "B",
+      "sha256": "c19499b6ba8475467325fc1bcadc65cd360545a897c4244acecc00707ea17437"
+    },
+    "user/user.ld": {
+      "owner": "B",
+      "sha256": "f77de682d470a2fde59741de58d5081505c5adcff7bebdaee73fef5163a343b4"
+    },
+    "tests/b49_user_probe.c": {
+      "owner": "B",
+      "sha256": "eaf53f5b1227de98158f564c94723c0a0a736fcc764e43410ff6397dcc231519"
+    },
+    "tools/fsck/bitmap.py": {
+      "owner": "A",
+      "sha256": "d201867612607491b807bd8c8cc7681dbb2297832e74e3f3a1c1cdbe72a7c94c"
+    },
+    "tools/fsck/content.py": {
+      "owner": "A",
+      "sha256": "f14671baa2be35e9c546de8f608952c88ec7a7473c69ae88d52b816d0b29d20f"
+    },
+    "tools/fsck/dirents.py": {
+      "owner": "A",
+      "sha256": "bec2e15a1050847f61b749a763ab63a828f80150de27f7cef786417da11a1476"
+    },
+    "tools/fsck/expect.py": {
+      "owner": "A",
+      "sha256": "3f0d37ec695d657ec8b2ff9391f678bc78e529aec5a2dcba9b0913ed47be2115"
+    },
+    "tools/fsck/inode.py": {
+      "owner": "A",
+      "sha256": "14c2ac4f3d85576fe295e7a6dc391b1c549a5f23b8300678a149eb81fc63677a"
+    },
+    "tools/fsck/journal.py": {
+      "owner": "A",
+      "sha256": "b2f98d562b8f78be8fe033da12850810ae048d3bae25b9d7f6ed06fad2d9b8ae"
+    },
+    "tools/fsck/links.py": {
+      "owner": "A",
+      "sha256": "c1b8479d5cf032fb739953a3ed36d6a71f85916eac7616e4174763082201ba46"
+    },
+    "tools/fsck/main.py": {
+      "owner": "A",
+      "sha256": "63f58536d831d157e216dbb03a3b91354e1bb32085b05bd9cb7fa735f0c4ae7f"
+    },
+    "tools/fsck/ownership.py": {
+      "owner": "A",
+      "sha256": "b73a8aa72e83d0bbb16373199337850a3a588eb1319e948d46de1f352df1707f"
+    },
+    "tools/fsck/superblock.py": {
+      "owner": "A",
+      "sha256": "a73e17ddd8140d41f903901ca47107292d68f9206502861fa5f03cf27a975bdf"
+    },
+    "tools/fsck/tree.py": {
+      "owner": "A",
+      "sha256": "e1033a1cfc2ba4b3447746ff03d10b1037dbfceee7489ce46b7f6537c7f7dfa1"
+    }
+  },
+  "b_tests": {
+    "tests/b410.mk": "3ba2fa268a7ed0d9617ca12bcdeef73a3068b3b32a229852e322f2a73bfaa55f",
+    "tests/b410_build.py": "c80cad5a4f3c4f46b3d2ea4abe55a9d6cf12cf23e57decd7ed475f44142dc893",
+    "tests/b410_capacity_user.c": "0a1ec71eee1216a1b97cc042c9f086f0f38d08d3ba0c5cc5e4313eb66800d62b",
+    "tests/b410_check.py": "6d75eada1543f4f1a181a1280a07e99272c1001902feb19b6623acc2c9a553de",
+    "tests/b410_elf.S": "4c735209190bf184044e999e8df975bf423671f557f2c818521c142f72bb7f07",
+    "tests/b410_fsstat.c": "ea7689102794758c6503d703aca7c1319a87721ca9dfb0259dcc246bbee3f011",
+    "tests/b410_stats_user.c": "17a61fca8bc71e416cadd50cd678fe47f1c7ab062a54c6bfd84bddd924ae4065"
+  },
+  "normal_artifacts": {
+    "base.img": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa",
+    "shell.img": "a8ba2d18d5d99a4e57eee12fd94627efba09ff24c0946bf7eb9777f91b02669d",
+    "tree/build/phase3-v1-a-p4-shell/kernel.elf": "ff51dd3a7e162f4fcd77cca8f3a600a58706b07ba2bf7f409c247fe17ebcce87",
+    "tree/build/phase3-v1-workload-runtime-a-p4/kernel.elf": "685e6b407dedbc7b14c23cd0793d9cdef889402f86f2e4e9cbd5f7a8413b32e7"
+  },
+  "user_artifacts": {
+    "bin/bprobe": "40343dbf3ba30683a1aba95a7227d0bb532752737fa0389e02f722f5b8c2f2fa",
+    "stats.img": "d42b6c0195d892ae6a27139d70bdc9acca7c91b7299349ef324a559653ac46ef",
+    "elf.img": "1251fa565b8f113324c4b4fd0f9a737f2c43379457acb50214bdda3cd441466d",
+    "capacity/disk.img": "67be47ef3684a21801b7191651fa603486f9c0b918df0dc008c31232121c23f7"
+  },
+  "wrapped_kernel_sha256": "e9902061731c892c431418b60ca9c97b0ccbff1d94333132844306b4514d1d4c"
+}

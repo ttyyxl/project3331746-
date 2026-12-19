@@ -1,0 +1,7 @@
+["/usr/bin/python3", "-B", "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tools/b_p4_image.py", "--programs", "/tmp/b410-user-final/bin", "--mkfs", "/tmp/b410-final/tree/tools/mkfs/mkfs.py", "--out", "/tmp/b410-user-final/stats.img", "--probe"]
+Created 16MB base.img
+Formatted base.img with Root directory and Bitmap.
+Image SHA256: 66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa
+image_sha256 d42b6c0195d892ae6a27139d70bdc9acca7c91b7299349ef324a559653ac46ef
+
+exit_code=0

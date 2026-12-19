@@ -1,0 +1,5 @@
+["riscv64-unknown-elf-gcc", "-march=rv64ima", "-mabi=lp64", "-mcmodel=medany", "-msmall-data-limit=0", "-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-pie", "-Wall", "-Wextra", "-Werror", "-I/tmp/b410-final/tree/include", "-I/tmp/b410-final/tree/user/include", "-nostdlib", "-nostartfiles", "-static", "-no-pie", "-Wl,--build-id=none", "-Wl,-Ttext=0x1000", "-Wl,--oformat=binary", "/tmp/b410-final/tree/tests/b410_elf.S", "-o", "/tmp/b410-user/elf-code.bin"]
+/usr/lib/riscv64-unknown-elf/bin/ld: error: cannot change output format whilst linking RISC-V binaries
+collect2: error: ld returned 1 exit status
+
+exit_code=1
