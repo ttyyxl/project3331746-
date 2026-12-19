@@ -119,8 +119,23 @@ static int dir_size_valid(uint32_t size) {
 // 初始化文件系统：先校验磁盘格式，再加载根目录。
 // 校验顺序：超级块 magic -> 布局参数 -> CRC32 -> 根 inode 类型 -> 根目录块内容。
 // 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败。
+static int mount_started;
+
+int fs_set_policy(enum fs_policy policy) {
+    if (mount_started || proc_current() || journal_active()) return -EBUSY;
+    if (policy != FS_LOG && policy != FS_NO_LOG) return -EINVAL;
+    journal_set_direct(policy == FS_NO_LOG);
+    return 0;
+}
+
+int fs_mount(void) {
+    if (mount_started) return -EBUSY;
+    return fs_init();
+}
+
 int fs_init(void) {
     if (proc_current() || journal_active()) return -EBUSY;
+    mount_started = 1;
     mutex_init(&fs_lock, "fs");
     for (int i = 0; i < MAX_INODES; i++) {
         inode_table[i].valid = 0;
@@ -917,6 +932,7 @@ static int fs_write_locked(struct inode *ip, uint64_t offset, void *src, uint32_
 // ---------------- 文件对象接口（供 B 的 FD 层与 exec 使用） ----------------
 // file_alloc 得到的是空对象（ip=0）；这组接口补齐
 // "路径 -> 打开的文件 -> 带位移读写 -> 关闭回收" 的完整生命周期。
+#ifndef B_FS_V1
 static struct file* fs_open_locked(char *path, int writable) {
     char name[28];
     struct inode *ip = namei_at_locked(0, path, 0, name);
@@ -934,6 +950,7 @@ static struct file* fs_open_locked(char *path, int writable) {
     f->writable = writable ? 1 : 0;
     return f;
 }
+#endif
 
 void fs_close(struct file *f) {
     file_put(f);                         // ref->0 时自动 inode_put(f->ip)
@@ -954,11 +971,13 @@ static int fs_fwrite_locked(struct file *f, void *src, uint32_t n) {
     return r;
 }
 
+#ifndef B_FS_V1
 int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n) {
     if (!f || !f->readable) return -EBADF;
     if (f->type == FILE_TYPE_DIR) return -EISDIR;
     return fs_read(f->ip, offset, dst, n);   // 不推进 f->offset
 }
+#endif
 
 int fs_isdir(struct inode *ip) {
     return ip && ip->disk_inode.type == 2;
@@ -1102,7 +1121,13 @@ static void copy_inodes(struct inode *to, const struct inode *from) {
 }
 
 static int start_change(void) {
-#ifdef FS_OP_VERIFY
+#if defined(B_FS_V1) && defined(B_WORKLOAD)
+    /* B 的固定单进程工作负载在系统调用分发期间提供操作号。 */
+    extern uint64_t b_active_op(void);
+    uint64_t op = b_active_op();
+    if (!op) return -EINVAL;
+    int rc = journal_begin(op);
+#elif defined(FS_OP_VERIFY)
     extern uint64_t fs_verify_op_id(void);
     int rc = journal_begin(fs_verify_op_id());
 #else
@@ -1133,6 +1158,7 @@ static struct inode *create_tx_locked(char *path, uint16_t type) {
     return finish_change(ip ? 0 : -EINVAL) ? 0 : ip;
 }
 
+#ifndef B_FS_V1
 int fs_mkdir(char *path) {
     fs_enter();
     int rc = start_change();
@@ -1140,7 +1166,9 @@ int fs_mkdir(char *path) {
     fs_leave();
     return rc;
 }
+#endif
 
+#ifndef B_FS_V1
 int fs_unlink(char *path) {
     fs_enter();
     int rc = start_change();
@@ -1148,6 +1176,7 @@ int fs_unlink(char *path) {
     fs_leave();
     return rc;
 }
+#endif
 
 static int write_tx_locked(struct inode *ip, uint64_t offset, void *src, uint32_t n) {
     if (!ip || !src) return -EINVAL;
@@ -1186,12 +1215,14 @@ int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n) {
     return result;
 }
 
+#ifndef B_FS_V1
 struct file* fs_open(char *path, int writable) {
     fs_enter();
     struct file* result = fs_open_locked(path, writable);
     fs_leave();
     return result;
 }
+#endif
 
 struct file* fs_open_create(char *path, int writable) {
     struct file *f;
@@ -1521,3 +1552,18 @@ void fs_stats(struct fsstat_v1 *out) {
                    &out->replayed_blocks, &out->raw_block_writes);
     fs_leave();
 }
+
+#ifdef B_FS_V1
+int fs_open(struct inode *cwd, const char *path, uint32_t flags, struct file **out) {
+    return fs_open_flags(cwd, path, flags, out);
+}
+int fs_mkdir(struct inode *cwd, const char *path) {
+    return fs_mkdir_at(cwd, path);
+}
+int fs_unlink(struct inode *cwd, const char *path) {
+    return fs_unlink_at(cwd, path);
+}
+ssize_t fs_pread(struct inode *ip, void *dst, size_t n, uint64_t offset) {
+    return fs_exec_pread(ip, dst, n, offset);
+}
+#endif

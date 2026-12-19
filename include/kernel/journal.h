@@ -4,6 +4,7 @@
 
 /* C 内部适配层。仅挂载时恢复，事务覆盖整个文件系统修改。 */
 void journal_counts(uint64_t *, uint64_t *, uint64_t *, uint64_t *);
+void journal_set_direct(int enabled);
 int journal_replay(void);
 int journal_begin(uint64_t op_id);
 int journal_commit(void);

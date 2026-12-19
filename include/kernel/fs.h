@@ -58,6 +58,10 @@ struct file {
 
 // ================= 函数接口声明 =================
 
+/* 单次启动配置。默认启用日志，策略只能在首次挂载前选择。 */
+enum fs_policy { FS_LOG = 0, FS_NO_LOG = 1 };
+int fs_set_policy(enum fs_policy policy);
+int fs_mount(void);
 int fs_init(void);   // 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败
 /* 
  * 返回根目录 inode 的借用指针 (Refcnt 不增加)。
@@ -115,8 +119,16 @@ int fs_bitmap_test(uint32_t bno);
 
 // 目录操作
 int dir_link(struct inode *dp, char *name, uint32_t ino);
+#ifdef B_FS_V1
+int fs_mkdir(struct inode *, const char *);
+#else
 int fs_mkdir(char *path);    // 创建目录（含 "." / ".."），失败返回 -E*
+#endif
+#ifdef B_FS_V1
+int fs_unlink(struct inode *, const char *);
+#else
 int fs_unlink(char *path);   // 删除文件或空目录，失败返回 -E*
+#endif
 
 /*
  * 遍历目录 dp 的所有有效目录项，对每项调用 cb(name, ino, ctx)。
@@ -133,12 +145,20 @@ int fs_dir_foreach(struct inode *dp,
 int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
 int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
 // 文件对象接口（供 B 的 FD 表 / exec 读盘使用）
+#ifdef B_FS_V1
+int fs_open(struct inode *, const char *, uint32_t, struct file **);
+#else
 struct file* fs_open(char *path, int writable);   // 打开已存在文件，成功返回 file*(ref=1)；拒目录/不存在路径
+#endif
 struct file* fs_open_create(char *path, int writable); // 带 O_CREAT：不存在则创建普通文件再打开；仅普通文件
 void fs_close(struct file *f);                    // 关闭：file_put，ref 归零时自动 inode_put
 int fs_fread(struct file *f, void *dst, uint32_t n);  // 用 f->offset 读并推进
 int fs_fwrite(struct file *f, void *src, uint32_t n); // 用 f->offset 写并推进
+#ifdef B_FS_V1
+ssize_t fs_pread(struct inode *, void *, size_t, uint64_t);
+#else
 int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n); // 定点读，不动 f->offset（exec 回头读 ELF 头用）
+#endif
 int fs_isdir(struct inode *ip);                   // B 的 chdir 判目录用，避免跨模块直读 disk_inode
 // ===============================================
 #endif

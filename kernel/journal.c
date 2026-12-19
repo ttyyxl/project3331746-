@@ -149,6 +149,11 @@ static int validate(void) {
 }
 
 static uint64_t commits, aborts, replays, writes_ok;
+static int direct_mode;
+
+void journal_set_direct(int enabled) {
+    direct_mode = enabled;
+}
 
 static int journal_write(uint32_t block, const void *src,
                          enum trace_write_phase phase, uint64_t id) {
@@ -319,6 +324,19 @@ int journal_commit(void) {
     require_owner();
     if (!tx.count) {
         journal_abort(-EINVAL);
+        return 0;
+    }
+    if (direct_mode) {
+        /* 同一事务预留和去重顺序，跳过日志区。首次尝试写盘后不可假报回滚。 */
+        for (int i = 0; i < tx.count; ++i) {
+            uint32_t target = tx.entries[i].target;
+            if (journal_write(target, image[i], TRACE_PHASE_DIRECT_HOME, tx.txn_id))
+                panic("IO_UNCERTAIN: 直接安装失败");
+            bcache_invalidate(target);
+        }
+        if (storage_fence()) panic("IO_UNCERTAIN: 直接安装屏障失败");
+        EVENT(trace_tx_clean(tx.txn_id));
+        release();
         return 0;
     }
     int rc = publish();
