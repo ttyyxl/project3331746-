@@ -1,0 +1,120 @@
+make: Entering directory '/tmp/lithe-c5.hKFxz4Gq/work/user'
+mkdir -p "/tmp/lithe-c5.hKFxz4Gq/user-multi"
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-pic -fno-pie -c crt0.S -o /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -DSH_FILES -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c shell.c -o /tmp/lithe-c5.hKFxz4Gq/user-multi/shell.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c syscall.c -o /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o /tmp/lithe-c5.hKFxz4Gq/user-multi/shell.o foreground.c sh.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/sh.elf
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c init.c -o /tmp/lithe-c5.hKFxz4Gq/user-multi/init.o
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o /tmp/lithe-c5.hKFxz4Gq/user-multi/init.o /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/init.elf
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c syscall_probe.c -o /tmp/lithe-c5.hKFxz4Gq/user-multi/syscall_probe.o
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o /tmp/lithe-c5.hKFxz4Gq/user-multi/syscall_probe.o /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/syscall_probe.elf
+mkdir -p /tmp/lithe-c5.hKFxz4Gq/user-multi/bin
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o commands.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/ls
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o commands.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/cat
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o commands.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/echo
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o commands.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/mkdir
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o commands.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/rm
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o commands.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/ps
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o commands.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/wc
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld /tmp/lithe-c5.hKFxz4Gq/user-multi/crt0.o service.c /tmp/lithe-c5.hKFxz4Gq/user-multi/ulib.o -o /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/init
+cp /tmp/lithe-c5.hKFxz4Gq/user-multi/sh.elf /tmp/lithe-c5.hKFxz4Gq/user-multi/bin/sh
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/ls
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/cat
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/echo
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/mkdir
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/rm
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/ps
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/wc
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/init
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=1
+static=True
+u_mode_execution=NOT_RUN
+/tmp/lithe-c5.hKFxz4Gq/user-multi/bin/sh
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+python3 ../tools/check_user_elf.py /tmp/lithe-c5.hKFxz4Gq/user-multi/init.elf
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+python3 ../tools/check_user_elf.py /tmp/lithe-c5.hKFxz4Gq/user-multi/syscall_probe.elf
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+make: Leaving directory '/tmp/lithe-c5.hKFxz4Gq/work/user'
