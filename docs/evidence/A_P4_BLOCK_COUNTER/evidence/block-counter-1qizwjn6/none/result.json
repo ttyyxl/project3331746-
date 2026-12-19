@@ -1,0 +1,8 @@
+{
+  "case": "none",
+  "passed": true,
+  "kernel_sha256": "ee367d89f3568d9972514fe2a3578034ee1fc3f0e2cf22c8e7de4c2b2fc05ab8",
+  "qemu_exit": 0,
+  "termination": "harness after PASS",
+  "scope": "single caller IRQ-enabled I/O; synthetic lock callbacks; not B mutex contention"
+}

@@ -1,0 +1,98 @@
+diff --git a/drivers/virtio_blk.c b/drivers/virtio_blk.c
+index d026f76..fc9591e 100644
+--- a/drivers/virtio_blk.c
++++ b/drivers/virtio_blk.c
+@@ -35,6 +35,14 @@ static struct {
+ static struct block_runtime_ops runtime_ops;
+ static int runtime_enabled;
+ static int request_owned;
++static uint64_t successful_writes;
++uint64_t block_successful_write_count(void)
++{
++    uint64_t irq = arch_irq_save();
++    uint64_t value = successful_writes;
++    arch_irq_restore(irq);
++    return value;
++}
+ 
+ int block_runtime_enable(const struct block_runtime_ops *ops)
+ {
+@@ -358,6 +366,10 @@ static int block_transfer_owned(blkno_t bno, void *dst512,
+     if (runtime_enabled)
+         arch_irq_restore(irq);
+ 
++    if (writing && successful_writes == UINT64_MAX) {
++        arch_irq_restore(irq);
++        return -EOVERFLOW;
++    }
+     uint8_t *memory = disk.request;
+     uint64_t request_pa = dma_address(memory, PAGE_SIZE);
+     struct block_request *request = (struct block_request *)memory;
+@@ -504,6 +516,12 @@ static int block_transfer_owned(blkno_t bno, void *dst512,
+         return -EIO;
+     }
+ 
++    if (writing) {
++        uint64_t count_irq = arch_irq_save();
++        ++successful_writes;
++        arch_irq_restore(count_irq);
++    }
++
+ #ifdef CONFIG_BLOCK_TRACE
+     if (writing)
+         trace_write_ok_ctx((uint64_t)bno, memory + 512, phase, txn_id);
+diff --git a/include/kernel/block.h b/include/kernel/block.h
+index 31af314..b989626 100644
+--- a/include/kernel/block.h
++++ b/include/kernel/block.h
+@@ -56,6 +56,14 @@ int block_write_ctx(blkno_t bno, const void *src512,
+ 
+ /* Unsupported real flush returns -ENOTSUP. */
+ int block_flush(void);
++/* Per-boot device lifetime, independent of trace build/session. Snapshot saves
++ * and restores IRQ state, never sleeps/allocates/emits. Counts each 512B write
++ * after validated successful completion: journal, recovery and direct writes.
++ * Reads, fences and failed/uncertain/rejected requests do not count. Zero before
++ * first success. No reset API; use start/end deltas for experiments. Not physical
++ * media writes. At UINT64_MAX reject further writes with -EOVERFLOW before DMA
++ * publication; no wrap. Cross-boot identity requires run_id/boot_id. */
++uint64_t block_successful_write_count(void);
+ 
+ /* Profile-dependent boundary; not automatically a real hardware flush. */
+ int storage_fence(void);
+diff --git a/tests/block_runtime_probe.c b/tests/block_runtime_probe.c
+index 259dbb4..f45c3b3 100644
+--- a/tests/block_runtime_probe.c
++++ b/tests/block_runtime_probe.c
+@@ -50,7 +50,9 @@ void kernel_main(uint64_t hart, uint64_t dtb)
+     if (hart) panic("unexpected hart");
+     arch_trap_init();
+     page_init(dtb);
++    if (block_successful_write_count()) panic("counter before init");
+     if (block_init()) panic("runtime block init");
++    if (block_successful_write_count()) panic("counter init");
+     struct block_runtime_ops ops = {allowed, acquire, release};
+     if (block_runtime_enable(&ops) || block_runtime_enable(&ops) != -EBUSY)
+         panic("runtime enable");
+@@ -60,6 +62,7 @@ void kernel_main(uint64_t hart, uint64_t dtb)
+     if (block_read(32768, result) != -EINVAL)
+         panic("runtime range check");
+     for (unsigned i = 0; i < 512; ++i) source[i] = (uint8_t)(i * 7 + 11);
++    if (block_successful_write_count()) panic("rejected request counted");
+     int rc = block_write_ctx(2, source, TRACE_PHASE_DIRECT_HOME, 0);
+ #if defined(TEST_BLOCK_TIMEOUT) || defined(TEST_BLOCK_BAD_ID)
+ #ifdef TEST_BLOCK_TIMEOUT
+@@ -75,6 +78,13 @@ void kernel_main(uint64_t hart, uint64_t dtb)
+         panic("runtime I/O failed");
+     for (unsigned i = 0; i < 512; ++i)
+         if (result[i] != source[i]) panic("runtime readback mismatch");
++#endif
++#if defined(TEST_BLOCK_TIMEOUT) || defined(TEST_BLOCK_BAD_ID)
++    if (block_successful_write_count()) panic("failed write counted");
++#else
++    if (block_successful_write_count() != 1) panic("success/read/fence count");
++    if (block_write(3, source) || block_successful_write_count() != 2)
++        panic("legacy write not counted");
+ #endif
+     uint64_t flags = arch_irq_save();
+     if (flags != ARCH_SSTATUS_SIE || held || locks != unlocks || !ticks ||

@@ -1,0 +1,8 @@
+{
+  "case": "bad-id",
+  "passed": true,
+  "kernel_sha256": "1cdaa9a2332bdef8e3e32bd796800af40c9edc598da0e14c2d2e15b460ce735a",
+  "qemu_exit": 0,
+  "termination": "harness after PASS",
+  "scope": "single caller IRQ-enabled I/O; synthetic lock callbacks; not B mutex contention"
+}

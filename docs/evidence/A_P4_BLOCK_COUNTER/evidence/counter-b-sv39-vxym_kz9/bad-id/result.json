@@ -1,0 +1,12 @@
+{
+  "case": "bad-id",
+  "passed": true,
+  "a_base": "a3f66f97a93354801b7282c83d8814b3a21e649d",
+  "b_provider": "920cc834648ff9974a33814f50551d8a770d53af",
+  "kernel_sha256": "896ce504c9fd8ff782214be90a1f8596717713b8c79b86c6a56102086e61f8cd",
+  "events": 3,
+  "successful_writes": 0,
+  "qemu_exit": 0,
+  "termination": "harness terminated after guest PASS",
+  "scope": "Sv39 identity-mapped kernel; real B scheduler/mutex; two kernel workers with real aspace/stack; test-only forced yield; not user FS recovery"
+}

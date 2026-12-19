@@ -1,0 +1,8 @@
+{
+  "case": "timeout",
+  "passed": true,
+  "kernel_sha256": "ebe3561569f0ec1328ea5830c2859344e21b2bd259ca388000dd23a85c2f185c",
+  "qemu_exit": 0,
+  "termination": "harness after PASS",
+  "scope": "single caller IRQ-enabled I/O; synthetic lock callbacks; not B mutex contention"
+}

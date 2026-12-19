@@ -35,6 +35,14 @@ static struct {
 static struct block_runtime_ops runtime_ops;
 static int runtime_enabled;
 static int request_owned;
+static uint64_t successful_writes;
+uint64_t block_successful_write_count(void)
+{
+    uint64_t irq = arch_irq_save();
+    uint64_t value = successful_writes;
+    arch_irq_restore(irq);
+    return value;
+}
 
 int block_runtime_enable(const struct block_runtime_ops *ops)
 {
@@ -358,6 +366,10 @@ static int block_transfer_owned(blkno_t bno, void *dst512,
     if (runtime_enabled)
         arch_irq_restore(irq);
 
+    if (writing && successful_writes == UINT64_MAX) {
+        arch_irq_restore(irq);
+        return -EOVERFLOW;
+    }
     uint8_t *memory = disk.request;
     uint64_t request_pa = dma_address(memory, PAGE_SIZE);
     struct block_request *request = (struct block_request *)memory;
@@ -502,6 +514,12 @@ static int block_transfer_owned(blkno_t bno, void *dst512,
 #endif
         arch_irq_restore(irq);
         return -EIO;
+    }
+
+    if (writing) {
+        uint64_t count_irq = arch_irq_save();
+        ++successful_writes;
+        arch_irq_restore(count_irq);
     }
 
 #ifdef CONFIG_BLOCK_TRACE

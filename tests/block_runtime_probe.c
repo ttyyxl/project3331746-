@@ -50,7 +50,9 @@ void kernel_main(uint64_t hart, uint64_t dtb)
     if (hart) panic("unexpected hart");
     arch_trap_init();
     page_init(dtb);
+    if (block_successful_write_count()) panic("counter before init");
     if (block_init()) panic("runtime block init");
+    if (block_successful_write_count()) panic("counter init");
     struct block_runtime_ops ops = {allowed, acquire, release};
     if (block_runtime_enable(&ops) || block_runtime_enable(&ops) != -EBUSY)
         panic("runtime enable");
@@ -60,6 +62,7 @@ void kernel_main(uint64_t hart, uint64_t dtb)
     if (block_read(32768, result) != -EINVAL)
         panic("runtime range check");
     for (unsigned i = 0; i < 512; ++i) source[i] = (uint8_t)(i * 7 + 11);
+    if (block_successful_write_count()) panic("rejected request counted");
     int rc = block_write_ctx(2, source, TRACE_PHASE_DIRECT_HOME, 0);
 #if defined(TEST_BLOCK_TIMEOUT) || defined(TEST_BLOCK_BAD_ID)
 #ifdef TEST_BLOCK_TIMEOUT
@@ -75,6 +78,13 @@ void kernel_main(uint64_t hart, uint64_t dtb)
         panic("runtime I/O failed");
     for (unsigned i = 0; i < 512; ++i)
         if (result[i] != source[i]) panic("runtime readback mismatch");
+#endif
+#if defined(TEST_BLOCK_TIMEOUT) || defined(TEST_BLOCK_BAD_ID)
+    if (block_successful_write_count()) panic("failed write counted");
+#else
+    if (block_successful_write_count() != 1) panic("success/read/fence count");
+    if (block_write(3, source) || block_successful_write_count() != 2)
+        panic("legacy write not counted");
 #endif
     uint64_t flags = arch_irq_save();
     if (flags != ARCH_SSTATUS_SIE || held || locks != unlocks || !ticks ||

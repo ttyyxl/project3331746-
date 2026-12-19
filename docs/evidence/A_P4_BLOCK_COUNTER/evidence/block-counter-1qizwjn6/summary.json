@@ -1,0 +1,26 @@
+[
+  {
+    "case": "none",
+    "passed": true,
+    "kernel_sha256": "ee367d89f3568d9972514fe2a3578034ee1fc3f0e2cf22c8e7de4c2b2fc05ab8",
+    "qemu_exit": 0,
+    "termination": "harness after PASS",
+    "scope": "single caller IRQ-enabled I/O; synthetic lock callbacks; not B mutex contention"
+  },
+  {
+    "case": "timeout",
+    "passed": true,
+    "kernel_sha256": "ebe3561569f0ec1328ea5830c2859344e21b2bd259ca388000dd23a85c2f185c",
+    "qemu_exit": 0,
+    "termination": "harness after PASS",
+    "scope": "single caller IRQ-enabled I/O; synthetic lock callbacks; not B mutex contention"
+  },
+  {
+    "case": "bad-id",
+    "passed": true,
+    "kernel_sha256": "1cdaa9a2332bdef8e3e32bd796800af40c9edc598da0e14c2d2e15b460ce735a",
+    "qemu_exit": 0,
+    "termination": "harness after PASS",
+    "scope": "single caller IRQ-enabled I/O; synthetic lock callbacks; not B mutex contention"
+  }
+]
