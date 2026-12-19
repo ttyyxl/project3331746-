@@ -1,29 +1,27 @@
 # LitheOS
 
-ABC 文档导航见 [docs/README.md](docs/README.md)。
+LitheOS 是面向 RISC-V 64 的教学内核。在 QEMU virt 单 hart 上，用户可以通过串口 Shell 运行磁盘程序，用管道连接命令，并在重启后检查文件内容。存储实验通过截断成功写入序列，比较启用和关闭日志时的文件系统状态。
 
-## Phase 3 production user-mode boot
+**[构建与双启动演示](docs/integration/experiments/README.md)** · [文档导航](docs/README.md) · [接口与磁盘格式](docs/contracts/README.md) · [联合签收](docs/integration/reviews/ABC_FINAL_SIGNOFF.md)
 
-P3-02 adds a separate production build mode while retaining the existing
-H2 regression modes.
-
-On the team's Ubuntu 22.04.5 VM with RISC-V GCC 10.2.0 and QEMU 6.2.0:
-
-```bash
-make clean MODE=phase3
-make MODE=phase3
-make MODE=phase3 run
-```
-
-The expected user-mode acceptance line is:
+## 从一条命令看内核
 
 ```text
-P3-02: init exit status=7; user syscall probe PASS
+串口输入 → Shell 解析 → 进程、系统调用与文件描述符（B）
+                            ├─ 管道端点（C）↔ 管道核心（B）
+                            └─ 文件对象、目录与 inode（C）
+                                 ↓ 缓存与 Journal（C）
+                            VirtIO 块驱动、屏障与轨迹（A）
+                                 ↓
+                            V1 镜像 → 独立 fsck（A）
 ```
 
-See `docs/members/B/phase3/development/P3_02_PRODUCTION_USER_BOOT.md` and
-`docs/members/B/phase3/development/P3_02_PATCH_MANIFEST.txt` for implementation scope, validation boundaries,
-and the remaining Ubuntu/QEMU runtime acceptance step.
+[成员 A](docs/members/A/README.md)提供中断、内存、调度和块设备支持。[成员 B](docs/members/B/README.md)实现进程和用户态调用，并驱动故障实验。[成员 C](docs/members/C/README.md)负责文件系统、事务与恢复。三方在[联合交接表](docs/integration/README.md)中列出接口边界与对应验证。
 
-Existing build modes and historical evidence are retained. The P3-02
-production mode does not yet depend on C's disk filesystem adapter.
+## 如何验证
+
+使用完整 Git 检出。仅下载 main 的源码压缩包会缺少构建依赖。按[复现步骤](docs/integration/experiments/README.md)准备两笔历史提交，编译并运行双启动测试。第一次启动在目录中创建文件并运行管道，第二次从同一镜像读回文件。成功时测试程序报告两次退出码均为 0。
+
+历史断电实验采用 `model-ordered-512`。日志首次恢复通过 262/262，恢复途中再次中断通过 637/637。无日志对照通过 61/83，保留 22 个结构失败反例。模型不保证硬件 FLUSH。详见[独立审计](docs/evidence/ABC/A_ABC_FINAL_AUDIT/B411_INDEPENDENT_AUDIT/A独立审计结论.md)。
+
+早期 P3-02 用户态探针仍可用 `make MODE=phase3 run` 运行。其验收行是 `P3-02: init exit status=7; user syscall probe PASS`，覆盖范围仅限该历史模式。

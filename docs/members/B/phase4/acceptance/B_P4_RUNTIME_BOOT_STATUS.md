@@ -1,6 +1,6 @@
 # B 第四阶段运行期与启动接线
 
-基线 A 固定提交 `6f8be8c2ba958791620041a1476f035f98288d82`，分支 `feat/a-p4-runtime-trace`。B 基线为 `920cc834648ff9974a33814f50551d8a770d53af`。测试源码清单及哈希见 [b47/sources.json](b47/sources.json)。
+基线 A 固定提交 `6f8be8c2ba958791620041a1476f035f98288d82`，分支 `feat/a-p4-runtime-trace`。B 基线为 `920cc834648ff9974a33814f50551d8a770d53af`。测试源码清单及哈希见 [b47/sources.json](../../../../evidence/B/phase4/integration/b47/sources.json)。
 
 |任务|当前状态|依据与范围|
 |---|---|---|

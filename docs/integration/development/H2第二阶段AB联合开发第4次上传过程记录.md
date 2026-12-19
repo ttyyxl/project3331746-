@@ -39,7 +39,7 @@ H2-05B 修改 Makefile，新增 tests/h2_fork.c 和 tests/h2_fork_probe.S。两�
 
 ## 四、归档与上传核对
 
-- H2-05C：[验收证据](../evidence/H2_FORK_WAIT/) 共 53 个文件，含原始运行摘要、串口、构建、符号记录及哈希清单。复现说明见[技术交接](../handoff/H2_FORK_WAIT.md)。
+- H2-05C：[验收证据](https://github.com/ttyyxl/project3331746-/tree/42b37f3f9f7378bdcdf0a373896f0e52f2b35563/docs/evidence/H2_FORK_WAIT) 共 53 个文件，含原始运行摘要、串口、构建、符号记录及哈希清单。复现说明见[技术交接](../handoff/H2_FORK_WAIT.md)。
 - `.gitattributes` 增加日志保护规则。暂存检查通过，核对 3 个源码及构建文件和证据清单的 SHA256。交付共 58 个文件，新增 2447 行，删除 1 行；Python 缓存未提交。
 - 推送前执行 `git fetch origin`，`HEAD...origin/H2` 仅本地领先一条提交。执行 `git push origin H2`，远端从 `562c187` 更新到 `73f459b`。
 - 推送后本地 HEAD 和 origin/H2 的完整哈希均与本记录中的功能提交一致。仅更新 GitHub H2。

@@ -1,4 +1,4 @@
-> 历史第六批交接。当前 A/C 接入状态见 [第七批运行期与启动接线](B_P4_RUNTIME_BOOT_STATUS.md)。
+> 历史第六批交接。当前 A/C 接入状态见 [第七批运行期与启动接线](../acceptance/B_P4_RUNTIME_BOOT_STATUS.md)。
 
 # 致 A · 第六次 A/B 交接
 
@@ -13,6 +13,6 @@ B 的 b_launch、writes、emit、finish 定义继续以 917b504 的 kernel/workl
 |用户内存|6deeb29da54548536e368966bfc53fee7ceb0527，as_user_bytes(const struct aspace *)|B4_A_USER_BYTES 下 proc_snapshot 持锁即查，ab.txt、exec.txt|统一目标纳入原始声明与实现，保留单 hart 关中断、不睡眠约束|
 |UART RX|721d7627804b32cfb46fc696f6e4e2633ba027a4，uart_read(void *,size_t)|原始 IRQ 六轮，ab.txt，未改变 Console|合并目标确认 IRQ 不插入普通日志，保留原始字节语义|
 
-请提供下一固定提交、构建命令、同一 ELF SHA256、配置文件、原始串口和退出码。可直接参考 [配置审计](A_CONFIGURATION_AUDIT.md)、[B 接口](B_WORKLOAD_INTERFACE_AUDIT.md) 和 [适配方案](B_A05_A06_ADAPTER_PLAN.md)。A 的候选 trace.h 顶部仍有 phase NONE/txn0 的旧描述，建议注明仅适用于旧写入口。未修改 A 文件。
+请提供下一固定提交、构建命令、同一 ELF SHA256、配置文件、原始串口和退出码。可直接参考 [配置审计](../acceptance/A_CONFIGURATION_AUDIT.md)、[B 接口](../acceptance/B_WORKLOAD_INTERFACE_AUDIT.md) 和 [适配方案](B_A05_A06_ADAPTER_PLAN.md)。A 的候选 trace.h 顶部仍有 phase NONE/txn0 的旧描述，建议注明仅适用于旧写入口。未修改 A 文件。
 
 C 侧第四阶段接口尚未纳入本轮审查，后续单独启动 C 审查及联合集成。
