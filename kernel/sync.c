@@ -67,6 +67,14 @@ bool spin_holding(struct spinlock *lk)
     return held;
 }
 
+bool spin_context_is_clear(void)
+{
+    uint64_t flags = arch_irq_save();
+    bool clear = irq_depth == 0;
+    arch_irq_restore(flags);
+    return clear;
+}
+
 void spin_assert_schedulable(void)
 {
     uint64_t flags = arch_irq_save();

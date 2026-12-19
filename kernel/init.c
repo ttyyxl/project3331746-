@@ -20,6 +20,7 @@
 #include <uapi/errno.h>
 
 #include "proc_internal.h"
+#include "boot_p4.h"
 
 extern const unsigned char init_elf_start[], init_elf_end[];
 
@@ -120,6 +121,41 @@ release:
     return error;
 }
 
+int b_init_publish(void)
+{
+#ifdef H2_INIT_PROBE
+    extern void init_loader_selftest(void);
+    init_loader_selftest();
+    extern uint64_t init_probe_baseline;
+    init_probe_baseline = page_free_count();
+#endif
+
+#ifdef B_VERIFY
+    extern uint64_t b_initial_pages;
+    b_initial_pages = page_free_count();
+#endif
+    uintptr_t image_start = (uintptr_t)init_elf_start;
+    uintptr_t image_end = (uintptr_t)init_elf_end;
+    if (image_end <= image_start) return -ENOEXEC;
+    int spawned = init_spawn_image((const void *)image_start,
+                                   (size_t)(image_end - image_start),
+                                   &boot_init);
+    if (spawned != 0) return spawned;
+
+#ifdef B_VERIFY
+    extern void b_register_init(struct proc *);
+    b_register_init(boot_init);
+#endif
+    set_process_name(boot_init, "init");
+    uart_puts("Init: embedded ELF published\n");
+
+#ifdef H2_INIT_PROBE
+    extern void init_probe_track(struct proc *);
+    init_probe_track(boot_init);
+#endif
+    return 0;
+}
+
 void init_boot_start(void)
 {
 #ifdef B_PROBE
@@ -148,47 +184,13 @@ void init_boot_start(void)
         panic("V1 mount failed");
     }
 #endif
-#ifdef H2_INIT_PROBE
-    extern void init_loader_selftest(void);
-    init_loader_selftest();
-    extern uint64_t init_probe_baseline;
-    init_probe_baseline = page_free_count();
-#endif
-
-#ifdef B_VERIFY
-    extern uint64_t b_initial_pages;
-    b_initial_pages = page_free_count();
-#endif
-    uintptr_t image_start = (uintptr_t)init_elf_start;
-    uintptr_t image_end = (uintptr_t)init_elf_end;
-    if (image_end <= image_start) {
+    int rc = b_init_publish();
+    if (rc) {
 #ifdef B_WORKLOAD
-        b_finish(-ENOEXEC);
+        b_finish(rc);
 #endif
-        panic("cannot load empty embedded init ELF");
+        panic("cannot publish embedded init");
     }
-
-    int spawned = init_spawn_image((const void *)image_start,
-                                   (size_t)(image_end - image_start),
-                                   &boot_init);
-    if (spawned != 0) {
-#ifdef B_WORKLOAD
-        b_finish(spawned);
-#endif
-        panic("cannot load embedded init ELF");
-    }
-
-#ifdef B_VERIFY
-    extern void b_register_init(struct proc *);
-    b_register_init(boot_init);
-#endif
-    set_process_name(boot_init, "init");
-    uart_puts("Init: embedded ELF published\n");
-
-#ifdef H2_INIT_PROBE
-    extern void init_probe_track(struct proc *);
-    init_probe_track(boot_init);
-#endif
 }
 
 void init_boot_ecall(struct proc *p, const struct trapframe *tf)

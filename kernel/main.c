@@ -99,6 +99,9 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     kernel_paging_selftest();
     proc_init();
 #endif
+#ifdef B_A_P4
+    /* Device is initialized by the boot gate. */
+#else
     int disk_status = block_init();
     if (disk_status == 0) {
         binit();
@@ -106,6 +109,7 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     } else {
         uart_puts("HB1: block device unavailable\n");
     }
+#endif
     uart_puts("Page allocator initialized\n");
 
 #ifdef TEST_ASPACE
@@ -143,7 +147,15 @@ void kernel_main(uint64_t hart_id, uint64_t dtb_addr)
     uart_puts("Early platform interfaces: OK\n");
 
 #ifdef H2_BOOT
+#ifdef B_A_P4
+    extern int b_p4_boot(void);
+    if (b_p4_boot()) {
+        uart_puts("B P4 boot stopped before scheduler\n");
+        for (;;) __asm__ volatile("wfi");
+    }
+#else
     init_boot_start();
+#endif
     arch_kernel_vector_restore();
     arch_timer_init(100000);
 #ifdef H2_BOOT_VERIFY

@@ -1,3 +1,5 @@
+> 历史第六批交接。当前 A/C 接入状态见 [第七批运行期与启动接线](B_P4_RUNTIME_BOOT_STATUS.md)。
+
 # 致 A · 第六次 A/B 交接
 
 B 的 b_launch、writes、emit、finish 定义继续以 917b504 的 kernel/workload.h 为准。请以 feat/a-p4-runtime-trace@79e07d89f9e3cbd5a7bcf2c3cf8e703ab3d415ec 为当前候选基线。所有证据路径相对 docs/phase4/integration。

@@ -1,0 +1,28 @@
+{
+  "A": "6f8be8c2ba958791620041a1476f035f98288d82",
+  "B_base": "920cc834648ff9974a33814f50551d8a770d53af",
+  "files": {
+    "Makefile": "7ad39e8b95d6728e9b584e801407fd5af00b862857b2f766a1efb033b01f1351",
+    "kernel/init.c": "1aa21add382cfa2762b48c0f465de1cad901c1a9220a6523d7a3a8432a098b13",
+    "kernel/main.c": "8a4e5debeaf88cbc6ac933ec0276d93702f26697e37d882f4c27abdef9255e2c",
+    "kernel/sync.c": "751de6d84ae1cf8c3c25f49a7d84fbbc10777594e9c0003814f86d55852531ee",
+    "kernel/sync_internal.h": "c6a0b9dc069c007ca9794e8338872defa2b464d5e7cd4e62dcdde7e0778be38a",
+    "kernel/boot_p4.c": "93e51a032d8659a87e75617532e46a28279c925e7c90a9e6db4d56157003e3af",
+    "kernel/boot_p4.h": "cb0948de9f2fa26354afb151602da3f548a1228e92b805bfc1c0cda5691acbd3",
+    "kernel/block_runtime_b.c": "89234912e6f3176c38aeae8872476d4414c920177380cf3da73dc5fb3c1d7bad",
+    "tests/b47.mk": "f546642184b3d9aac36b7157145045aa2329f8fa2a42e73a4ab435852eb9bbf3",
+    "tests/b47_runtime.c": "2b1ab240e2387d53219625b140509b71b243acc85e2256ac90078f45ecbefa1b",
+    "tests/b47_events.c": "83f82bbcda3fc9102c4750c6489144f5d71a40ad1f5ed0369847859fbca80295",
+    "drivers/virtio_blk.c": "0663bf9752a2225585c93d4fc83fbf617c319a7a93c83795903bc76d38cfe93b",
+    "drivers/virtio_internal.h": "86c20d4134a95a832cf14f5774ab270d33673bfe0a931094add8ba563f809152",
+    "drivers/boot_config.c": "f5f5e55c15dd8ec4cab88e94f259c05f40dea8e8217c9ab0d5b9fcf4ba82ade5",
+    "drivers/trace.c": "edfac1583102c4e7a24d320b1c0bbbb0fcdb9f50e569fcea974c1139529c4580",
+    "drivers/trace_codec.c": "eb73da1ed3fe4d79641570941efab60abf51d9a7ec83083c174845de67ffaa6a",
+    "include/kernel/block.h": "6f8be738ff0514dbc4e94a0f9610a3610560ce6233fedf6bda60e8a4f5c8d8f9",
+    "include/kernel/boot_config.h": "30d9f5adb6662d68705225a62f7bfe4583ffd428c269703f58a7826d8bc1a422",
+    "include/kernel/boot_gate.h": "a90de72213a0be57df7db3be2497e5cd16b3ad29e62f3b2fc35f944e72e7ef13",
+    "include/kernel/trace.h": "897aae6306003562b48ba532872d47095bda9dab7c0a13476c94cb0c03978276",
+    "include/kernel/trace_codec.h": "b4c42bad3709e1f5267561a2fa58770d03a26b0cd7968b647e27b9f8638bc2fd",
+    "kernel/boot_gate.c": "e0ec2e9935d988277998538411938f7b87d660d53c56862019601f959e23b632"
+  }
+}

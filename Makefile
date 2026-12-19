@@ -32,6 +32,15 @@ $(error Unknown B_WORKLOAD)
 endif
 BUILD := $(BUILD)-workload-$(B_WORKLOAD)
 endif
+ifeq ($(B_A_P4),1)
+ifneq ($(MODE):$(B_VERIFY),phase3:)
+$(error B_A_P4 requires MODE=phase3 without B_VERIFY)
+endif
+ifneq ($(filter-out runtime,$(B_WORKLOAD)),)
+$(error B_A_P4 requires B_WORKLOAD=runtime or no workload)
+endif
+BUILD := $(BUILD)-a-p4
+endif
 KERNEL := $(BUILD)/kernel.elf
 
 CFLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
@@ -163,6 +172,16 @@ SOURCES += kernel/workload.c
 ifneq ($(B_WORKLOAD),runtime)
 CFLAGS += -DB_PROBE -DB_SCENARIO='"$(B_WORKLOAD)"'
 SOURCES += tests/b_workload_probe.c
+endif
+endif
+ifeq ($(B_A_P4),1)
+B_TRACE_REV ?= $(shell git rev-parse HEAD)
+CFLAGS += -DB_A_P4 -DTEST_BLOCK_PAGING -DB_TRACE_REV='"$(B_TRACE_REV)"' -DCONFIG_BLOCK_TRACE
+CFLAGS += -Wl,--wrap=arch_kernel_irq_dispatch
+SOURCES += kernel/boot_p4.c kernel/block_runtime_b.c kernel/boot_gate.c
+SOURCES += drivers/boot_config.c drivers/trace.c drivers/trace_codec.c
+ifneq ($(B_WORKLOAD),)
+SOURCES += kernel/workload_a.c
 endif
 endif
 ifeq ($(MODE):$(B_VERIFY),phase3:1)

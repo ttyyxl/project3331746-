@@ -23,3 +23,8 @@ docs/evidence/H2_EXEC_INTEGRATION/B_EXEC.patch -whitespace
 docs/evidence/P3_01_RUNTIME/** -text
 docs/evidence/P3_01_RUNTIME/**/*.log -whitespace
 docs/evidence/P3_01_RUNTIME/candidate.diff -whitespace
+# Preserve raw QEMU and QMP output, including CRLF and firmware spacing.
+docs/phase4/integration/b47/**/serial.log -text -whitespace
+docs/phase4/integration/b47/**/qmp.log -text -whitespace
+docs/phase4/integration/b47/**/serial.txt -text -whitespace
+docs/phase4/integration/b47/**/qmp.txt -text -whitespace

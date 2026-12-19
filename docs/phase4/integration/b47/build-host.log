@@ -1,0 +1,3 @@
+["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I/tmp/b47-evidence/tree/include", "/tmp/b47-evidence/tree/tests/b47_events.c", "/tmp/b47-evidence/tree/kernel/workload.c", "-o", "/tmp/b47-evidence/events-host"]
+
+exit_code=0

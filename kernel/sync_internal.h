@@ -12,4 +12,7 @@
 void spin_unlock_pair_for_sched(struct spinlock *condition,
                                 struct spinlock *guard);
 
+/* B-private nonblocking query; caller may have SIE disabled. */
+bool spin_context_is_clear(void);
+
 #endif
