@@ -14,3 +14,5 @@
 |[evidence](evidence/README.md)|原始证据，按提供方或联合批次归档|
 
 成员目录只建立实际开展的阶段。各阶段按 development/、handoff/、acceptance/ 区分用途；某类材料不存在时不创建空目录。原始证据按批次整体保留内部路径。历史文件中的旧相对链接可能仍指向迁移前位置，核对时以本目录结构和 Git 文件历史为准。
+
+[项目设计报告（PDF与Word）](design/README.md)
