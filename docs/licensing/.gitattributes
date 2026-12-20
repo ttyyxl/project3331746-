@@ -1,0 +1,3 @@
+# Preserve archived evidence bytes, including original line endings.
+assets/** -text
+ASSET_PROVENANCE.json -text
