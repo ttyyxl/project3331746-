@@ -2,11 +2,19 @@
   "files": [
     {
       "file": "LitheOS_项目设计报告.pdf",
+      "copies": [
+        "LitheOS_项目设计报告.pdf",
+        "docs/design/LitheOS_项目设计报告.pdf"
+      ],
       "bytes": 1686402,
       "sha256": "fa1c2f1b6402461c63d1a68724f4f808c434b9cca7d92ba628ec30847e032ce7"
     },
     {
       "file": "LitheOS_项目设计报告.docx",
+      "copies": [
+        "LitheOS_项目设计报告.docx",
+        "docs/design/LitheOS_项目设计报告.docx"
+      ],
       "bytes": 1370456,
       "sha256": "dc1060e7cb4c25b29d0917578fcd7f1edd51cb8666830ce79507c6e767244bd0"
     }

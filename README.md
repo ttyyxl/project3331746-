@@ -35,3 +35,8 @@ bash tools/verify_main.sh
 历史断电实验采用 `model-ordered-512`。日志首次恢复通过 262/262，恢复途中再次中断通过 637/637。无日志对照通过 61/83，保留 22 个结构失败反例。模型不保证硬件 FLUSH。详见[独立审计](docs/evidence/ABC/A_ABC_FINAL_AUDIT/B411_INDEPENDENT_AUDIT/A独立审计结论.md)。
 
 早期 P3-02 用户态探针仍可用 `make MODE=phase3 run` 运行。其验收行是 `P3-02: init exit status=7; user syscall probe PASS`，覆盖范围仅限该历史模式。
+
+## 项目设计报告
+
+- [PDF阅读版](LitheOS_项目设计报告.pdf)
+- [Word可编辑版](LitheOS_项目设计报告.docx)
