@@ -1,0 +1,72 @@
+[
+  {
+    "embedded": "word/media/image1.png",
+    "sha256": "49db95f95069cca1e87277a0eae7b1ffd85dc4cff24467455007cec7e06ac76a",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\01-development.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image2.png",
+    "sha256": "87a1055d4fe49947b2ea66f78ef11a551b9039a15e757d0a522dcd360d689bfb",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\02-architecture.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image3.png",
+    "sha256": "f39fb11a3c2d76bca81ae1199b22759107148b9e40adcc0b0a8a3845bb808c76",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\03-functions.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image4.png",
+    "sha256": "cffd999bafb6bd28fab66ae7399841698a9009315ca7b78ebb830eed8cd8fc7b",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\04-boot.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image5.png",
+    "sha256": "9240b4f43addf249a59ea2499346b4d0abd602d288b2c2832468d0ae11428be4",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\05-memory.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image6.png",
+    "sha256": "c75ab00ae687ce841d0b9f77021eeb6dc1df09d2c7508e4cb9836549bbf63efb",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\06-trap.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image7.png",
+    "sha256": "7d2314236d1c9735e6fe6d63269992ec6dcdc24e0be12e74b7cb67a3867706c0",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\07-block.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image8.png",
+    "sha256": "eb23df53df0ff83b941731b688e2e35321c9c37aab47ecc902840e3fa31dd460",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\08-journal.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image9.png",
+    "sha256": "ac4d242770ae8c77855358c687582c54959e2c5b0da0e1e8681b8778cdd453cd",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\09-fsck.png"
+    ]
+  },
+  {
+    "embedded": "word/media/image10.png",
+    "sha256": "9f59553cb050a77daf14816d3fb6ee31238a9472e7f6e27ed6e73a35e31bcf36",
+    "matching_local_files": [
+      "output\\design_report\\figures_v18\\10-recovery-validation.png"
+    ]
+  }
+]

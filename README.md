@@ -1,5 +1,9 @@
 # LitheOS
 
+## 许可证
+
+团队原创源代码、构建与测试脚本采用 [MIT License](LICENSE)；团队原创文档及示意图采用 [CC BY-SA 4.0](LICENSE-DOCS.md)。第三方内容保留原许可，来源、依赖和核查边界见 [第三方说明](THIRD_PARTY_NOTICES.md)。
+
 LitheOS 是面向 RISC-V 64 的教学内核。在 QEMU virt 单 hart 上，用户可以通过串口 Shell 运行磁盘程序，用管道连接命令，并在重启后检查文件内容。存储实验通过截断成功写入序列，比较启用和关闭日志时的文件系统状态。
 
 **[构建与双启动演示](docs/integration/experiments/README.md)** · [文档导航](docs/README.md) · [接口与磁盘格式](docs/contracts/README.md) · [联合签收](docs/integration/reviews/ABC_FINAL_SIGNOFF.md)

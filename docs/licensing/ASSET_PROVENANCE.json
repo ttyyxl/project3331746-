@@ -1,0 +1,35 @@
+{
+  "note": "Archive of locally available templates and generation evidence; not an independent legal originality certification. Scripts retain historical local paths and are evidence copies, not portable build entrypoints.",
+  "files": [
+    {
+      "source": "output\\成员x第y阶段第n次上传过程记录_模板.md",
+      "archived": "docs\\licensing\\assets\\成员x第y阶段第n次上传过程记录_模板.md",
+      "sha256": "8b0339ffa44cd6dfb4b7048fc7fa5da0716e2369dfa993df3d5adf25d3274a86"
+    },
+    {
+      "source": "output\\过程记录模板使用说明.md",
+      "archived": "docs\\licensing\\assets\\过程记录模板使用说明.md",
+      "sha256": "a2371ecdd111e64634bc2b57bf94ef3469a661564263a823fd3e006d963ebe40"
+    },
+    {
+      "source": "output\\design_report\\add_report_figures.py",
+      "archived": "docs\\licensing\\assets\\add_report_figures.py",
+      "sha256": "571b0b37431cc1e3316d3e403ea7dfeb43a45a750c265532e3672c6d9768f3ea"
+    },
+    {
+      "source": "output\\design_report\\deepen_performance.py",
+      "archived": "docs\\licensing\\assets\\deepen_performance.py",
+      "sha256": "46692d4657a0edf2425149ac2e9342e39d05fef0b88520d1de62ccc81461158d"
+    },
+    {
+      "source": "output\\design_report\\performance\\performance_audit.json",
+      "archived": "docs\\licensing\\assets\\performance_audit.json",
+      "sha256": "e27bb4abf546c3bb0dad54bd4c7669f2d01fc65378d0432a8b6a7dc965672bdc"
+    },
+    {
+      "source": "output\\licensing\\V1.8图片来源匹配.json",
+      "archived": "docs\\licensing\\assets\\V1.8图片来源匹配.json",
+      "sha256": "49ed1baf01cfdce66b2cd075b3c9820675d54528dea24610dfa2d4aeca3fb401"
+    }
+  ]
+}
