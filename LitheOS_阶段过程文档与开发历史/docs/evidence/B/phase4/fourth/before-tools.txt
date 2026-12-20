@@ -1,0 +1,98 @@
+test_no_boot_is_not_acceptance (test_crash_fourth.Fourth) ... FAIL
+test_no_log_mutation_requires_write (test_crash_fourth.Fourth) ... FAIL
+test_recovery_sequence (test_crash_fourth.Fourth) ... FAIL
+
+======================================================================
+FAIL: test_no_boot_is_not_acceptance (test_crash_fourth.Fourth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 20, in test_no_boot_is_not_acceptance
+    self.assertEqual(summarize(root,root/'report'),2)
+AssertionError: 0 != 2
+
+======================================================================
+FAIL: test_no_log_mutation_requires_write (test_crash_fourth.Fourth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 44, in test_no_log_mutation_requires_write
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[{'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 60, 'txn_id': 1}])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[{'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 60, 'txn_id': 1}, {'event': 'WRITE_OK', 'phase': 'RECOVERY_CLEAR', 'block': 2, 'txn_id': 1}, {'event': 'MODEL_FENCE'}])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[{'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 60, 'txn_id': 1}, {'event': 'MODEL_FENCE'}, {'event': 'WRITE_OK', 'phase': 'RECOVERY_CLEAR', 'block': 2, 'txn_id': 1}])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[{'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 60, 'txn_id': 1}, {'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 60, 'txn_id': 1}, {'event': 'MODEL_FENCE'}, {'event': 'WRITE_OK', 'phase': 'RECOVERY_CLEAR', 'block': 2, 'txn_id': 1}, {'event': 'MODEL_FENCE'}])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[{'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 2, 'txn_id': 1}, {'event': 'MODEL_FENCE'}, {'event': 'WRITE_OK', 'phase': 'RECOVERY_CLEAR', 'block': 2, 'txn_id': 1}, {'event': 'MODEL_FENCE'}])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[{'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 60, 'txn_id': 1}, {'event': 'MODEL_FENCE'}, {'event': 'WRITE_OK', 'phase': 'RECOVERY_CLEAR', 'block': 3, 'txn_id': 1}, {'event': 'MODEL_FENCE'}])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth) (wrong=[{'event': 'WRITE_OK', 'phase': 'RECOVERY_CLEAR', 'block': 2, 'txn_id': 1}, {'event': 'MODEL_FENCE'}, {'event': 'WRITE_OK', 'phase': 'RECOVERY_HOME', 'block': 60, 'txn_id': 1}, {'event': 'MODEL_FENCE'}])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 36, in test_recovery_sequence
+    with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_sequence (test_crash_fourth.Fourth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fourth.py", line 38, in test_recovery_sequence
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.012s
+
+FAILED (failures=11)
+{'PASS': 1, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 0, 'IO_UNCERTAIN': 0}
+1

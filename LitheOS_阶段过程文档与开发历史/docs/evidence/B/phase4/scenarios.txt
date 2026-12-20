@@ -1,0 +1,47 @@
++ make crash-workload
+make: Warning: File 'Makefile' has modification time 2 s in the future
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o build/b4/workload.elf
+make: warning:  Clock skew detected.  Your build may be incomplete.
++ cc -Wall -Wextra -Werror -DHOST_WORKLOAD user/crash_workload.c -o build/b4/workload
++ PYTHONPATH=build/a4/tools
++ python3 -B -c 'from check_fsck_e2e import base_image; open("build/b4/root.img","xb").write(base_image())'
++ python3 -B tools/crash/scenarios.py --base build/b4/root.img --out build/b4/spec
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b4/create
++ cd build/b4/create
++ timeout 5 ../workload create
++ python3 - create
+create 3 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b4/overwrite
++ cd build/b4/overwrite
++ timeout 5 ../workload overwrite
++ python3 - overwrite
+overwrite 4 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b4/append
++ cd build/b4/append
++ timeout 5 ../workload append
++ python3 - append
+append 4 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b4/mkdir
++ cd build/b4/mkdir
++ timeout 5 ../workload mkdir
++ python3 - mkdir
+mkdir 2 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b4/unlink
++ cd build/b4/unlink
++ timeout 5 ../workload unlink
++ python3 - unlink
+unlink 4 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b4/reuse
++ cd build/b4/reuse
++ timeout 5 ../workload reuse
++ python3 - reuse
+reuse 23 states PASS
++ python3 -B build/a4/tools/fsck/main.py --image build/b4/root.img --expect build/b4/spec/create.expect.json --json build/b4/fsck.json
+Status: PASS
+Report: build/b4/fsck.json

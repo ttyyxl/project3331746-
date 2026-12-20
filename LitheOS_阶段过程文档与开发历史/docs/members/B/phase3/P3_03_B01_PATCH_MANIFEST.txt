@@ -1,0 +1,40 @@
+LitheOS B Phase 3 / P3-03-B01
+Base commit: 68391fc16b8b373c0d180d0c147d8bcb439c4bd8
+Working package: B-owned user runtime + production INIT process/heap smoke test
+
+Purpose:
+- Expose the existing SYS_FORK and SYS_WAIT syscalls through the B user runtime.
+- Implement SYS_SBRK by forwarding to A's existing as_resize_heap() API.
+- Exercise heap growth/shrink, fork dual return, wait status copyout retry,
+  child exit/reap, and address-space copy isolation through production INIT.
+
+Changed files:
+  Makefile
+  kernel/syscall.c
+  user/include/ulib.h
+  user/syscall.c
+  user/init.c
+  user/Makefile
+  tests/host_include/kernel/mm.h
+  tests/syscall_host_selftest.c
+  tests/test_user_syscall_runtime.py
+  docs/phase3/P3_03_B01_USER_PROCESS_RUNTIME.md
+
+Preliminary checks in the package-generation environment:
+  - test_syscall_host.py: 1/1 PASS
+  - test_user_syscall_runtime.py: 7/7 PASS
+  - All tests excluding test_boot_runner.py: 35/35 PASS
+  - Clang RISC-V target compile of kernel/syscall.c, user/init.c,
+    user/syscall.c: PASS
+  - Clang/LLD INIT ELF link: PASS
+  - tools/check_user_elf.py: PASS
+
+Limitations:
+  - The full Python suite was not all green in this environment:
+    6 boot-runner tests timed out under this environment's subprocess timing.
+  - This package-generation environment does not provide the team's
+    riscv64-unknown-elf-gcc 10.2.0 and QEMU 6.2.0.
+  - Ubuntu production build, full test suite, and RV64/QEMU acceptance
+    are REQUIRED and remain NOT RUN.
+  - No C filesystem integration, FD/cwd management, disk SYS_EXEC,
+    indirect blocks, Pipe, or Shell is included.

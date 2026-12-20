@@ -1,0 +1,3 @@
+HOST STUB allocator/IRQ/locks; real B proc
+B_KSTACK resource/alignment/OOM/reuse: PASS
+B_KSTACK_SELFTEST: PASS

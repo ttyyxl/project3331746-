@@ -1,0 +1,16 @@
++ out=build/b45/files
++ mkdir build/b45/files
++ make -C user OUT=../build/b45/files/bin-build check-programs
+make: Entering directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/user'
+make: Warning: File 'Makefile' has modification time 0.41 s in the future
+mkdir -p "../build/b45/files/bin-build"
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-pic -fno-pie -c crt0.S -o ../build/b45/files/bin-build/crt0.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c syscall.c -o ../build/b45/files/bin-build/ulib.o
+mkdir -p ../build/b45/files/bin-build/bin
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b45/files/bin-build/crt0.o commands.c ../build/b45/files/bin-build/ulib.o -o ../build/b45/files/bin-build/bin/ls
+/usr/lib/riscv64-unknown-elf/bin/ld: /tmp/ccbpYN7A.o: in function `main':
+/mnt/hgfs/vmwareshare/LitheOS-B-phase4/user/commands.c:100: undefined reference to `memset'
+collect2: error: ld returned 1 exit status
+make: *** [Makefile:85: ../build/b45/files/bin-build/bin/ls] Error 1
+make: Leaving directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/user'
+2

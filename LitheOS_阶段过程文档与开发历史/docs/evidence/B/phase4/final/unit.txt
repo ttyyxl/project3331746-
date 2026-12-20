@@ -1,0 +1,10 @@
+.....{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 1, 'TRACE_INVALID': 0, 'ENV_ERROR': 1, 'IO_UNCERTAIN': 1}
+..............
+----------------------------------------------------------------------
+Ran 19 tests in 2.118s
+
+OK
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 0, 'IO_UNCERTAIN': 0}
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 1, 'IO_UNCERTAIN': 0}
+{'PASS': 0, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 2, 'IO_UNCERTAIN': 0}
+0

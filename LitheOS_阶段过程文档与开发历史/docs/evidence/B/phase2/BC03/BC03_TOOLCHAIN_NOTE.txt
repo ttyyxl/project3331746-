@@ -1,0 +1,63 @@
+BC-03 validation status — 2026-12-16
+===================================
+
+User-confirmed target environment
+---------------------------------
+  Ubuntu 22.04.5
+  QEMU 6.2.0
+  riscv64-unknown-elf-gcc 10.2.0
+
+Final Host validation
+---------------------
+  Evidence: BC03_VALIDATION_HOST_TESTS_FINALIZATION.log
+  Result: 48 tests in 11.308s, OK.
+  The ENV_ERROR JSON printed by test_target_batch_stops_after_first_failure
+  is an intentional negative fixture; the test itself reports "ok".
+
+Final RV64/QEMU lifecycle run
+-----------------------------
+  Evidence: BC03_VALIDATION_RISCV_LIFECYCLE_FINAL.log
+  The final run includes all of these markers:
+    real disk file attached to INIT FD PASS
+    fork #1 inherited real cwd+FD PASS
+    child exit released only child refs PASS
+    wait observed status and reclaimed child PCB PASS
+    fork #2 inherited real cwd+FD PASS
+    parent exit left orphan refs valid PASS
+    orphan exit released final refs and PCB PASS
+    ALL REAL FILESYSTEM LIFECYCLE CASES PASS
+  No FAIL, PANIC or panic marker appears in the recorded lifecycle output.
+
+Important evidence boundaries
+-----------------------------
+1. The Host lifecycle selftest calls proc_drop_c_resources() directly and
+   verifies duplicate FD and cwd references return to baseline. A config test
+   checks that init_spawn_image() invokes this cleanup on its error path before
+   unbinding the address space.
+2. The final RV64/QEMU workload validates successful INIT construction and
+   real-filesystem Fork/Exit/Wait/Orphan Reaper behavior. It does not inject a
+   proc_publish_runnable() failure, so it does not dynamically exercise the
+   INIT construction rollback branch on QEMU.
+3. Final target-GCC build evidence:
+   BC03_VALIDATION_RISCV_LIFECYCLE_RV64_GCC_BUILD_FINAL.log records the
+   successful command:
+     make -B MODE=bc-fs-lifecycle-rv64
+   The build used riscv64-unknown-elf-gcc 10.2.0 and successfully generated
+   both init.elf and kernel.elf. No compiler or linker errors were reported.
+   The older BC03_VALIDATION_RISCV_LIFECYCLE_BUILD.log is retained as
+   historical Clang 17 evidence for MODE=bc-fs-lifecycle; it is not the
+   final RV64 GCC build evidence.
+   The final QEMU lifecycle log separately records the actual boot and
+   runtime acceptance results.
+
+Scope
+-----
+  BC-03 is validated in the dedicated bc-fs-lifecycle and
+  bc-fs-lifecycle-rv64 modes with real kernel/fs.c, Buffer Cache and VirtIO.
+  The default MODE=normal still does not define B_C_FS or link kernel/fs.c.
+  Therefore this package proves the isolated B/C process-resource lifecycle
+  integration, not yet a default-normal production filesystem boot.
+
+Disk image snapshots remain in:
+  /mnt/hgfs/vmwareshare/BC03-evidence/images/
+They were intentionally excluded from the source review ZIP.

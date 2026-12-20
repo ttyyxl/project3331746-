@@ -1,0 +1,47 @@
+LitheOS B Phase 3 / P3-03-B03
+Base commit: 789ba902b3454f4431edfc4e05f8d263df2cd271
+Package type: incremental overlay; not a full repository archive
+
+Purpose:
+- Exercise all 32 production process-table entries from U-mode.
+- Verify 31 unreaped child process entries keep the table full, regardless of whether each child has reached ZOMBIE before the overflow fork.
+- Verify an additional fork returns -EAGAIN.
+- The probe checks process-table occupancy; it does not assert that all 31 children are ZOMBIE before the overflow fork.
+- Wait-any reap all children and validate PID/status association.
+- Verify -ECHILD and successful fork after capacity is restored.
+- Exercise a three-level process tree in production:
+  INIT -> child -> grandchild.
+- Verify child exit orphans the grandchild (ppid=0).
+- Verify the orphan is automatically reaped after its own exit.
+- Preserve P3-02, P3-03-B01, and P3-03-B02 markers; add B03 PASS/FAIL.
+
+Changed B-owned files:
+  user/init.c
+  kernel/init.c
+  kernel/proc.c (comment-only architecture dependency clarification)
+  include/kernel/proc.h
+  tests/test_user_syscall_runtime.py
+
+Added documentation:
+  docs/phase3/P3_03_B03_CAPACITY_ORPHAN_REAP.md
+  P3_03_B03_APPLY_AND_ACCEPTANCE.md
+  P3_03_B03_PATCH_MANIFEST.txt
+  P3_03_B03_SOURCE.patch (reviewable unified diff)
+
+No A or C production source files are changed.
+No syscall number, UAPI layout, error code, process scheduler implementation,
+filesystem code, or production disk SYS_EXEC behavior is changed.
+
+A dependency review:
+- arch_context_switch and arch_user_return declarations/definitions are present.
+- A's user Trap, timer, Sv39 address-space, clone/destroy, and copyout sources
+  are included in the production MODE=phase3 source set.
+- The user timer path rearms once before calling proc_user_timer_return once.
+- No new A interface is required for this B03 scope.
+
+Validation boundary:
+- Host/source tests and Clang cross-target checks in the package environment
+  are preliminary only.
+- Final acceptance requires Ubuntu 22.04.5, RISC-V GCC 10.2.0,
+  QEMU 6.2.0, full Python unittest, forced MODE=phase3 build,
+  ELF inspection, and production QEMU serial markers.

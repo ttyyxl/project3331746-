@@ -1,0 +1,8 @@
+{
+  "raw_block_writes": 12,
+  "logical_bytes_written": 0,
+  "committed_txns": 0,
+  "aborted_txns": 0,
+  "replayed_blocks": 0,
+  "write_amplification": null
+}

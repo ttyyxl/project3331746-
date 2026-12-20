@@ -1,0 +1,45 @@
+LitheOS B Phase 3 / P3-03-B08
+Base source snapshot: d8fc2654d0a3c8e6a40d4f51a39eb9bbf603b4d6
+Package type: incremental overlay; not a full repository archive
+
+Purpose:
+- Fix proc_wait() so one child retained by C-owned FD/cwd references does not
+  cause -ENOTSUP while another child is still live or awaiting exit cleanup.
+- Return -ENOTSUP only when all remaining children are terminal and blocked
+  by C-owned references, with no pending child able to satisfy wait().
+- Add a Host regression covering blocked zombie + live sibling + wake/reap.
+- Extend syscall Host coverage for SYS_PS / SYS_MEMINFO edge conditions.
+- Document the existing isolated MODE=exec-probe acceptance path.
+
+Changed production files owned by B:
+  kernel/proc.c
+
+Changed test files owned by B:
+  tests/proc_fork_wait_host_selftest.c
+  tests/syscall_host_selftest.c
+
+Added documentation:
+  P3_03_B08_APPLY_AND_ACCEPTANCE.md
+  P3_03_B08_PATCH_MANIFEST.txt
+  P3_03_B08_README.txt
+  docs/phase3/P3_03_B08_B_ONLY_CLOSURE.md
+
+Not changed:
+- Frozen UAPI syscall numbers, ABI structures, offsets, or error codes.
+- A-owned arch/, mm/ production code, page allocator, page tables, trap,
+  timer, context switch, user return, or address-space implementation.
+- C-owned filesystem, inode/file, FD/cwd, disk format, buffer cache, or APIs.
+- Production SYS_EXEC behavior; it remains -ENOSYS until C filesystem
+  path lookup/read integration is available.
+- procinfo_v1.user_bytes semantics or value generation. It remains a pending
+  A/B interface item; no global allocator statistic is substituted for it.
+
+Validation performed while preparing this overlay:
+  python3 -B -m unittest discover -s tests -p 'test_*.py' -v
+  51 tests: OK
+
+Not performed in the packaging environment:
+- riscv64-unknown-elf-gcc 10.2.0 target build
+- QEMU 6.2.0 MODE=phase3 acceptance
+- QEMU 6.2.0 MODE=exec-probe acceptance
+These must be executed in the team's Ubuntu 22.04.5 VM.

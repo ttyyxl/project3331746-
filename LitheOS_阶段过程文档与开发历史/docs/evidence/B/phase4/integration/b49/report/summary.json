@@ -1,0 +1,41 @@
+{
+  "counts": {
+    "PASS": 960,
+    "STRUCT_FAIL": 22,
+    "SEMANTIC_FAIL": 0,
+    "RECOVERY_FAIL": 0,
+    "TIMEOUT": 0,
+    "TRACE_INVALID": 0,
+    "ENV_ERROR": 0,
+    "IO_UNCERTAIN": 0
+  },
+  "fixtures": {
+    "PASS": 0,
+    "STRUCT_FAIL": 0,
+    "SEMANTIC_FAIL": 0,
+    "RECOVERY_FAIL": 0,
+    "TIMEOUT": 0,
+    "TRACE_INVALID": 0,
+    "ENV_ERROR": 0,
+    "IO_UNCERTAIN": 0
+  },
+  "total": 982,
+  "blocked_parents": 0,
+  "failed_steps": [
+    "overwrite/no-log/overwrite/run",
+    "mkdir/no-log/mkdir/run",
+    "unlink/no-log/unlink/run",
+    "create/no-log/create/run",
+    "reuse/no-log/reuse/run",
+    "append/no-log/append/run"
+  ],
+  "incomplete_suites": [],
+  "blocked_records": [],
+  "original": 345,
+  "participating": 262,
+  "second_prefixes": 637,
+  "boots": 982,
+  "compared": 637,
+  "matched": 637,
+  "denominator": 982
+}

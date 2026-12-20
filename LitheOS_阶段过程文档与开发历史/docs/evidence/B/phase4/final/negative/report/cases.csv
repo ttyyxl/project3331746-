@@ -1,0 +1,4 @@
+source,mode,scenario,case,status,ms,recovery_writes,idempotent,detail
+guest,log,create,negative/create/cut-0/result.json,TRACE_INVALID,5634,,,version
+guest,log,create,negative/create/cut-1/result.json,TRACE_INVALID,5957,,,version
+guest,log,create,negative/create/cut-2/result.json,TRACE_INVALID,6184,,,version

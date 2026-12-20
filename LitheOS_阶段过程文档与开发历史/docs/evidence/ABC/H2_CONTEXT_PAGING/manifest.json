@@ -1,0 +1,43 @@
+{
+  "base_commit": "d6483b29081fafab98157c393a9b2aa31bc5166a",
+  "architecture_reference": "a02986fb366eff3d877cbc3e99fffbb69c1ebcbf",
+  "regression_directory": "build/h2-02c-20261213T141633035834Z",
+  "source_sha256": {
+    "Makefile": "cf7b62c88c9025c491ef942a7484e3f56577f0cd99c137c8230ed86a863092bc",
+    "include/kernel/arch.h": "4c7a50fba37c2c9d343d621d45455d46175f270cc5e851f455423ba0ac027af6",
+    "arch/riscv/context_switch.S": "a677115a3501440261193f7553695563355b20f7e30b60f6200761eec3cb2cbd",
+    "arch/riscv/trampoline.S": "88e5002b5fc7f67d403691a5d63237915530a6ce0740328855c70fc734397439",
+    "arch/riscv/kernel.ld": "8c61919e49db16506ee8af406487205b265fe64e77752c58cfc1b178eb763df0",
+    "mm/aspace.c": "0532eec80fb430ed588907181f3bfcf28658dbef638f3c88ce0e5b430903a741",
+    "mm/aspace_test.c": "98b647617cbbecbfac91fb4a5c64bff55dba2d917268771cbdd5547d1868f1ab",
+    "tools/gen_asm_offsets.py": "6491572152484bae591e261955c97edfe0419164ec6564637d4a204e24e59bc0",
+    "tests/context_switch_test.c": "467538727b9389afcb07b33d541cbfc417adb7d444f61fae60603aa1ce64e125",
+    "tests/context_switch_regs.S": "24f0a2a1a24ae101a86a68da5ffaa971913984f86c15611f4d747a653411adec",
+    "mm/kvm.c": "3f5c078d3aa100e5ef814681f544e949e1e9c217d44070d60d37d9afea6699d7",
+    "arch/riscv/tlb.c": "24f31682d43c0b2de37a70999f3ba2e188b9795ca10dd01c21dfacedfd227a6a",
+    "arch/riscv/trap.c": "0b3a15b1a5f526e560d8acc724e4a40a0334cc4289578436a9518543bff88d06",
+    "arch/riscv/trap_entry.S": "e207eba108e681e23c1c53f8f557c8a5302f6b3c94e98559359c4d70e469b5d1",
+    "include/kernel/mm.h": "589d87003b0b8463e4b114ddb9e9cf65da7fb64b3a7ff20b420627bc837cf21c"
+  },
+  "evidence_sha256": {
+    "regression/aspace-build.log": "1c1cd74d77284c4bdb522f64d1d649ad4ac77869e1f734fa7fd4a79919e8f898",
+    "regression/aspace-serial.log": "cf2888e7fdd694463527a7cdf2389f5f36269a866e17f122378df592141ff8f4",
+    "regression/aspace-symbols.log": "00f5ff1d881c4eadfcfb040e56e3284e26c2e7cd86ffd43577e3bb68f8bac40d",
+    "regression/aspace-undef.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "regression/context-build.log": "d9a4469b633eb07b01b66852eb15667a8c02de752cc7946041fe6fa500ede65f",
+    "regression/context-paging-build.log": "34a41cc4a1fe909853c7ed684f38cddd7b391f00c9a61e21b7fc56ffbcde62c5",
+    "regression/context-paging-serial.log": "727198d219f9d8a4a527d2fac40f05609b377ee8b4b17c68e462c51f5862ed23",
+    "regression/context-paging-symbols.log": "ba57aa00166096c17d266883d1f1670d935bc3c2e2bf63097b9bc40e6eeea544",
+    "regression/context-paging-undef.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "regression/context-serial.log": "b314672741fe08ec057b1cfb2c5ae5281a15e45cc75bce51a5865e69996f173e",
+    "regression/context-symbols.log": "c59d83cc44fcce09537d49c4effe5ea893049231b951e3b33f32712176e366d2",
+    "regression/context-undef.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "regression/manifest.json": "c645bb3315a69a5acd135e6fc2da7e4941147504efee3a7b8bf47fa8f16162d0",
+    "regression/normal-build.log": "ea18f6651857e6703ad6afcb46e6e79b409081b324ea3737eb623e748f88ab09",
+    "regression/normal-serial.log": "75a75d7687165699acfeb153657e197c126d0b93e47507144f9561d0128dd3f0",
+    "regression/normal-symbols.log": "df126f9e102a2adf7b71fd8663ac04aff8c5aa56cd9d77c015273436c8a4f04f",
+    "regression/normal-undef.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "regression/summary.json": "b88c8a8842346465c636abfd5f66427f3c9a7bfeba42db734c4fc62e8b721a53",
+    "summary.json": "51af0388bc32c11796f68fee4ace4c1a03ccbbd55f14ed59b906b39409bbfee0"
+  }
+}

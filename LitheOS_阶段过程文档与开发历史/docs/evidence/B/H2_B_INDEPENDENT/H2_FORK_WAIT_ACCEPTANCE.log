@@ -1,0 +1,49 @@
+LitheOS B Independent H2 Acceptance Record
+
+Test: H2 Fork / Wait / Exit
+Date: 2026-12-14
+
+Fixed H2 Commit:
+73f459bbde7fd18a81a208a81cefb04ffbca4efc
+
+Command:
+make -B MODE=h2-fork run
+
+Environment:
+Ubuntu 22.04.5
+RV64 QEMU virt
+OpenSBI v0.9
+128 MiB RAM
+Single hart
+
+Observed Serial Output:
+
+Kernel page table layout: OK
+Sv39 kernel paging enabled: OK
+Kernel DMA address checks: OK
+Paged UART and allocator selftest: OK
+TLB remap selftest: OK
+H2: fork dual return and isolated stacks OK
+H2: blocked wait, EFAULT retry and ECHILD OK
+H2: child PID and exit status OK
+H2: fork page recovery PASS
+
+Result: PASS
+
+Verified:
+1. Fork parent/child dual return.
+2. Independent process stacks.
+3. Blocking Wait and wakeup.
+4. EFAULT retry.
+5. ECHILD handling.
+6. Child PID and exit status.
+7. Process memory resource reclamation.
+
+QEMU remained waiting after the PASS marker.
+It was manually stopped after test completion.
+
+Evidence Type:
+Acceptance record transcribed from the actual terminal output
+provided during independent review.
+
+This file is not an original raw serial capture.

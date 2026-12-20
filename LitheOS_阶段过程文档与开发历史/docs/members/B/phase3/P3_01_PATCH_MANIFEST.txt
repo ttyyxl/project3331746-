@@ -1,0 +1,31 @@
+LitheOS B Phase 3 / P3-01
+Base: 73f459bbde7fd18a81a208a81cefb04ffbca4efc
+
+Purpose:
+Add minimal user-mode syscall wrappers and static user ELF probes.
+
+Files:
+  user/Makefile
+  user/crt0.S
+  user/include/ulib.h
+  user/syscall.c
+  user/syscall_probe.c
+  tests/test_user_syscall_runtime.py
+  docs/phase3/P3_01_USER_RUNTIME.md
+
+Validation:
+  - GCC 10.2.0 target compilation: PASS
+  - init.elf static linking: PASS
+  - syscall_probe.elf static linking: PASS
+  - Both ELF checker validations: PASS
+  - init_blob.o generation: PASS
+  - P3-01 focused tests: 6/6 PASS
+  - Full Python tests: 40/40 PASS
+  - Phase 2 Linux lifecycle test: PASS
+  - git diff --check: PASS
+
+Not yet completed:
+  - Actual QEMU U-mode execution of syscall_probe.elf
+  - Integration with A's production ELF loader/startup path
+
+No production kernel code or A-owned architecture code modified.

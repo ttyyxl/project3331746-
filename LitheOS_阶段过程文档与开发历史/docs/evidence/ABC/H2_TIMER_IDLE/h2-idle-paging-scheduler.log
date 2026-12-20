@@ -1,0 +1,131 @@
+0000000080203738 <proc_scheduler_idle_wait>:
+    80203738:	fe010113          	addi	sp,sp,-32
+    8020373c:	00113c23          	sd	ra,24(sp)
+    80203740:	00011797          	auipc	a5,0x11
+    80203744:	9187c783          	lbu	a5,-1768(a5) # 80214058 <initialized>
+    80203748:	0c078663          	beqz	a5,80203814 <proc_scheduler_idle_wait+0xdc>
+    8020374c:	00013797          	auipc	a5,0x13
+    80203750:	5dc7c783          	lbu	a5,1500(a5) # 80216d28 <scheduler_started>
+    80203754:	0a078a63          	beqz	a5,80203808 <proc_scheduler_idle_wait+0xd0>
+    80203758:	108010ef          	jal	ra,80204860 <spin_assert_schedulable>
+    8020375c:	00014517          	auipc	a0,0x14
+    80203760:	cf450513          	addi	a0,a0,-780 # 80217450 <table_lock>
+    80203764:	140010ef          	jal	ra,802048a4 <spin_lock>
+    80203768:	00011797          	auipc	a5,0x11
+    8020376c:	8e07b783          	ld	a5,-1824(a5) # 80214048 <current_proc>
+    80203770:	08079063          	bnez	a5,802037f0 <proc_scheduler_idle_wait+0xb8>
+    80203774:	00013517          	auipc	a0,0x13
+    80203778:	31450513          	addi	a0,a0,788 # 80216a88 <ready_queue>
+    8020377c:	2c0010ef          	jal	ra,80204a3c <runqueue_validate>
+    80203780:	06051863          	bnez	a0,802037f0 <proc_scheduler_idle_wait+0xb8>
+    80203784:	b10ff0ef          	jal	ra,80202a94 <proc_ready_validate_locked.part.0>
+    80203788:	06051463          	bnez	a0,802037f0 <proc_scheduler_idle_wait+0xb8>
+    8020378c:	00810593          	addi	a1,sp,8
+    80203790:	00013517          	auipc	a0,0x13
+    80203794:	2f850513          	addi	a0,a0,760 # 80216a88 <ready_queue>
+    80203798:	00013423          	sd	zero,8(sp)
+    8020379c:	530010ef          	jal	ra,80204ccc <runqueue_count>
+    802037a0:	04051e63          	bnez	a0,802037fc <proc_scheduler_idle_wait+0xc4>
+    802037a4:	00014517          	auipc	a0,0x14
+    802037a8:	cac50513          	addi	a0,a0,-852 # 80217450 <table_lock>
+    802037ac:	1a0010ef          	jal	ra,8020494c <spin_unlock>
+    802037b0:	00813783          	ld	a5,8(sp)
+    802037b4:	00078863          	beqz	a5,802037c4 <proc_scheduler_idle_wait+0x8c>
+    802037b8:	01813083          	ld	ra,24(sp)
+    802037bc:	02010113          	addi	sp,sp,32
+    802037c0:	00008067          	ret
+    802037c4:	09c010ef          	jal	ra,80204860 <spin_assert_schedulable>
+    802037c8:	839fe0ef          	jal	ra,80202000 <arch_irq_save>
+    802037cc:	00257513          	andi	a0,a0,2
+    802037d0:	04051863          	bnez	a0,80203820 <proc_scheduler_idle_wait+0xe8>
+    802037d4:	10500073          	wfi
+    802037d8:	10016073          	csrsi	sstatus,2
+    802037dc:	10017073          	csrci	sstatus,2
+    802037e0:	080010ef          	jal	ra,80204860 <spin_assert_schedulable>
+    802037e4:	01813083          	ld	ra,24(sp)
+    802037e8:	02010113          	addi	sp,sp,32
+    802037ec:	00008067          	ret
+    802037f0:	00003517          	auipc	a0,0x3
+    802037f4:	d4850513          	addi	a0,a0,-696 # 80206538 <digits.0+0x348>
+    802037f8:	911fe0ef          	jal	ra,80202108 <panic>
+    802037fc:	00003517          	auipc	a0,0x3
+    80203800:	d6c50513          	addi	a0,a0,-660 # 80206568 <digits.0+0x378>
+    80203804:	905fe0ef          	jal	ra,80202108 <panic>
+    80203808:	00003517          	auipc	a0,0x3
+    8020380c:	d0850513          	addi	a0,a0,-760 # 80206510 <digits.0+0x320>
+    80203810:	8f9fe0ef          	jal	ra,80202108 <panic>
+    80203814:	00003517          	auipc	a0,0x3
+    80203818:	c7c50513          	addi	a0,a0,-900 # 80206490 <digits.0+0x2a0>
+    8020381c:	8edfe0ef          	jal	ra,80202108 <panic>
+    80203820:	00003517          	auipc	a0,0x3
+    80203824:	d7050513          	addi	a0,a0,-656 # 80206590 <digits.0+0x3a0>
+    80203828:	8e1fe0ef          	jal	ra,80202108 <panic>
+
+0000000080203db8 <proc_scheduler_start>:
+    80203db8:	fb010113          	addi	sp,sp,-80
+    80203dbc:	04813023          	sd	s0,64(sp)
+    80203dc0:	00010417          	auipc	s0,0x10
+    80203dc4:	29840413          	addi	s0,s0,664 # 80214058 <initialized>
+    80203dc8:	00044783          	lbu	a5,0(s0)
+    80203dcc:	04113423          	sd	ra,72(sp)
+    80203dd0:	02913c23          	sd	s1,56(sp)
+    80203dd4:	03213823          	sd	s2,48(sp)
+    80203dd8:	03313423          	sd	s3,40(sp)
+    80203ddc:	03413023          	sd	s4,32(sp)
+    80203de0:	01513c23          	sd	s5,24(sp)
+    80203de4:	0c078863          	beqz	a5,80203eb4 <proc_scheduler_start+0xfc>
+    80203de8:	a18fe0ef          	jal	ra,80202000 <arch_irq_save>
+    80203dec:	00013497          	auipc	s1,0x13
+    80203df0:	f3c48493          	addi	s1,s1,-196 # 80216d28 <scheduler_started>
+    80203df4:	26d000ef          	jal	ra,80204860 <spin_assert_schedulable>
+    80203df8:	0004c783          	lbu	a5,0(s1)
+    80203dfc:	00079c63          	bnez	a5,80203e14 <proc_scheduler_start+0x5c>
+    80203e00:	f0cff0ef          	jal	ra,8020350c <proc_current>
+    80203e04:	00050e63          	beqz	a0,80203e20 <proc_scheduler_start+0x68>
+    80203e08:	00003517          	auipc	a0,0x3
+    80203e0c:	96850513          	addi	a0,a0,-1688 # 80206770 <digits.0+0x580>
+    80203e10:	af8fe0ef          	jal	ra,80202108 <panic>
+    80203e14:	00003517          	auipc	a0,0x3
+    80203e18:	93450513          	addi	a0,a0,-1740 # 80206748 <digits.0+0x558>
+    80203e1c:	aecfe0ef          	jal	ra,80202108 <panic>
+    80203e20:	00100793          	li	a5,1
+    80203e24:	00f48023          	sb	a5,0(s1)
+    80203e28:	ff500993          	li	s3,-11
+    80203e2c:	00013a17          	auipc	s4,0x13
+    80203e30:	e8ca0a13          	addi	s4,s4,-372 # 80216cb8 <scheduler_context>
+    80203e34:	00013497          	auipc	s1,0x13
+    80203e38:	61c48493          	addi	s1,s1,1564 # 80217450 <table_lock>
+    80203e3c:	00010a97          	auipc	s5,0x10
+    80203e40:	20ca8a93          	addi	s5,s5,524 # 80214048 <current_proc>
+    80203e44:	00013423          	sd	zero,8(sp)
+    80203e48:	219000ef          	jal	ra,80204860 <spin_assert_schedulable>
+    80203e4c:	00810513          	addi	a0,sp,8
+    80203e50:	9ddff0ef          	jal	ra,8020382c <proc_schedule_dispatch>
+    80203e54:	05350663          	beq	a0,s3,80203ea0 <proc_scheduler_start+0xe8>
+    80203e58:	04051863          	bnez	a0,80203ea8 <proc_scheduler_start+0xf0>
+    80203e5c:	00813583          	ld	a1,8(sp)
+    80203e60:	04058463          	beqz	a1,80203ea8 <proc_scheduler_start+0xf0>
+    80203e64:	02858593          	addi	a1,a1,40
+    80203e68:	000a0513          	mv	a0,s4
+    80203e6c:	9c0fe0ef          	jal	ra,8020202c <arch_context_switch>
+    80203e70:	d01ff0ef          	jal	ra,80203b70 <proc_scheduler_reap_exited>
+    80203e74:	00044783          	lbu	a5,0(s0)
+    80203e78:	fc0786e3          	beqz	a5,80203e44 <proc_scheduler_start+0x8c>
+    80203e7c:	00048513          	mv	a0,s1
+    80203e80:	225000ef          	jal	ra,802048a4 <spin_lock>
+    80203e84:	000ab903          	ld	s2,0(s5)
+    80203e88:	00048513          	mv	a0,s1
+    80203e8c:	2c1000ef          	jal	ra,8020494c <spin_unlock>
+    80203e90:	fa090ae3          	beqz	s2,80203e44 <proc_scheduler_start+0x8c>
+    80203e94:	00003517          	auipc	a0,0x3
+    80203e98:	93c50513          	addi	a0,a0,-1732 # 802067d0 <digits.0+0x5e0>
+    80203e9c:	a6cfe0ef          	jal	ra,80202108 <panic>
+    80203ea0:	899ff0ef          	jal	ra,80203738 <proc_scheduler_idle_wait>
+    80203ea4:	fa1ff06f          	j	80203e44 <proc_scheduler_start+0x8c>
+    80203ea8:	00003517          	auipc	a0,0x3
+    80203eac:	90050513          	addi	a0,a0,-1792 # 802067a8 <digits.0+0x5b8>
+    80203eb0:	a58fe0ef          	jal	ra,80202108 <panic>
+    80203eb4:	00002517          	auipc	a0,0x2
+    80203eb8:	5dc50513          	addi	a0,a0,1500 # 80206490 <digits.0+0x2a0>
+    80203ebc:	a4cfe0ef          	jal	ra,80202108 <panic>
+

@@ -1,0 +1,12 @@
+[
+  "/usr/bin/python3",
+  "-B",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/tools/b_p4_image.py",
+  "--programs",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/shell-smoke-1zm53aef/user/bin",
+  "--mkfs",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/tools/mkfs/mkfs.py",
+  "--out",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/shell-smoke-1zm53aef/shell.img",
+  "--probe"
+]

@@ -1,0 +1,22 @@
+test_exit_locked (test_b_closure.Closure) ... ok
+test_init_reap (test_b_closure.Closure) ... ok
+test_mutex_handoff (test_b_closure.Closure) ... ok
+test_pipe_and_mutex_errors (test_b_closure.Closure) ... ok
+test_scheduler_workers (test_b_closure.Closure) ... ok
+test_shell (test_b_closure.Closure) ... FAIL
+
+======================================================================
+FAIL: test_shell (test_b_closure.Closure)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_b_closure.py", line 36, in test_shell
+    self.exercise(['user/shell.c','tests/b_shell_host.c'],'Shell host PASS')
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_b_closure.py", line 29, in exercise
+    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+AssertionError: 47 != 0 : 
+
+----------------------------------------------------------------------
+Ran 6 tests in 4.249s
+
+FAILED (failures=1)
+1

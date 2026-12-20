@@ -1,0 +1,4 @@
++ export PYTHONPATH=tools/crash
++ PYTHONPATH=tools/crash
++ python3 -B -
+TRACE_INVALID

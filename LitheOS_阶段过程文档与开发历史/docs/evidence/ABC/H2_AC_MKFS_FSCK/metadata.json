@@ -1,0 +1,21 @@
+{
+  "a4": "cf309c6ab4f5bfb1660c2645d1c89db3cd97e828",
+  "after_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "before_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "c2": "37c7c800cc7dca6a82ac027bca1b002af1e82b73",
+  "command": [
+    "python3",
+    "-B",
+    "tools/fsck/main.py",
+    "--image",
+    "base.img",
+    "--json",
+    "report.json"
+  ],
+  "exit_code": 0,
+  "h2": "60e2435a763f98f1e863c6f6040e2740ea3d047e",
+  "reference_image": "build/h2-06d-images/C2_base.img",
+  "run": "h2-06c-rerun-iyn2usbj",
+  "scope": "New structural rerun only; no F12 semantic acceptance. Earlier empty outputs not used.",
+  "utc": "2026-12-14T01:42:27.886589+00:00"
+}

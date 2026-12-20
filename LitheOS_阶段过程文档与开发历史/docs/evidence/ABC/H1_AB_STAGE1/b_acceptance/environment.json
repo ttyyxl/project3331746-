@@ -1,0 +1,35 @@
+{
+  "python": {
+    "available": true,
+    "path": "/usr/bin/python3",
+    "version": "Python 3.10.12",
+    "returncode": 0
+  },
+  "make": {
+    "available": true,
+    "path": "/usr/bin/make",
+    "version": "GNU Make 4.3",
+    "returncode": 0
+  },
+  "host_cc": {
+    "available": true,
+    "path": "/usr/bin/cc",
+    "version": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0",
+    "returncode": 0
+  },
+  "rv64_gcc": {
+    "available": true,
+    "path": "/usr/bin/riscv64-unknown-elf-gcc",
+    "version": "riscv64-unknown-elf-gcc () 10.2.0",
+    "returncode": 0
+  },
+  "qemu": {
+    "available": true,
+    "path": "/usr/bin/qemu-system-riscv64",
+    "version": "QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)",
+    "returncode": 0
+  },
+  "git_branch": "H1",
+  "git_head": "34d31992e24ec03db3da1b10b20b442de1d3a9a7",
+  "git_status": "## H1...origin/main [ahead 14]\nM  .gitignore\nA  B01_INTERFACE_HANDOFF.md\nA  B_PHASE1_PROGRESS.md\nA  B_V01_KSTACK_ACCEPTANCE.md\nA  \"docs/devlog/\\346\\210\\220\\345\\221\\230B\\347\\254\\2541\\351\\230\\266\\346\\256\\265\\347\\254\\2541\\346\\254\\241\\344\\270\\212\\344\\274\\240\\350\\277\\207\\347\\250\\213\\350\\256\\260\\345\\275\\225.md\"\nA  \"docs/devlog/\\346\\210\\220\\345\\221\\230B\\347\\254\\2541\\351\\230\\266\\346\\256\\265\\347\\254\\2542\\346\\254\\241\\344\\270\\212\\344\\274\\240\\350\\277\\207\\347\\250\\213\\350\\256\\260\\345\\275\\225.md\"\nA  \"docs/devlog/\\346\\210\\220\\345\\221\\230B\\347\\254\\2541\\351\\230\\266\\346\\256\\265\\347\\254\\2543\\346\\254\\241\\344\\270\\212\\344\\274\\240\\350\\277\\207\\347\\250\\213\\350\\256\\260\\345\\275\\225.md\"\nA  \"docs/devlog/\\346\\210\\220\\345\\221\\230B\\347\\254\\2541\\351\\230\\266\\346\\256\\265\\347\\254\\2544\\346\\254\\241\\344\\270\\212\\344\\274\\240\\350\\277\\207\\347\\250\\213\\350\\256\\260\\345\\275\\225.md\"\n M include/kernel/mm.h\nM  include/kernel/proc.h\nM  include/kernel/sync.h\nM  include/kernel/syscall.h\nA  kernel/proc.c\nA  kernel/proc_internal.h\nA  kernel/sync.c\nA  kernel/syscall.c\n M mm/aspace.c\nA  tests/Makefile\nA  tests/boot_a_cbc45c5.json\nA  tests/boot_b_v01.json\nA  tests/check_a_dependency.py\nA  tests/host_include/kernel/arch.h\nA  tests/host_include/kernel/mm.h\nA  tests/host_include/kernel/panic.h\nA  tests/host_include/kernel/uart.h\nA  tests/kernel_selftest.c\nA  tests/proc_aspace_host_selftest.c\nA  tests/proc_kstack_host_support.c\nA  tests/proc_kstack_selftest.c\nA  tests/run_b_target_cases.py\nA  tests/run_proc_kstack_tests.py\nAM tests/runner.py\nA  tests/sync_host_selftest.c\nA  tests/syscall_host_selftest.c\nA  tests/test_abi_compile.py\nAM tests/test_boot_runner.py\nA  tests/test_proc_aspace_host.py\nA  tests/test_sync_host.py\nA  tests/test_syscall_host.py\nA  tests/test_user_elf_check.py\nA  tools/b_acceptance.py\nA  tools/check_user_elf.py\nA  tools/prepare_a_memory_snapshot.py\nA  tools/prepare_b_selftest.py\nA  user/Makefile\nA  user/crt0.S\nA  user/init.c\nA  user/user.ld\n?? tests/h1_bind_selftest.c"
+}

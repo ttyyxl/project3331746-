@@ -1,0 +1,7 @@
+{
+  "base_commit": "816918afee4dd4d39ef6fea9a1325061fd8f8cee",
+  "modes": 9,
+  "result": "PASS",
+  "run": "h2-03b-20261213T144849882263Z",
+  "scope": "Single-hart RV64 QEMU kernel IRQ, timer, B idle/sleep and resource release. No U-mode or FD/cwd acceptance."
+}

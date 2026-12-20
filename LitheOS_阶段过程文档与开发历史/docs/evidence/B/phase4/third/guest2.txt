@@ -1,0 +1,38 @@
++ d=docs/phase4/third/retry
++ for scenario in create mkdir
++ make MODE=phase3 B_WORKLOAD=create all
+mkdir -p build/phase3-workload-create
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o build/phase3-workload-create/init.elf
+mkdir -p build/phase3-workload-create
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_WORKLOAD -DB_PROBE -DB_SCENARIO='"create"' -DINIT_ELF_PATH='"build/phase3-workload-create/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-workload-create/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c tests/b_workload_probe.c -o build/phase3-workload-create/kernel.elf
++ python3 tools/crash/finish.py --workload --kernel build/phase3-workload-create/kernel.elf --out docs/phase4/third/retry/create
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:docs/phase4/third/retry/create/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3-workload-create/kernel.elf']
+QEMU exit 0
++ f=docs/phase4/third/retry/create/serial.txt
+++ grep -c '^B4 OP_' docs/phase4/third/retry/create/serial.txt
++ test 2 = 2
++ grep 'B4 OP_BEGIN 1 create /probe' docs/phase4/third/retry/create/serial.txt
+B4 OP_BEGIN 1 create /probe result=0 after_write_index=0
++ grep 'B4 OP_END 1 create /probe result=-38 after_write_index=0' docs/phase4/third/retry/create/serial.txt
+B4 OP_END 1 create /probe result=-38 after_write_index=0
++ grep 'B4 workload exit=1' docs/phase4/third/retry/create/serial.txt
+B4 workload exit=1
++ for scenario in create mkdir
++ make MODE=phase3 B_WORKLOAD=mkdir all
+mkdir -p build/phase3-workload-mkdir
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o build/phase3-workload-mkdir/init.elf
+mkdir -p build/phase3-workload-mkdir
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_WORKLOAD -DB_PROBE -DB_SCENARIO='"mkdir"' -DINIT_ELF_PATH='"build/phase3-workload-mkdir/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-workload-mkdir/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c tests/b_workload_probe.c -o build/phase3-workload-mkdir/kernel.elf
++ python3 tools/crash/finish.py --workload --kernel build/phase3-workload-mkdir/kernel.elf --out docs/phase4/third/retry/mkdir
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:docs/phase4/third/retry/mkdir/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3-workload-mkdir/kernel.elf']
+QEMU exit 0
++ f=docs/phase4/third/retry/mkdir/serial.txt
+++ grep -c '^B4 OP_' docs/phase4/third/retry/mkdir/serial.txt
++ test 2 = 2
++ grep 'B4 OP_BEGIN 1 mkdir /probe' docs/phase4/third/retry/mkdir/serial.txt
+grep: docs/phase4/third/retry/mkdir/serial.txt: binary file matches
++ grep 'B4 OP_END 1 mkdir /probe result=-38 after_write_index=0' docs/phase4/third/retry/mkdir/serial.txt
+grep: docs/phase4/third/retry/mkdir/serial.txt: binary file matches
++ grep 'B4 workload exit=1' docs/phase4/third/retry/mkdir/serial.txt
+grep: docs/phase4/third/retry/mkdir/serial.txt: binary file matches
+0

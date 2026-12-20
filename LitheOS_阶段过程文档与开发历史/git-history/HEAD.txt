@@ -1,0 +1,7 @@
+commit cbf9110d9961ff4567aabedef8c94f9eb055a3e1
+Author:     wxy-315 <3315215150@qq.com>
+AuthorDate: Sat Dec 19 23:26:47 2026 +0700
+Commit:     wxy-315 <3315215150@qq.com>
+CommitDate: Sat Dec 19 23:26:47 2026 +0700
+
+    fix: 修复归档路径与 Exec 模式测试断言

@@ -1,0 +1,21 @@
+[
+  "qemu-system-riscv64",
+  "-machine",
+  "virt",
+  "-bios",
+  "default",
+  "-m",
+  "128M",
+  "-smp",
+  "1",
+  "-display",
+  "none",
+  "-serial",
+  "file:/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/a-lifecycle-review/phase3-verify/serial.log",
+  "-qmp",
+  "stdio",
+  "-global",
+  "virtio-mmio.force-legacy=false",
+  "-kernel",
+  "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/tree/build/phase3-verify/kernel.elf"
+]

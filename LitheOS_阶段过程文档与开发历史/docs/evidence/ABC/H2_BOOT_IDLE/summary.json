@@ -1,0 +1,21 @@
+{
+  "base_commit": "60e2435a763f98f1e863c6f6040e2740ea3d047e",
+  "result": "PASS",
+  "applied_boot_cases": 2,
+  "isolated_boot_cases": 4,
+  "regression_modes": 11,
+  "evidence_basis": "Serial records reviewed during this session; timeout alone is not PASS.",
+  "scope": "Single-hart RV64 QEMU: Sv39, timer, scheduler idle and read-only block compatibility.",
+  "limitations": [
+    "Normal boot has no initial user process.",
+    "Paging initialization still uses kernel_paging_selftest.",
+    "No filesystem write, non-empty FD/cwd or F12 semantic acceptance."
+  ],
+  "source_sha256": {
+    "Makefile": "972748ff75b44273aba968b0e150e010de2ae71de4b5612d8a1e4875308d8997",
+    "arch/riscv/kernel_irq.c": "a402a2027624b5e4791c530da393390a36373f3c7e09f98a56545a5979299068",
+    "drivers/virtio_blk.c": "e8635e137e1a1be9f0d7ee7b3ed9f9f2f0000488220d105c1da83845913b7a81",
+    "kernel/main.c": "0614cb3bb8aba8f42b03d7cf51b85d9c8d30be164091755994d291d45151e056",
+    "mm/kvm.c": "0d6a66c6e92b114e8a4570cf9365fd7b11e19523f9f00f201cd8452933d8cbef"
+  }
+}

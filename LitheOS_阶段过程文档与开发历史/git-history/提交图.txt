@@ -1,0 +1,249 @@
+* cbf9110 (HEAD -> main, origin/main, origin/HEAD) fix: 修复归档路径与 Exec 模式测试断言
+* a06be60 消除历史分支构建依赖，完善独立源码验收与离线证据索引
+* 533ee9a 文档：补齐 ABC 开发归档、修复文档引用并完善比赛复现与验收说明
+* 5922ba0 文档：补齐成员 C 历史开发记录、接口交接材料及阶段验收索引
+* e063834 docs: 完成 ABC 文档分区与导航
+* e5fc807 docs: 按成员阶段整理现有文档位置
+* 73f5037 docs: record final ABC main merge and release provenance
+*   82620ca merge: reconcile approved ABC integration with main history
+|\  
+| *   6ae83a3 Merge pull request #10 from ttyyxl/integration/bc2-main-review
+| |\  
+| | * b1d17fe docs: archive BC2 main integration validation evidence
+| | * b94f97d merge: prepare BC phase2 integration with P3 runtime; review pending
+| |/| 
+| | * ff16296 test(fs): add isolated BC filesystem regression target
+| | * f665f38 test(fs): add isolated BC filesystem regression target
+| | *   0517f7d Merge remote-tracking branch 'origin/dev-C-fs-on-bc2' into dev-B-C-phase2-final
+| | |\  
+| | | * 27766c6 feat(fs): 同步 fs_open_create 到 BC 集成分支
+| | | * f28fd85 feat(fs): 同步多级路径与 namei_at 到 BC 集成分支
+| | * | 2876cff Merge remote-tracking branch 'origin/dev-C-fs-on-bc2' into dev-B-C-phase2-integration
+| | |\| 
+| | | * c4260bd fix(fs): 同步 A 复核修复（dir_link 遍历前 size 校验、fs_write 单一出口与失败回滚）
+| | * | 5c8937b test(fs): verify fs_init error handling
+| | * | 247798d Merge remote-tracking branch 'origin/dev-C-fs-on-bc2' into dev-B-C-phase2-integration
+| | |\| 
+| | | * 09236e1 fix(fs): 同步 B 审查修复——超块字段校验、foreach bread、dir_link 防越界
+| | | * fcc41a8 feat(fs): 合入 C01-C06/readdir/加固到 BC03 集成分支，fs_init 返回值检查
+| | |/  
+| | * ffc16c4 docs: update phase2 final validation reports
+| | * 7ac1498 docs: add BC03 and ELF review reports
+| | * 8d57504 fix: handle empty ELF PT_LOAD segments
+| | * 0b04ab3 feat: integrate B/C filesystem process lifecycle for phase 2
+| | * 89d92a4 feat: add isolated B/C filesystem boot integration probe
+| | * 258e269 docs: add B phase-two upload records 6 and 7
+| | * c61638e feat(proc): implement exec address-space replacement
+| * |   e66f06c Merge pull request #9 from ttyyxl/docs/restore-bc-upload-records
+| |\ \  
+| | * | c9824ed docs: restore B and C upload records with source provenance
+| |/ /  
+| * |   3def2ac Merge pull request #8 from ttyyxl/docs/restore-a-stage-records
+| |\ \  
+| | * | 28b78ce docs: restore A stage 2-4 records with source provenance
+| |/ /  
+| * |   2f1d6a1 Merge pull request #7 from ttyyxl/integration/p3-02-user-boot
+| |\ \  
+| | * | 6c12a99 docs: record first P3-02 user boot integration upload
+| | * | c3376f8 feat: integrate P3-02 user boot and validated ELF loader
+| |/ /  
+* | | 76c6431 docs: record ABC final signoff and restore C stage3 materials
+* | | b8f9ba9 fix(build): defer init ELF path until trace output directory is final
+* | | f67500a fix(boot): map fw_cfg independently of block tracing; archive final audits
+* | | 3cb9ceb test: record independent unified device trace and fault review
+* | | 3ac4ee3 docs: record unified integration rebuild and real boot rechecks
+* | |   0b56744 integration: incorporate unified B stage3 and stage4 reviewed sources
+|\ \ \  
+| * | | 17ddf57 test: 归档第四阶段 B 统一版本上传回执
+| * | |   863d924 feat: 合并第三阶段最新成果并完成第四阶段统一回归
+| |\ \ \  
+| | * | | 193a453 test: record B phase 3 upload 17
+| | * | | 5b0a8c6 test: verify C9 fsstat through user syscalls
+| | * | | a85912e test: archive B phase 3 upload 16 verification
+| | * | | 485f802 fix: protect shared write offsets and validate fsstat
+| | * | | 0bf1658 docs(b): record phase 3 upload 15 and joint regression
+| | * | | eb20f9d feat(b): integrate C phase 3 file APIs and multi-stage shell pipelines
+| | * | | 0036f31 docs(b): record phase 3 upload 14 and console validation
+| | * | | ef29210 feat(b): add console and disk exec integration adapters
+| | * | | 9e2b3da docs(b): record phase 3 upload 13 and RV64 user memory verification
+| | * | | 7091a15 feat(b): report mapped user bytes in process snapshots and verify lifecycle
+| | * | | bcf57e5 docs(b): record phase 3 upload 12 and UART verification
+| | * | | fdc8667 feat(b): handle raw shell input and verify UART integration in isolation
+| * | | | 559d64e test: 归档第四阶段 B 第十次上传回执
+| * | | | 70b297c test: 完成第四阶段 B 固定组合联合回归
+* | | | | 619bb01 integration: pin ABC providers and record real recovery and shell smoke
+|/ / / /  
+* | | | 387bded test: 归档第四阶段 B 第九次推送回执
+* | | | 223af7b feat: 接入第四阶段正式挂载和恢复验证并校验 fsstat 快照
+* | | | 6bc9575 docs: archive B phase4 eighth upload receipt
+* | | | 3e0a142 B phase4: complete console and mount adapters with real recovery probes
+* | | | 53b03cf docs: archive B phase4 seventh upload receipt
+* | | | d6f668f B phase4: connect runtime block locking and boot gate
+* | | | 920cc83 docs: archive B phase4 sixth upload receipt
+* | | | a269c38 B phase4: adapt pinned A configuration and trace candidates
+* | | | 917b504 docs: archive B phase4 fifth upload receipt
+* | | | 0d5f235 B phase4: validate journal traces and publish experiment handoffs
+* | | | a9d4193 docs: archive B phase4 fourth upload receipt
+* | | | 4715c58 B phase4: audit recovery evidence and test UART and pipe rollback
+* | | | 6ca4f06 docs: archive B4 third push receipt
+* | | | 3caa672 B4: verify workload dispatch, recovery accounting and guest shutdown
+* | | | 476271c docs: archive second B4 push receipt
+* | | | b60d87c docs: B4 upload 2 validation record
+* | | | 6590827 B4: add recovery batches, workload oracles, V1 consumers and scheduling metrics
+* | | | 1b3fed1 docs: B4 upload 1 validation record
+* | | | cbc5945 B4: capture RV64 serial writes and rebuild verified disk prefixes
+|/ / /  
+* | | e0576e1 docs(b): record phase 3 upload 11 and standalone validation
+* | | e65fe1f feat(b): complete phase3 process, FD consumer and user runtime with standalone tests
+* | | 2eb057e docs: add B phase-three upload records 9 and 10
+* | | 342ab2b fix(os): include phase3 pipe implementation
+* | | ca1052b feat(os): complete B phase3 independent closure
+* | | 74dfcf9 docs: record B phase3 eighth upload
+* | | f363943 feat: complete B phase3 process snapshot and runtime closure
+* | | 502b335 fix: close B phase3 wait and syscall edge cases
+* | | d8fc265 docs: record B phase3 seventh upload
+* | | bda14bf feat: implement B phase3 meminfo syscall
+* | | 5454ce8 docs: record B phase3 sixth upload
+* | | 163365c feat: add B phase3 process capacity and orphan reaping
+* | | 789ba90 docs: record B phase3 fifth upload
+* | | 7096ee1 feat: add B phase3 multi-process scheduling stress
+* | | b759810 docs: record B phase3 fourth upload
+* | | 7d73f9b feat: complete B phase3 user process runtime
+* | | 68391fc docs: archive B phase-three upload records
+* | | f0f4896 merge: integrate main into B phase3
+|\| | 
+| * |   beecb00 Merge pull request #6 from ttyyxl/integration/p3-01-runtime
+| |\ \  
+| | * | 855bc87 docs: record first P3-01 runtime integration upload
+| | * | cd33630 feat: integrate P3-01 user runtime with RV64 validation
+| |/ /  
+| * |   d54100c Merge pull request #5 from ttyyxl/docs/h2-upload-8
+| |\ \  
+| | * | 34164ca docs: add H2 eighth upload and closeout record
+| |/ /  
+| * |   5bb48be Merge pull request #4 from ttyyxl/docs/h2-merge-record
+| |\ \  
+| | * | 5742456 docs: record H2 merge into main
+| |/ /  
+| * |   f6b7d8e Merge pull request #3 from ttyyxl/H2
+| |\ \  
+| | * | fe6500b docs: close out H2 A/B kernel integration acceptance
+| | * | 39d24ad H2X7
+| | * | 46492db feat: integrate B exec core with independent RV64 validation
+| | |/  
+| | * 099c860 H2X6
+| | * a1047f9 feat: load embedded RV64 init ELF and validate user process lifecycle
+| | * 688e0aa H2X5
+| | * 4c6f980 feat: integrate paged normal boot with timer-driven scheduler idle
+| | * 60e2435 H2X4
+* | | 8e71d97 feat: complete P3-02 production user boot
+* | | 5a5371f docs: add B phase-three upload record 1
+* | | 63d3b1d feat: add P3-01 user syscall runtime
+* | | 6bb2544 test: add host trampoline backing for phase2 lifecycle
+| |/  
+|/|   
+* | 73f459b test: validate real U-mode fork, wait, exit and resource reclamation on RV64
+* | 562c187 H2X3
+* | 574f62d feat: integrate user trap return and validate real U-mode timer preemption
+* | c2c0457 H2X2
+* | 62e02f5 feat: integrate RV64 timer IRQ and validate scheduler idle wakeup with real address spaces
+* | 816918a H2X1
+* | 23923eb feat: integrate RV64 context switching and shared trampoline with Sv39 paging validation
+* | d6483b2 feat(proc): complete B phase-two process lifecycle
+* | 836273e merge: integrate main first-stage baseline into B phase two
+|\| 
+| *   c4129ed Merge pull request #2 from ttyyxl/HB1
+| |\  
+| | * ebd59a3 HB1X1
+| | * f575cff HB1: integrate H1 A/B with C phase-one snapshot 1da2272 and required virtio support
+| | * 0a999b8 (origin/H1, H1) docs: add H1X2 merge process record
+| | * 29a9be2 docs: remove duplicate root integration record
+| | * 3af4a00 docs: archive H1 A/B stage-one integration record
+| | * 2a14eed docs: add H1 merge process record
+| | *   e159c3c merge: integrate A1 and B phase one with verified binding
+| | |\  
+| | * | 34d3199 merge: integrate A stage one into H1
+| |/| | 
+| * | |   c4e5061 Merge pull request #1 from ttyyxl/A1
+| |\ \ \  
+* | | | | 15a156a (origin/dev-B-phase2) docs(proc): add B phase-two fifth upload record
+* | | | | 5274201 feat(proc): complete B phase-two lifecycle and scheduling
+* | | | | 555cd59 docs: add B phase-two P2-02C upload record
+* | | | | 188b8dc feat: integrate cooperative process scheduler
+* | | | | 5014245 docs: add B phase-two P2-02B upload record
+* | | | | d6f3ddf feat: add scheduler state transitions and first-run setup
+* | | | | 400bc15 docs: add B phase-two P2-02A upload record
+* | | | | 1ca25cc feat: publish runnable processes
+* | | | | 3642dc6 docs: finalize B phase-two P2-01 upload record
+* | | | | 3766800 feat: add FIFO/RR runqueue foundation
+| |_|_|/  
+|/| | |   
+* | | | b434779 (origin/dev-B) docs: backfill B phase-one upload records
+* | | | 89ece85 feat: complete B v0.1 stage-one scaffolding
+* | | | 349dad8 test: finalize pure v0.1 kernel stack RV64 acceptance
+* | | | 13dfb51 feat: bind processes to address spaces
+* | | | 6b3c1e0 feat: add v0.1 process kernel stack ownership and accessor
+* | | | 38c9fa1 feat: deliver LitheOS v0.1 B01 public interfaces
+| | | | * fca790e (origin/A4, A4) A4X4
+| | | | * 2d569fe feat: add semantic state validation and finalize independent fsck CLI
+| | | | * b23e28f A4X3
+| | | | * e545106 feat: validate directory entries, reachability and link ownership in fsck
+| | | | * f3f013a A4X2
+| | | | * e2d7fa1 feat: validate inode mappings, bitmap allocation and block ownership in fsck
+| | | | * 64f8106 A4X1
+| | | | * 8141fc3 (A3) feat: add independent read-only fsck with superblock and journal validation
+| | | | * c15b70f (origin/A3) A3X5
+| | | | * cd8f66f feat: add fw_cfg trace identifiers and finalize A3 regression evidence
+| | | | | * 1da2272 (origin/dev-C-phase1) Document first upload process for Member C Phase 1
+| | | | | * 5082822 feat: link virtio_blk driver and integrate buffer cache
+| | | | | * 8f315b4 feat: implement basic buffer cache layer
+| | | | | * 89b0ff9 feat: complete fs_disk header, mkfs tool and layout spec
+| | | | |/  
+| | | | * 0abefff A3X4
+| | | | * 1f84748 test: validate real A/B cooperative scheduler on RV64
+| | | | * 73e868d chore: ignore Python bytecode caches
+| | | | * 04f2cb5 A3X3
+| | | | * 674010f feat: add block write trace and integrity validation
+| | | | * 094696d A3X2
+| | | | * 13a3a6c feat: add user trap dispatch with real RV64 A/B routing tests
+| | | | * c362c0c A3X1
+| | | | * a60e582 feat: add process kernel trap vector and real B tick integration
+| | | | * 17058f0 (origin/A2) feat: add timer lifecycle API and validate real B tick callback
+| | | | * 2aef6d3 feat: add RV64 kernel context switch with register validation
+| | | | * a218546 (A2) A2X6
+| | | | * 096db2d feat: complete A stage2 IRQ and device foundation validation
+| | | | * 363645c A2X5
+| | | | * 64fea52 test: validate polling block timeout and invalid completion handling
+| | | | * 57e7cf1 A2X4
+| | | | * a85d0ca feat: validate polling block I/O under kernel paging
+| | | | * ba5cede A2X3
+| | | | * d35eb6e feat: add polling virtio block I/O and reproducible tests
+| | | | * c466257 A2X2
+| | | | * a277aaf feat: validate accessor-based user return with B process resources
+| | | | * dddebd0 A2X1
+| | | | * e8af4bf (A1) feat: add kernel paging and user trap architecture tests
+| | | |/  
+| | | * 9773850 (origin/A1) A1X7
+| | | * 30d2ce9 feat: complete stage 1 memory APIs and regression evidence
+| | | * 25db4f1 A1X6
+| | | * b36851c feat: integrate B01 headers and add address space lifecycle
+| | | * a94389c 5md
+| | | *   c919e02 Merge remote-tracking branch 'origin/A1' into A1
+| | | |\  
+| | | | * 5ebc397 docs: add member A stage 1 fourth upload record
+| | | * | 096aa6b feat: add Sv39 page table primitives and selftests
+| | | |/  
+| | | * 4bbaecc test: isolate page allocator modes and verify invalid frees
+| | | * 109593a docs: add member A stage 1 third upload record
+| | | * 940c644 feat: add physical page allocator and boot selftests
+| | | * 2d3fcab docs: add member A stage 1 upload record
+| | | * cbc45c5 feat: add early UART panic and IRQ control interfaces
+| | |/  
+| | * ac07f7f docs: add member A stage 1 upload record
+| |/  
+| * 30ea74d feat: boot RV64 kernel via OpenSBI and print UART output
+|/  
+*   9db7fa4 Merge branch 'main' of https://github.com/ttyyxl/project3331746-
+|\  
+| * 6681bd0 Initial commit
+* d0bf649 feat: initial mkfs script for LitheOS

@@ -1,0 +1,103 @@
+test_boundaries (test_crash_fifth.Fifth) ... test_recovery_during_workload (test_crash_fifth.Fifth) ... FAIL
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (missing=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 31, in test_boundaries
+    with self.subTest(missing=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (missing=3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 31, in test_boundaries
+    with self.subTest(missing=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (missing=4)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 31, in test_boundaries
+    with self.subTest(missing=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (missing=8)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 31, in test_boundaries
+    with self.subTest(missing=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (missing=9)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 31, in test_boundaries
+    with self.subTest(missing=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (missing=10)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 31, in test_boundaries
+    with self.subTest(missing=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (missing=11)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 31, in test_boundaries
+    with self.subTest(missing=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (index=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 36, in test_boundaries
+    with self.subTest(index=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (index=3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 36, in test_boundaries
+    with self.subTest(index=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (index=8)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 36, in test_boundaries
+    with self.subTest(index=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_boundaries (test_crash_fifth.Fifth) (index=10)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 36, in test_boundaries
+    with self.subTest(index=i), self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_recovery_during_workload (test_crash_fifth.Fifth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/test_crash_fifth.py", line 43, in test_recovery_during_workload
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.004s
+
+FAILED (failures=12)
+1

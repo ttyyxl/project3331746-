@@ -1,0 +1,1465 @@
+diff --git a/Makefile b/Makefile
+index fe78ab7..2dfe399 100644
+--- a/Makefile
++++ b/Makefile
+@@ -2,7 +2,7 @@ CROSS := riscv64-unknown-elf-
+ CC := $(CROSS)gcc
+ 
+ MODE ?= normal
+-VALID_MODES := h2-fork h2-fork-fault h2-user normal page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
++VALID_MODES := h2-fork h2-fork-fault h2-user normal exec-probe page double-free invalid-free panic pt aspace context context-paging h2-irq h2-irq-paging h2-irq-fault h2-idle h2-idle-paging
+ ifeq ($(filter $(MODE),$(VALID_MODES)),)
+ $(error Unsupported MODE: $(MODE))
+ endif
+@@ -106,20 +106,31 @@ ifeq ($(MODE),h2-fork-fault)
+ CFLAGS += -DH2_CHILD_FAULT
+ endif
+ 
+-ifeq ($(MODE),normal)
++ifneq ($(filter normal exec-probe,$(MODE)),)
+ CFLAGS += -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections
+ SOURCES += arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c
+ SOURCES += kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c
+ HEADERS += $(wildcard kernel/*.h)
+ SOURCES += arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c
+-SOURCES += kernel/syscall.c kernel/init.c kernel/init_image.S mm/elf.c
++SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c
+ INIT_ELF := $(BUILD)/init.elf
++INIT_USER_SOURCE := user/init.c
+ INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
+ INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
+ CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
+-$(INIT_ELF): user/crt0.S user/init.c user/user.ld include/uapi/syscall.h
++ifeq ($(MODE),exec-probe)
++EXEC_TARGET_ELF := $(BUILD)/exec_target.elf
++CFLAGS += -DH2_EXEC_PROBE -DEXEC_TARGET_ELF_PATH='"$(EXEC_TARGET_ELF)"'
++INIT_USER_SOURCE := tests/exec_probe_init.c
++SOURCES += tests/exec_probe_kernel.c tests/exec_probe_target_image.S
++$(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/user.ld include/uapi/syscall.h
+ 	mkdir -p $(BUILD)
+-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c -o $@
++	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c -o $@
++$(KERNEL): $(EXEC_TARGET_ELF)
++endif
++$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/user.ld include/uapi/syscall.h
++	mkdir -p $(BUILD)
++	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) -o $@
+ $(KERNEL): $(INIT_ELF)
+ ifeq ($(INIT_VERIFY),1)
+ CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc
+diff --git a/docs/handoff/B_P2_04_EXEC_CORE.md b/docs/handoff/B_P2_04_EXEC_CORE.md
+new file mode 100644
+index 0000000..3b51dc7
+--- /dev/null
++++ b/docs/handoff/B_P2_04_EXEC_CORE.md
+@@ -0,0 +1,52 @@
++# B P2-04：Exec 进程替换核心（独立交付阶段）
++
++## 固定基线
++
++- 源码基线：H2X6 `099c8604baf6e01babff9aed95c3f9670ab61e48`。
++- 工作目标：在不修改 H2 的前提下，为 B 提供进程地址空间原子替换及 ELF image/argv 构建核心。
++- 本次不接入 C 的文件系统分支，不改变 `SYS_EXEC` 当前 `-ENOSYS` 行为。
++
++## 本次实现
++
++### `proc_exec_commit(next, old_out)`
++
++- 仅允许替换当前 `RUNNING` 进程。
++- 校验新地址空间的借用 TrapFrame、当前旧地址空间/TrapFrame 配对、内核栈所有权。
++- 拒绝空地址空间、当前空间自替换，以及已被其他进程持有的新空间。
++- 在 `table_lock` 内一次性替换 `p->aspace` 和 `p->trapframe`。
++- 不修改 PID、父子关系、状态、内核栈、FD/cwd 或统计字段。
++- 成功后把旧地址空间交还 `old_out`，不在锁内销毁；失败时 `next` 仍由调用者持有。
++
++### `proc_exec_image(image, length, argv_user)`
++
++- 接收调用者已从文件系统读取到内核内存的 ELF 镜像；不自行解析路径或读取磁盘。
++- 在旧地址空间仍有效时复制 NULL 结尾的 argv 指针数组及字符串。
++- 最多 32 个参数，参数字符串总区使用单页暂存；超出限制返回 `-EFBIG`。
++- 使用 A 的 `as_load_elf()` 创建候选地址空间；不重复实现 ELF 解析。
++- 将字符串复制到新地址空间的四页 RW/NX 用户栈，并构建：`sp -> argc`、`sp+8 -> argv[0..argc-1], NULL`。
++- 设置新 TrapFrame 的 `sp`、`a0=argc`、`a1=argv`，保留 ELF loader 设置的入口 `epc`。
++- 所有失败均销毁候选空间并释放暂存页，旧进程绑定不变。
++- 成功后调用 `proc_exec_commit()`，在内核页表已生效的前提下销毁旧空间；返回 0 表示旧 TrapFrame 已失效，调用者不得再访问它。
++
++## 当前边界
++
++- `SYS_EXEC` 仍返回 `-ENOSYS`。原因是本工作区的 H2X6 基线尚未集成 C 的 `namei/fs_read` 文件读取接口；本次不虚构路径解析或文件对象 API。
++- 文件系统适配层后续需先从旧地址空间复制 path，再解析并读取完整 ELF 镜像，最后调用 `proc_exec_image()`。
++- 当前实现是 B 的 Exec 核心，不宣称磁盘路径到用户程序替换已经端到端闭环。
++- 单核 RV64 约束不变；`proc_exec_commit()` 不提供多核地址空间并发切换或 TLB shootdown。
++
++## Host 验收
++
++- `test_proc_exec_commit_host.py`：运行中进程的地址空间/TrapFrame 原子配对替换、重复替换、资源保留、重复所有权拒绝及旧空间由调用者释放。
++- `test_exec_image_host.py`：argv 快照、空 argv、初始栈布局、寄存器设置、非法用户地址、参数上限、ELF 加载失败、copyout 失败、commit 失败及回滚。
++- `test_phase2_linux_context.py`：Host 生命周期测试使用页对齐的测试 trampoline 符号；仅为 Linux 测试桩，不进入 RV64 构建。
++
++## 复现
++
++```bash
++python3 -B -m unittest discover -s tests -p 'test_proc_exec_commit_host.py' -v
++python3 -B -m unittest discover -s tests -p 'test_exec_image_host.py' -v
++python3 -B -m unittest discover -s tests -p 'test_phase2_linux_context.py' -v
++```
++
++RV64 目标构建需在团队 Ubuntu 工具链环境执行；本交付生成环境不含 `riscv64-unknown-elf-gcc` 和 QEMU，不能据此声称已完成 QEMU 验收。
+diff --git a/docs/handoff/B_P2_04_EXEC_PROBE.md b/docs/handoff/B_P2_04_EXEC_PROBE.md
+new file mode 100644
+index 0000000..697b384
+--- /dev/null
++++ b/docs/handoff/B_P2_04_EXEC_PROBE.md
+@@ -0,0 +1,75 @@
++# B P2-04：真实 RV64 Exec 核心专项验收
++
++## 固定基线与工作区约束
++
++- 基线：H2X6 `099c8604baf6e01babff9aed95c3f9670ab61e48`。
++- 目标分支：`dev-B-exec-h2x6`。
++- 本补丁只增加 `MODE=exec-probe` 测试模式和测试程序。
++- 不修改 `proc_exec_commit()`、`proc_exec_image()`、`as_load_elf()` 的生产实现。
++- 不修改 H2、`dev-B-phase2`、`dev-B-phase3` 或 B/C 联调工作区。
++
++## 测试范围
++
++测试从真实 U-mode 初始进程发起 `SYS_EXEC`，进入 A 的真实 U Trap、B 的 syscall dispatcher、`proc_exec_image()`、`as_load_elf()` 和 `proc_exec_commit()`，然后通过 A 的正常用户态返回路径进入新 ELF。
++
++测试专用路径适配器把固定路径映射到内嵌 ELF：
++
++- `/missing`：返回 `-ENOENT`，旧进程继续执行。
++- `/bad-elf`：向 `proc_exec_image()` 提供损坏 ELF，预期 `-ENOEXEC`，旧绑定不变。
++- 无效路径地址：预期 `-EFAULT`，旧绑定不变。
++- `/exec-target`：加载内嵌目标 ELF。
++- `/exec-target` 连续成功四次：验证 argv、PID、内核栈、TrapFrame/aspace 配对和页面回收。
++
++目标 ELF 检查 argc/argv、字符串内容及每次新映像的 BSS 清零。最后执行 3 Tick 睡眠、检查 uptime 和 PID，再以状态 42 退出，以覆盖 Exec 后的硬件时钟/调度路径。
++
++## 重要边界
++
++这是 Exec 进程替换核心的真实 RV64/QEMU 测试，不是磁盘路径 Exec 验收。`MODE=exec-probe` 下的路径适配器使用内嵌 ELF，不访问 C 的 `namei()`、`fs_read()` 或磁盘文件。
++
++生产 `MODE=normal` 不定义 `H2_EXEC_PROBE`，`SYS_EXEC` 仍保持 `-ENOSYS`，等待 C 文件系统接口完成审查和集成后再接入真实路径读取。
++
++## Ubuntu 复现
++
++在 `~/LitheOS-B-P2-04` 执行：
++
++```bash
++# 确认独立工作区和基线
++git branch --show-current
++git rev-parse HEAD
++git status -sb
++
++# 应为 dev-B-exec-h2x6，HEAD 为 099c860；先保存已有工作区状态
++
++git diff --check
++python3 -B -m unittest discover -s tests -p 'test_*.py' -v
++
++# 构建专项内核及两个用户 ELF
++make -B MODE=exec-probe
++
++# 手动启动 QEMU 专项测试
++make -B MODE=exec-probe run
++```
++
++预期串口关键标记：
++
++```text
++Exec probe: invalid path pointer rollback PASS
++Exec probe: missing path failure preserved old image PASS
++Exec probe: malformed ELF rollback PASS
++Exec probe: replacement 1 PID and kernel stack preserved PASS
++Exec probe: replacement 2 PID and kernel stack preserved PASS
++Exec probe: repeated image page recovery PASS
++Exec probe: replacement 3 PID and kernel stack preserved PASS
++Exec probe: replacement 4 PID and kernel stack preserved PASS
++Exec probe: argv and fresh BSS validation PASS
++Exec probe: timer after replacement PASS
++Exec probe: four successful replacements and page recovery PASS
++H2: exec probe PASS
++Init: user exit status 42
++```
++
++看到成功标记后，QEMU 会继续停在 Idle/WFI；按 `Ctrl+A`，再按 `X` 退出。测试结果必须以完整串口日志和无 panic 为准。
++
++## 验收声明
++
++补丁生成环境已完成 Host 36/36 回归、Exec probe 的 RV64 Clang 编译链接、两个用户 ELF 检查及内核未定义符号检查。补丁生成环境没有 QEMU，因此尚未声称 QEMU 运行通过；真实 U-mode Exec 结果必须由团队 Ubuntu/QEMU 环境执行并保存。
+diff --git a/include/kernel/exec.h b/include/kernel/exec.h
+new file mode 100644
+index 0000000..3886144
+--- /dev/null
++++ b/include/kernel/exec.h
+@@ -0,0 +1,30 @@
++#ifndef LITHEOS_KERNEL_EXEC_H
++#define LITHEOS_KERNEL_EXEC_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++/*
++ * Replace the current process image with an already-read immutable ELF image.
++ * argv_user is a NULL-terminated user pointer vector in the old address space;
++ * zero requests an empty vector.  The image buffer is trusted kernel memory
++ * and must remain readable for the duration of the call.
++ *
++ * On failure, the current process and its old address space remain unchanged.
++ * On success, the new image is committed, the old address space is destroyed,
++ * and zero is returned.  The caller must not read or write the old TrapFrame
++ * after success; the normal trap return path must fetch the current process's
++ * new TrapFrame.
++ *
++ * This is the B-owned process-image core.  A filesystem adapter must resolve
++ * and read the user-supplied path before calling it; the path must also be
++ * copied out of the old address space before any replacement.  This function
++ * deliberately does not depend on C's not-yet-integrated file APIs.
++ *
++ * Call only from the current process's S-mode syscall path after A's trampoline
++ * has switched to the kernel page table.  Interrupts must remain disabled until
++ * the normal trap return fetches the newly committed TrapFrame.
++ */
++int proc_exec_image(const void *image, size_t length, uint64_t argv_user);
++
++#endif /* LITHEOS_KERNEL_EXEC_H */
+diff --git a/include/kernel/proc.h b/include/kernel/proc.h
+index 02cb4c9..edfc283 100644
+--- a/include/kernel/proc.h
++++ b/include/kernel/proc.h
+@@ -170,6 +170,17 @@ struct trapframe *proc_trapframe(struct proc *p);
+  */
+ int proc_bind_aspace(struct proc *p, struct aspace *as);
+ int proc_unbind_aspace(struct proc *p);
++/*
++ * Atomically replace the current RUNNING process's address-space/trapframe
++ * pair.  On success, ownership of next transfers to the process and the old
++ * address space is returned through old_out for destruction by the caller
++ * after the table lock is released.  On failure, next remains caller-owned
++ * and the process binding is unchanged.  This does not destroy either space;
++ * the caller must wait until the old user page table is inactive before
++ * destroying old_out (the normal U-trap path has already switched to kernel
++ * satp before entering the syscall dispatcher).
++ */
++int proc_exec_commit(struct aspace *next, struct aspace **old_out);
+ /* One-past-end of the owned 4096-byte kernel stack, 16-byte aligned.
+  * Returns 0 for NULL, foreign/UNUSED slots or unavailable/invalid stacks.
+  * Borrowed address: caller must keep the process and its stack alive.
+diff --git a/kernel/exec.c b/kernel/exec.c
+new file mode 100644
+index 0000000..f52c891
+--- /dev/null
++++ b/kernel/exec.c
+@@ -0,0 +1,192 @@
++#include <kernel/exec.h>
++#include <kernel/elf.h>
++#include <kernel/mm.h>
++#include <kernel/proc.h>
++#include <kernel/uaccess.h>
++#include <kernel/panic.h>
++#include <uapi/errno.h>
++
++#define EXEC_MAX_ARGC 32U
++#define EXEC_ARGV_SLOTS (EXEC_MAX_ARGC + 1U)
++#define EXEC_ARGV_BYTES (EXEC_ARGV_SLOTS * sizeof(uint64_t))
++#define EXEC_ARG_STRING_CAP (PAGE_SIZE - EXEC_ARGV_BYTES)
++#define EXEC_USER_STACK_PAGES 4UL
++#define EXEC_USER_STACK_TOP 0x40000000UL
++
++static size_t bounded_strlen(const char *s, size_t cap)
++{
++    size_t n = 0;
++    while (n < cap && s[n] != '\0')
++        ++n;
++    return n;
++}
++
++/* Snapshot all argv pointers and strings before the old address space can be
++ * replaced.  The scratch page stores offsets in its first 33 words and the
++ * packed NUL-terminated strings in the remainder. */
++static int snapshot_argv(struct aspace *old_as, uint64_t argv_user,
++                         uint64_t *offsets, char *strings,
++                         unsigned *argc_out)
++{
++    size_t used = 0;
++    unsigned argc = 0;
++
++    if (argv_user != 0) {
++        for (unsigned i = 0; i <= EXEC_MAX_ARGC; ++i) {
++            if (i > (UINT64_MAX - argv_user) / sizeof(uint64_t))
++                return -EFAULT;
++            uint64_t user_slot = argv_user + (uint64_t)i * sizeof(uint64_t);
++            uint64_t user_string = 0;
++            int result = copyin(old_as, &user_string, user_slot,
++                                sizeof(user_string));
++            if (result != 0)
++                return result;
++            if (user_string == 0) {
++                *argc_out = argc;
++                offsets[argc] = 0;
++                return 0;
++            }
++            if (i == EXEC_MAX_ARGC)
++                return -EFBIG;
++            if (used >= EXEC_ARG_STRING_CAP)
++                return -EFBIG;
++
++            offsets[argc] = used;
++            size_t remaining = EXEC_ARG_STRING_CAP - used;
++            result = copyinstr(old_as, strings + used, user_string, remaining);
++            if (result == -ENAMETOOLONG)
++                return -EFBIG;
++            if (result != 0)
++                return result;
++
++            size_t length = bounded_strlen(strings + used, remaining);
++            if (length == remaining)
++                return -EFBIG;
++            used += length + 1;
++            ++argc;
++        }
++    }
++
++    offsets[argc] = 0;
++    *argc_out = argc;
++    return 0;
++}
++
++static int install_argv(struct aspace *next, uint64_t *argv_values,
++                        const char *strings, unsigned argc)
++{
++    struct trapframe *tf = as_trapframe(next);
++    if (tf == NULL || tf->sp > UINT64_MAX - 16)
++        return -ENOEXEC;
++
++    /* as_load_elf() maps exactly four RW/NX stack pages and initializes SP to
++     * stack_top - 16.  Derive the bounds from that documented loader contract. */
++    uint64_t stack_top = tf->sp + 16;
++    uint64_t stack_size = EXEC_USER_STACK_PAGES * PAGE_SIZE;
++    if ((stack_top & 15U) != 0 || stack_top != EXEC_USER_STACK_TOP ||
++        stack_top < stack_size)
++        return -ENOEXEC;
++    uint64_t stack_low = stack_top - stack_size;
++    uint64_t cursor = stack_top;
++
++    /* Copy strings in reverse order, keeping argv order in the pointer vector. */
++    for (unsigned i = argc; i > 0; --i) {
++        uint64_t offset = argv_values[i - 1];
++        if (offset >= EXEC_ARG_STRING_CAP)
++            return -EFAULT;
++        size_t length = bounded_strlen(strings + offset,
++                                       EXEC_ARG_STRING_CAP - (size_t)offset);
++        if (length == EXEC_ARG_STRING_CAP - (size_t)offset)
++            return -EFBIG;
++        ++length; /* Include NUL. */
++        if (length > cursor - stack_low)
++            return -EFBIG;
++        cursor -= length;
++        int result = copyout(next, cursor, strings + offset, length);
++        if (result != 0)
++            return result;
++        argv_values[i - 1] = cursor;
++    }
++
++    if (argc >= EXEC_ARGV_SLOTS)
++        return -EFBIG;
++    argv_values[argc] = 0;
++    uint64_t vector_bytes = ((uint64_t)argc + 1) * sizeof(uint64_t);
++    uint64_t frame_bytes = sizeof(uint64_t) + vector_bytes;
++    if (cursor < stack_low + frame_bytes)
++        return -EFBIG;
++
++    /* Initial stack: argc, argv[0..argc-1], NULL.  Keep SP 16-byte aligned. */
++    uint64_t sp = (cursor - frame_bytes) & ~UINT64_C(15);
++    if (sp < stack_low)
++        return -EFBIG;
++    uint64_t argv_address = sp + sizeof(uint64_t);
++    uint64_t argc64 = argc;
++
++    int result = copyout(next, sp, &argc64, sizeof(argc64));
++    if (result != 0)
++        return result;
++    result = copyout(next, argv_address, argv_values, (size_t)vector_bytes);
++    if (result != 0)
++        return result;
++
++    tf->sp = sp;
++    tf->a0 = argc64;
++    tf->a1 = argv_address;
++    return 0;
++}
++
++int proc_exec_image(const void *image, size_t length, uint64_t argv_user)
++{
++    struct proc *p = proc_current();
++    if (p == NULL || p->state != RUNNING)
++        return -EAGAIN;
++
++    struct aspace *old_as = proc_aspace(p);
++    struct trapframe *old_tf = proc_trapframe(p);
++    if (old_as == NULL || old_tf == NULL || as_trapframe(old_as) != old_tf)
++        return -EINVAL;
++
++    uint64_t *scratch = page_alloc();
++    if (scratch == NULL)
++        return -ENOMEM;
++    char *strings = (char *)scratch + EXEC_ARGV_BYTES;
++    unsigned argc = 0;
++    int result = snapshot_argv(old_as, argv_user, scratch, strings, &argc);
++    if (result != 0)
++        goto out_scratch;
++
++    struct aspace *next = NULL;
++    result = as_load_elf(image, length, &next);
++    if (result != 0)
++        goto out_scratch;
++    if (next == NULL) {
++        result = -ENOEXEC;
++        goto out_scratch;
++    }
++
++    result = install_argv(next, scratch, strings, argc);
++    if (result != 0) {
++        as_destroy(next);
++        goto out_scratch;
++    }
++
++    struct aspace *replaced = NULL;
++    result = proc_exec_commit(next, &replaced);
++    if (result != 0) {
++        as_destroy(next);
++        goto out_scratch;
++    }
++    if (replaced != old_as)
++        panic("exec: committed unexpected old address space");
++
++    /* Trap entry already switched to the kernel page table.  The dispatcher
++     * must return immediately on success and never touch old_tf again. */
++    as_destroy(replaced);
++    page_free(scratch);
++    return 0;
++
++out_scratch:
++    page_free(scratch);
++    return result;
++}
+diff --git a/kernel/proc.c b/kernel/proc.c
+index bbcd9d2..6d87b86 100644
+--- a/kernel/proc.c
++++ b/kernel/proc.c
+@@ -739,6 +739,65 @@ int proc_bind_aspace(struct proc *p, struct aspace *as)
+     return 0;
+ }
+ 
++int proc_exec_commit(struct aspace *next, struct aspace **old_out)
++{
++    require_initialized();
++    if (old_out == NULL)
++        return -EINVAL;
++    *old_out = NULL;
++    if (next == NULL)
++        return -EINVAL;
++
++    /* Validate A's borrowed getter outside table_lock, matching the existing
++     * publish/bind protocol.  The current process owns old_as throughout this
++     * S-mode syscall continuation on the single-hart kernel. */
++    struct trapframe *next_tf = as_trapframe(next);
++    if (next_tf == NULL ||
++        ((uintptr_t)next_tf % _Alignof(struct trapframe)) != 0)
++        return -EINVAL;
++
++    struct proc *p = proc_current();
++    if (p == NULL)
++        return -EAGAIN;
++    struct aspace *old = p->aspace;
++    struct trapframe *old_tf = p->trapframe;
++    if (old == NULL || old_tf == NULL || old == next ||
++        as_trapframe(old) != old_tf || next_tf == old_tf)
++        return -EINVAL;
++
++    spin_lock(&table_lock);
++    size_t i = slot_index(p);
++    if (i == NPROC || current_proc != p || p->state != RUNNING) {
++        spin_unlock(&table_lock);
++        return -EAGAIN;
++    }
++    if (stacks[i].busy || stacks[i].base == NULL ||
++        p->kstack != stacks[i].base) {
++        spin_unlock(&table_lock);
++        return -EBUSY;
++    }
++    if (p->aspace != old || p->trapframe != old_tf) {
++        spin_unlock(&table_lock);
++        return -EBUSY;
++    }
++
++    /* An address space may have exactly one process owner. */
++    for (size_t j = 0; j < NPROC; ++j) {
++        if (proc_table[j].aspace == next) {
++            spin_unlock(&table_lock);
++            return -EBUSY;
++        }
++    }
++
++    /* Publish the new pair as one process-table transaction.  PID, parent,
++     * kernel stack, FD/cwd ownership, counters and scheduler state are intact. */
++    p->aspace = next;
++    p->trapframe = next_tf;
++    *old_out = old;
++    spin_unlock(&table_lock);
++    return 0;
++}
++
+ int proc_unbind_aspace(struct proc *p)
+ {
+     require_initialized();
+diff --git a/kernel/syscall.c b/kernel/syscall.c
+index 0a71443..51a45c4 100644
+--- a/kernel/syscall.c
++++ b/kernel/syscall.c
+@@ -5,6 +5,10 @@
+ #include <uapi/errno.h>
+ #include <kernel/mm.h>
+ #include <kernel/uaccess.h>
++#ifdef H2_EXEC_PROBE
++int exec_probe_sys_exec(struct trapframe *tf);
++void exec_probe_before_exit(int status);
++#endif
+ 
+ _Static_assert(NPROC * sizeof(struct procinfo_v1) <= PAGE_SIZE,
+                "snapshot must fit in one scratch page");
+@@ -44,15 +48,29 @@ void syscall_dispatch(struct trapframe *tf)
+         tf->a0 = (uint64_t)(int64_t)proc_fork();
+         break;
+     case SYS_EXIT:
+-        /* Transfer to B's non-returning exit path. User-mode lifecycle
+-         * integration remains dependent on the complete trap/exec path. */
++#ifdef H2_EXEC_PROBE
++        exec_probe_before_exit((int32_t)tf->a0);
++#endif
++        /* Exit never returns to the user TrapFrame. */
+         proc_exit((int32_t)tf->a0);
+     case SYS_WAIT:
+         tf->a0 = (uint64_t)(int64_t)proc_wait(tf->a0);
+         break;
+     case SYS_EXEC:
+-        /* 4: exec - v0.2 must preserve the new program's registers/entry */
+-        tf->a0 = enosys;
++#ifdef H2_EXEC_PROBE
++        /* The test-only adapter maps fixed paths to embedded images. A return
++         * value of 1 means proc_exec_image committed and freed the old tf; do
++         * not write any result through that stale pointer. */
++        {
++            int result = exec_probe_sys_exec(tf);
++            if (result == 1)
++                return;
++            tf->a0 = (uint64_t)(int64_t)result;
++        }
++#else
++        /* Production disk-path exec awaits C's filesystem adapter. */
++        tf->a0 = enosys;
++#endif
+         break;
+     case SYS_GETPID: {
+         struct proc *current = proc_current();
+diff --git a/tests/exec_image_host_selftest.c b/tests/exec_image_host_selftest.c
+new file mode 100644
+index 0000000..9cb84c0
+--- /dev/null
++++ b/tests/exec_image_host_selftest.c
+@@ -0,0 +1,309 @@
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include <kernel/exec.h>
++#include <kernel/elf.h>
++#include <kernel/mm.h>
++#include <kernel/proc.h>
++#include <kernel/panic.h>
++#include <uapi/errno.h>
++
++#define OLD_USER_BASE 0x1000UL
++#define OLD_USER_SIZE 0x4000UL
++#define NEW_STACK_BASE 0x3fffc000UL
++#define NEW_STACK_TOP 0x40000000UL
++#define TEST_IMAGE_LENGTH 64U
++
++struct aspace {
++    struct trapframe tf;
++    bool active;
++    unsigned char stack[4 * PAGE_SIZE];
++};
++
++static struct aspace old_aspace;
++static struct aspace new_aspace;
++static struct proc current;
++static unsigned char old_user_memory[OLD_USER_SIZE];
++static unsigned char scratch_page[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
++static const unsigned char test_image[TEST_IMAGE_LENGTH] = { 0x7f, 'E', 'L', 'F' };
++static bool scratch_busy;
++static bool fail_page_alloc;
++static bool fail_load;
++static bool fail_copyout;
++static bool fail_commit;
++static unsigned load_calls;
++static unsigned commit_calls;
++static unsigned destroy_calls;
++static unsigned copyout_calls;
++
++_Noreturn void panic(const char *message)
++{
++    fprintf(stderr, "PANIC: %s\n", message ? message : "(null)");
++    abort();
++}
++
++void *page_alloc(void)
++{
++    if (fail_page_alloc || scratch_busy)
++        return NULL;
++    scratch_busy = true;
++    memset(scratch_page, 0, sizeof(scratch_page));
++    return scratch_page;
++}
++
++void page_free(void *page)
++{
++    if (page != scratch_page || !scratch_busy)
++        panic("exec host: invalid scratch free");
++    memset(scratch_page, 0xa5, sizeof(scratch_page));
++    scratch_busy = false;
++}
++
++struct proc *proc_current(void) { return &current; }
++struct aspace *proc_aspace(struct proc *p) { return p ? p->aspace : NULL; }
++struct trapframe *proc_trapframe(struct proc *p)
++{ return p ? p->trapframe : NULL; }
++
++struct trapframe *as_trapframe(struct aspace *as)
++{
++    if (as == NULL || !as->active)
++        return NULL;
++    return &as->tf;
++}
++
++void as_destroy(struct aspace *as)
++{
++    if (as == NULL || !as->active)
++        panic("exec host: duplicate/invalid address-space destroy");
++    as->active = false;
++    ++destroy_calls;
++}
++
++int as_load_elf(const void *image, size_t length, struct aspace **out)
++{
++    ++load_calls;
++    if (out == NULL)
++        return -EINVAL;
++    *out = NULL;
++    if (fail_load)
++        return -ENOEXEC;
++    if (image != test_image || length != sizeof(test_image))
++        return -ENOEXEC;
++    memset(&new_aspace, 0, sizeof(new_aspace));
++    new_aspace.active = true;
++    new_aspace.tf.epc = 0x1234;
++    new_aspace.tf.sp = NEW_STACK_TOP - 16;
++    *out = &new_aspace;
++    return 0;
++}
++
++int proc_exec_commit(struct aspace *next, struct aspace **old_out)
++{
++    ++commit_calls;
++    if (old_out == NULL)
++        return -EINVAL;
++    *old_out = NULL;
++    if (fail_commit)
++        return -EBUSY;
++    if (next == NULL || !next->active || !old_aspace.active ||
++        current.aspace != &old_aspace)
++        return -EINVAL;
++    *old_out = current.aspace;
++    current.aspace = next;
++    current.trapframe = &next->tf;
++    return 0;
++}
++
++int copyin(struct aspace *as, void *dst, uint64_t src, size_t len)
++{
++    if (as != &old_aspace || !old_aspace.active || dst == NULL ||
++        src < OLD_USER_BASE || src - OLD_USER_BASE > OLD_USER_SIZE ||
++        len > OLD_USER_SIZE - (size_t)(src - OLD_USER_BASE))
++        return -EFAULT;
++    memcpy(dst, old_user_memory + (size_t)(src - OLD_USER_BASE), len);
++    return 0;
++}
++
++int copyinstr(struct aspace *as, char *dst, uint64_t src, size_t cap)
++{
++    if (dst == NULL)
++        return -EINVAL;
++    if (cap == 0)
++        return -ENAMETOOLONG;
++    for (size_t i = 0; i < cap; ++i) {
++        int result = copyin(as, &dst[i], src + i, 1);
++        if (result != 0)
++            return result;
++        if (dst[i] == '\0')
++            return 0;
++    }
++    return -ENAMETOOLONG;
++}
++
++int copyout(struct aspace *as, uint64_t dst, const void *src, size_t len)
++{
++    ++copyout_calls;
++    if (fail_copyout || as != &new_aspace || !new_aspace.active || src == NULL ||
++        dst < NEW_STACK_BASE || dst > NEW_STACK_TOP ||
++        len > NEW_STACK_TOP - dst)
++        return -EFAULT;
++    memcpy(new_aspace.stack + (size_t)(dst - NEW_STACK_BASE), src, len);
++    return 0;
++}
++
++static void put_u64(uint64_t address, uint64_t value)
++{
++    if (address < OLD_USER_BASE || address - OLD_USER_BASE > OLD_USER_SIZE - 8)
++        abort();
++    memcpy(old_user_memory + (size_t)(address - OLD_USER_BASE), &value, 8);
++}
++
++static uint64_t get_new_u64(uint64_t address)
++{
++    if (address < NEW_STACK_BASE || address - NEW_STACK_BASE > sizeof(new_aspace.stack) - 8)
++        abort();
++    uint64_t value;
++    memcpy(&value, new_aspace.stack + (size_t)(address - NEW_STACK_BASE), 8);
++    return value;
++}
++
++static const char *get_new_string(uint64_t address)
++{
++    if (address < NEW_STACK_BASE || address >= NEW_STACK_TOP)
++        abort();
++    return (const char *)(new_aspace.stack + (size_t)(address - NEW_STACK_BASE));
++}
++
++static void reset_case(void)
++{
++    memset(&old_aspace, 0, sizeof(old_aspace));
++    memset(&new_aspace, 0, sizeof(new_aspace));
++    memset(&current, 0, sizeof(current));
++    memset(old_user_memory, 0, sizeof(old_user_memory));
++    memset(scratch_page, 0, sizeof(scratch_page));
++    old_aspace.active = true;
++    old_aspace.tf.epc = 0x8888;
++    current.pid = 91;
++    current.state = RUNNING;
++    current.aspace = &old_aspace;
++    current.trapframe = &old_aspace.tf;
++    current.kstack = (void *)(uintptr_t)0x3330;
++    scratch_busy = false;
++    fail_page_alloc = false;
++    fail_load = false;
++    fail_copyout = false;
++    fail_commit = false;
++    load_calls = 0;
++    commit_calls = 0;
++    destroy_calls = 0;
++    copyout_calls = 0;
++}
++
++static void setup_two_args(void)
++{
++    put_u64(0x1000, 0x2000);
++    put_u64(0x1008, 0x2010);
++    put_u64(0x1010, 0);
++    memcpy(old_user_memory + (0x2000 - OLD_USER_BASE), "alpha", 6);
++    memcpy(old_user_memory + (0x2010 - OLD_USER_BASE), "beta", 5);
++}
++
++static void check_successful_argv_commit(void)
++{
++    reset_case();
++    setup_two_args();
++    int result = proc_exec_image(test_image, sizeof(test_image), 0x1000);
++    if (result != 0 || current.aspace != &new_aspace ||
++        current.trapframe != &new_aspace.tf || !new_aspace.active ||
++        old_aspace.active || destroy_calls != 1 || scratch_busy ||
++        current.pid != 91 || current.kstack != (void *)(uintptr_t)0x3330)
++        panic("exec host: successful commit/ownership");
++
++    struct trapframe *tf = current.trapframe;
++    if (tf->epc != 0x1234 || tf->a0 != 2 || tf->a1 != tf->sp + 8 ||
++        (tf->sp & 15U) != 0 || get_new_u64(tf->sp) != 2)
++        panic("exec host: argc/register/stack ABI");
++    uint64_t arg0 = get_new_u64(tf->a1);
++    uint64_t arg1 = get_new_u64(tf->a1 + 8);
++    uint64_t arg_end = get_new_u64(tf->a1 + 16);
++    if (arg0 == 0 || arg1 == 0 || arg_end != 0 ||
++        strcmp(get_new_string(arg0), "alpha") != 0 ||
++        strcmp(get_new_string(arg1), "beta") != 0)
++        panic("exec host: argv strings/vector");
++}
++
++static void check_empty_argv(void)
++{
++    reset_case();
++    int result = proc_exec_image(test_image, sizeof(test_image), 0);
++    if (result != 0 || current.aspace != &new_aspace ||
++        current.trapframe->a0 != 0 ||
++        current.trapframe->a1 != current.trapframe->sp + 8 ||
++        get_new_u64(current.trapframe->sp) != 0 ||
++        get_new_u64(current.trapframe->a1) != 0 || old_aspace.active)
++        panic("exec host: empty argv");
++}
++
++static void check_failure_rollback(void)
++{
++    reset_case();
++    if (proc_exec_image(test_image, sizeof(test_image), 0x9000) != -EFAULT ||
++        current.aspace != &old_aspace || !old_aspace.active ||
++        load_calls != 0 || commit_calls != 0 || destroy_calls != 0 || scratch_busy)
++        panic("exec host: invalid argv rollback");
++
++    reset_case();
++    setup_two_args();
++    fail_load = true;
++    if (proc_exec_image(test_image, sizeof(test_image), 0x1000) != -ENOEXEC ||
++        current.aspace != &old_aspace || !old_aspace.active ||
++        commit_calls != 0 || destroy_calls != 0 || scratch_busy)
++        panic("exec host: ELF load rollback");
++
++    reset_case();
++    setup_two_args();
++    fail_copyout = true;
++    if (proc_exec_image(test_image, sizeof(test_image), 0x1000) != -EFAULT ||
++        current.aspace != &old_aspace || !old_aspace.active ||
++        new_aspace.active || destroy_calls != 1 || commit_calls != 0 || scratch_busy)
++        panic("exec host: argv copyout rollback");
++
++    reset_case();
++    setup_two_args();
++    fail_commit = true;
++    if (proc_exec_image(test_image, sizeof(test_image), 0x1000) != -EBUSY ||
++        current.aspace != &old_aspace || !old_aspace.active ||
++        new_aspace.active || destroy_calls != 1 || commit_calls != 1 || scratch_busy)
++        panic("exec host: commit rollback");
++
++    reset_case();
++    fail_page_alloc = true;
++    if (proc_exec_image(test_image, sizeof(test_image), 0) != -ENOMEM ||
++        current.aspace != &old_aspace || load_calls != 0 || scratch_busy)
++        panic("exec host: scratch allocation failure");
++}
++
++static void check_argument_limit(void)
++{
++    reset_case();
++    for (unsigned i = 0; i < 33; ++i)
++        put_u64(0x1000 + (uint64_t)i * 8, 0x2000);
++    memcpy(old_user_memory + (0x2000 - OLD_USER_BASE), "x", 2);
++    if (proc_exec_image(test_image, sizeof(test_image), 0x1000) != -EFBIG ||
++        current.aspace != &old_aspace || load_calls != 0 || scratch_busy)
++        panic("exec host: argc bound");
++}
++
++int main(void)
++{
++    check_successful_argv_commit();
++    check_empty_argv();
++    check_failure_rollback();
++    check_argument_limit();
++    puts("EXEC_IMAGE_HOST_SELFTEST: PASS");
++    return 0;
++}
+diff --git a/tests/exec_probe_init.c b/tests/exec_probe_init.c
+new file mode 100644
+index 0000000..06b986d
+--- /dev/null
++++ b/tests/exec_probe_init.c
+@@ -0,0 +1,57 @@
++#include <stdint.h>
++#include <uapi/errno.h>
++#include <uapi/syscall.h>
++
++/*
++ * The probe ELF has:
++ *   RX text at 0x1000
++ *   RW BSS at 0x2000 (one 8-byte marker)
++ *
++ * as_heap_init() rounds the end of the last PT_LOAD up to 0x3000 but does
++ * not map heap pages. The stack is near AS_USER_END. Therefore 0x3000 is
++ * a valid user-range address that is intentionally unmapped for these
++ * copyin/copyinstr failure checks.
++ */
++#define PROBE_UNMAPPED_USER_ADDR ((uintptr_t)0x3000)
++
++static volatile uint64_t probe_bss_marker;
++
++static long syscall2(long number, uintptr_t arg0, uintptr_t arg1)
++{
++    register long a0 __asm__("a0") = (long)arg0;
++    register long a1 __asm__("a1") = (long)arg1;
++    register long a7 __asm__("a7") = number;
++    __asm__ volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a7) : "memory");
++    return a0;
++}
++
++static long user_exec(const char *path, char *const argv[])
++{
++    return syscall2(SYS_EXEC, (uintptr_t)path, (uintptr_t)argv);
++}
++
++int main(void)
++{
++    /* Keep a non-empty writable PT_LOAD/BSS segment in the probe init ELF. */
++    probe_bss_marker = 1;
++    if (probe_bss_marker != 1)
++        return 9;
++
++    char *failure_argv[] = { "exec-probe", 0 };
++
++    if (user_exec((const char *)PROBE_UNMAPPED_USER_ADDR, failure_argv) != -EFAULT)
++        return 10;
++    if (user_exec("/missing", failure_argv) != -ENOENT)
++        return 11;
++    if (user_exec("/bad-elf", failure_argv) != -ENOEXEC)
++        return 12;
++
++    /* A valid image plus an unmapped argv vector must fail before commit. */
++    if (user_exec("/exec-target",
++                  (char *const *)PROBE_UNMAPPED_USER_ADDR) != -EFAULT)
++        return 13;
++
++    char *target_argv[] = { "exec-target", "3", "hello", 0 };
++    (void)user_exec("/exec-target", target_argv);
++    return 14; /* Successful exec never returns to this image. */
++}
+diff --git a/tests/exec_probe_kernel.c b/tests/exec_probe_kernel.c
+new file mode 100644
+index 0000000..f863c96
+--- /dev/null
++++ b/tests/exec_probe_kernel.c
+@@ -0,0 +1,149 @@
++#include <kernel/exec.h>
++#include <kernel/mm.h>
++#include <kernel/proc.h>
++#include <kernel/uaccess.h>
++#include <kernel/uart.h>
++#include <kernel/panic.h>
++#include <uapi/errno.h>
++
++#include <stddef.h>
++#include <stdint.h>
++
++extern const unsigned char exec_target_elf_start[];
++extern const unsigned char exec_target_elf_end[];
++
++/* Deliberately malformed ELF: proc_exec_image must reject it before commit. */
++static const unsigned char malformed_elf[64] = { 0 };
++
++static bool identity_saved;
++static pid_t expected_pid;
++static uint64_t expected_kstack_top;
++static uint64_t stable_free_pages;
++static unsigned successful_execs;
++
++static int string_equal(const char *left, const char *right)
++{
++    while (*left != '\0' && *left == *right) {
++        ++left;
++        ++right;
++    }
++    return *left == '\0' && *right == '\0';
++}
++
++static void verify_old_binding(struct proc *p, struct aspace *old_as,
++                               struct trapframe *old_tf)
++{
++    if (proc_current() != p || proc_aspace(p) != old_as ||
++        proc_trapframe(p) != old_tf || as_trapframe(old_as) != old_tf ||
++        proc_pid(p) != expected_pid ||
++        proc_kstack_top(p) != expected_kstack_top)
++        panic("exec probe: failed exec changed old process image");
++}
++
++/*
++ * Test-only SYS_EXEC path adapter. It intentionally substitutes an embedded
++ * ELF image for C's not-yet-integrated filesystem lookup/read path. It is
++ * compiled only in MODE=exec-probe; production MODE=normal keeps -ENOSYS.
++ * Return 1 only after a successful commit so syscall_dispatch can return
++ * without touching the now-freed old TrapFrame.
++ */
++int exec_probe_sys_exec(struct trapframe *tf)
++{
++    if (tf == NULL)
++        panic("exec probe: null syscall trapframe");
++
++    struct proc *p = proc_current();
++    if (p == NULL || proc_aspace(p) == NULL || proc_trapframe(p) != tf)
++        panic("exec probe: no current user image");
++
++    struct aspace *old_as = proc_aspace(p);
++    uintptr_t old_as_address = (uintptr_t)old_as;
++    struct trapframe *old_tf = tf;
++    uint64_t path_user = tf->a0;
++    uint64_t argv_user = tf->a1;
++    char path[32];
++    int result;
++
++    if (!identity_saved) {
++        expected_pid = proc_pid(p);
++        expected_kstack_top = proc_kstack_top(p);
++        if (expected_pid <= 0 || expected_kstack_top == 0)
++            panic("exec probe: invalid initial process identity");
++        identity_saved = true;
++    }
++    verify_old_binding(p, old_as, old_tf);
++
++    result = copyinstr(old_as, path, path_user, sizeof(path));
++    if (result != 0) {
++        verify_old_binding(p, old_as, old_tf);
++        if (result == -EFAULT)
++            uart_puts("Exec probe: invalid path pointer rollback PASS\n");
++        return result;
++    }
++
++    if (string_equal(path, "/missing")) {
++        verify_old_binding(p, old_as, old_tf);
++        uart_puts("Exec probe: missing path failure preserved old image PASS\n");
++        return -ENOENT;
++    }
++
++    if (string_equal(path, "/bad-elf")) {
++        result = proc_exec_image(malformed_elf, sizeof(malformed_elf),
++                                 argv_user);
++        if (result == -ENOEXEC) {
++            verify_old_binding(p, old_as, old_tf);
++            uart_puts("Exec probe: malformed ELF rollback PASS\n");
++        }
++        return result;
++    }
++
++    if (!string_equal(path, "/exec-target")) {
++        verify_old_binding(p, old_as, old_tf);
++        return -ENOENT;
++    }
++
++    result = proc_exec_image(exec_target_elf_start,
++                             (size_t)(exec_target_elf_end -
++                                      exec_target_elf_start),
++                             argv_user);
++    if (result != 0) {
++        verify_old_binding(p, old_as, old_tf);
++        return result;
++    }
++
++    /* Do not read tf, old_tf, or old_as contents after successful commit. */
++    if (proc_current() != p || proc_pid(p) != expected_pid ||
++        proc_kstack_top(p) != expected_kstack_top ||
++        proc_aspace(p) == NULL ||
++        (uintptr_t)proc_aspace(p) == old_as_address ||
++        proc_trapframe(p) == NULL ||
++        proc_trapframe(p) != as_trapframe(proc_aspace(p)))
++        panic("exec probe: successful exec did not preserve process identity");
++
++    uint64_t free_pages = page_free_count();
++    if (successful_execs == 0)
++        stable_free_pages = free_pages;
++    else if (free_pages != stable_free_pages)
++        panic("exec probe: repeated exec leaked physical pages");
++
++    ++successful_execs;
++    uart_puts("Exec probe: replacement ");
++    uart_putc((char)('0' + successful_execs));
++    uart_puts(" PID and kernel stack preserved PASS\n");
++    if (successful_execs > 1)
++        uart_puts("Exec probe: repeated image page recovery PASS\n");
++
++    return 1; /* Committed: dispatcher must return without touching old tf. */
++}
++
++void exec_probe_before_exit(int status)
++{
++    if (status != 42 || successful_execs != 4 ||
++        page_free_count() != stable_free_pages)
++        panic("exec probe: final user/timer/page-recovery assertion failed");
++
++    uart_puts("Exec probe: argv and fresh BSS validation PASS\n");
++    uart_puts("Exec probe: timer after replacement PASS\n");
++    uart_puts("Exec probe: four successful replacements and page recovery PASS\n");
++    uart_puts("H2: exec probe PASS\n");
++}
+diff --git a/tests/exec_probe_target.c b/tests/exec_probe_target.c
+new file mode 100644
+index 0000000..c6bd56c
+--- /dev/null
++++ b/tests/exec_probe_target.c
+@@ -0,0 +1,71 @@
++#include <stdint.h>
++#include <uapi/syscall.h>
++
++static volatile uint64_t bss_marker;
++
++static long syscall0(long number)
++{
++    register long a0 __asm__("a0") = 0;
++    register long a7 __asm__("a7") = number;
++    __asm__ volatile("ecall" : "+r"(a0) : "r"(a7) : "memory");
++    return a0;
++}
++
++static long syscall1(long number, uintptr_t arg0)
++{
++    register long a0 __asm__("a0") = (long)arg0;
++    register long a7 __asm__("a7") = number;
++    __asm__ volatile("ecall" : "+r"(a0) : "r"(a7) : "memory");
++    return a0;
++}
++
++static long syscall2(long number, uintptr_t arg0, uintptr_t arg1)
++{
++    register long a0 __asm__("a0") = (long)arg0;
++    register long a1 __asm__("a1") = (long)arg1;
++    register long a7 __asm__("a7") = number;
++    __asm__ volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a7) : "memory");
++    return a0;
++}
++
++static int equal(const char *left, const char *right)
++{
++    while (*left != '\0' && *left == *right) {
++        ++left;
++        ++right;
++    }
++    return *left == '\0' && *right == '\0';
++}
++
++int main(int argc, char **argv)
++{
++    if (bss_marker != 0)
++        return 71;
++    bss_marker = UINT64_C(0x4558454350524f42);
++
++    if (argc != 3 || argv == 0 || argv[0] == 0 || argv[1] == 0 ||
++        argv[2] == 0 || argv[3] != 0 ||
++        !equal(argv[0], "exec-target") || !equal(argv[2], "hello") ||
++        argv[1][0] < '0' || argv[1][0] > '3' || argv[1][1] != '\0')
++        return 72;
++
++    long pid = syscall0(SYS_GETPID);
++    if (pid <= 0)
++        return 73;
++
++    if (argv[1][0] != '0') {
++        char next_count[] = { (char)(argv[1][0] - 1), '\0' };
++        char *next_argv[] = { "exec-target", next_count, "hello", 0 };
++        (void)syscall2(SYS_EXEC, (uintptr_t)"/exec-target",
++                       (uintptr_t)next_argv);
++        return 74; /* A successful replacement never returns. */
++    }
++
++    if (syscall1(SYS_SLEEP, 3) != 0)
++        return 75;
++    if (syscall0(SYS_UPTIME) < 3)
++        return 76;
++    if (syscall0(SYS_GETPID) != pid)
++        return 77;
++    return 42;
++}
+diff --git a/tests/exec_probe_target_image.S b/tests/exec_probe_target_image.S
+new file mode 100644
+index 0000000..9122696
+--- /dev/null
++++ b/tests/exec_probe_target_image.S
+@@ -0,0 +1,11 @@
++#ifndef EXEC_TARGET_ELF_PATH
++#error EXEC_TARGET_ELF_PATH must name the Exec probe target ELF
++#endif
++
++    .section .rodata.exec_target, "a", @progbits
++    .balign 8
++    .globl exec_target_elf_start, exec_target_elf_end
++exec_target_elf_start:
++    .incbin EXEC_TARGET_ELF_PATH
++exec_target_elf_end:
++    .section .note.GNU-stack, "", @progbits
+diff --git a/tests/host_include/kernel/uaccess.h b/tests/host_include/kernel/uaccess.h
+index 1ff701d..e6cdb7f 100644
+--- a/tests/host_include/kernel/uaccess.h
++++ b/tests/host_include/kernel/uaccess.h
+@@ -1,5 +1,7 @@
+ #ifndef LITHEOS_TEST_HOST_UACCESS_H
+ #define LITHEOS_TEST_HOST_UACCESS_H
+ #include <kernel/mm.h>
++int copyin(struct aspace *as, void *dst, uint64_t src, size_t len);
+ int copyout(struct aspace *as, uint64_t dst, const void *src, size_t len);
++int copyinstr(struct aspace *as, char *dst, uint64_t src, size_t cap);
+ #endif
+diff --git a/tests/phase2_linux_context.c b/tests/phase2_linux_context.c
+index bfbd259..79e5119 100644
+--- a/tests/phase2_linux_context.c
++++ b/tests/phase2_linux_context.c
+@@ -11,6 +11,13 @@
+ #include <kernel/panic.h>
+ #include "../kernel/sync_internal.h"
+ 
++/* The Linux host harness links the real A address-space implementation but
++ * not the RISC-V trampoline assembly.  Supply only its page-aligned symbol;
++ * this is test storage, never linked into an RV64 kernel. */
++#ifndef __riscv
++_Alignas(PAGE_SIZE) char trampoline_start[PAGE_SIZE];
++#endif
++
+ _Static_assert(sizeof(unsigned long) == 8, "requires LP64");
+ enum { PAGES = 96 };
+ _Alignas(4096) static unsigned char pool[PAGES][PAGE_SIZE];
+diff --git a/tests/proc_exec_commit_host_selftest.c b/tests/proc_exec_commit_host_selftest.c
+new file mode 100644
+index 0000000..3b7ecb3
+--- /dev/null
++++ b/tests/proc_exec_commit_host_selftest.c
+@@ -0,0 +1,111 @@
++#include <stdio.h>
++#include <stdint.h>
++
++#include <kernel/arch.h>
++#include <kernel/proc.h>
++#include <kernel/mm.h>
++#include <uapi/errno.h>
++
++#include "../kernel/proc_internal.h"
++
++struct aspace *host_test_aspace_create(void);
++unsigned host_test_aspace_destroy_count(void);
++
++static void unused_entry(struct proc *p) { (void)p; }
++
++static void require(int ok, const char *message)
++{
++    if (!ok) {
++        fprintf(stderr, "FAIL: %s\n", message);
++        __builtin_trap();
++    }
++}
++
++int main(void)
++{
++    struct proc *current = NULL;
++    struct proc *other = NULL;
++    struct proc *selected = NULL;
++    struct aspace *old_as;
++    struct aspace *next_as;
++    struct aspace *owned_elsewhere;
++    struct aspace *old_out = (struct aspace *)(uintptr_t)1;
++    void *saved_kstack;
++    pid_t saved_pid;
++    struct proc *saved_parent;
++    struct file *saved_fd;
++    struct inode *saved_cwd;
++
++    page_init(0);
++    proc_init();
++    require(proc_reserve_slot(&current) == 0 && current != NULL,
++            "reserve current process");
++    require(proc_reserve_slot(&other) == 0 && other != NULL,
++            "reserve unrelated process");
++
++    old_as = host_test_aspace_create();
++    next_as = host_test_aspace_create();
++    owned_elsewhere = host_test_aspace_create();
++    require(proc_bind_aspace(current, old_as) == 0, "bind old image");
++    require(proc_bind_aspace(other, owned_elsewhere) == 0,
++            "bind unrelated image");
++    require(proc_prepare_first_run(current, unused_entry) == 0,
++            "prepare current process");
++    require(proc_publish_runnable(current) == 0, "publish current process");
++
++    current->parent = other;
++    current->cwd = (struct inode *)(uintptr_t)0x1110;
++    current->fds[0] = (struct file *)(uintptr_t)0x2220;
++    saved_pid = current->pid;
++    saved_parent = current->parent;
++    saved_kstack = current->kstack;
++    saved_fd = current->fds[0];
++    saved_cwd = current->cwd;
++
++    require(proc_exec_commit(next_as, NULL) == -EINVAL,
++            "reject null old_out");
++    require(proc_exec_commit(NULL, &old_out) == -EINVAL && old_out == NULL,
++            "reject null next and clear old_out");
++    (void)arch_irq_save();
++    require(proc_schedule_dispatch(&selected) == 0 && selected == current,
++            "dispatch current process to RUNNING");
++    require(proc_current() == current && current->state == RUNNING,
++            "current process is RUNNING before commit");
++
++    old_out = (struct aspace *)(uintptr_t)1;
++    require(proc_exec_commit(owned_elsewhere, &old_out) == -EBUSY &&
++            old_out == NULL,
++            "reject address space already owned by another process");
++    old_out = NULL;
++    require(proc_exec_commit(old_as, &old_out) == -EINVAL && old_out == NULL,
++            "reject committing the current address space to itself");
++    require(proc_exec_commit(next_as, &old_out) == 0 && old_out == old_as,
++            "atomically replace current address-space pair");
++    require(proc_current() == current && current->state == RUNNING &&
++            current->aspace == next_as &&
++            current->trapframe == as_trapframe(next_as),
++            "new address-space/trapframe pair is installed");
++    require(current->pid == saved_pid && current->parent == saved_parent &&
++            current->kstack == saved_kstack && current->fds[0] == saved_fd &&
++            current->cwd == saved_cwd,
++            "exec preserves process identity, kernel stack and resources");
++    require(host_test_aspace_destroy_count() == 0,
++            "commit transfers old address space without destroying it");
++
++    as_destroy(old_out);
++    require(host_test_aspace_destroy_count() == 1,
++            "caller can destroy detached old address space exactly once");
++
++    struct aspace *second_next = host_test_aspace_create();
++    old_out = NULL;
++    require(proc_exec_commit(second_next, &old_out) == 0 &&
++            old_out == next_as && current->aspace == second_next &&
++            current->trapframe == as_trapframe(second_next),
++            "a second exec can replace the pair again");
++    as_destroy(old_out);
++    require(host_test_aspace_destroy_count() == 2,
++            "second detached address space is caller-reclaimed");
++
++    puts("PROC_EXEC_COMMIT_HOST_SELFTEST: PASS");
++    return 0;
++}
+diff --git a/tests/test_exec_image_host.py b/tests/test_exec_image_host.py
+new file mode 100644
+index 0000000..b13eec8
+--- /dev/null
++++ b/tests/test_exec_image_host.py
+@@ -0,0 +1,37 @@
++"""Host tests for B's ELF-image exec preparation, argv stack and rollback."""
++
++import pathlib
++import shutil
++import subprocess
++import tempfile
++import unittest
++
++ROOT = pathlib.Path(__file__).resolve().parents[1]
++
++
++class ExecImageHostTests(unittest.TestCase):
++    def test_exec_image_argv_and_failure_rollback(self):
++        cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
++        if not cc:
++            self.skipTest("no host C compiler available")
++        with tempfile.TemporaryDirectory(prefix="litheos-exec-image-host-") as tmp:
++            exe = pathlib.Path(tmp) / "exec-image-selftest"
++            command = [
++                cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
++                "-I" + str(ROOT / "tests/host_include"),
++                "-I" + str(ROOT / "include"),
++                str(ROOT / "kernel/exec.c"),
++                str(ROOT / "tests/exec_image_host_selftest.c"),
++                "-o", str(exe),
++            ]
++            subprocess.run(command, check=True, cwd=ROOT, timeout=60)
++            result = subprocess.run([str(exe)], cwd=ROOT, text=True,
++                                    stdout=subprocess.PIPE,
++                                    stderr=subprocess.STDOUT, check=False,
++                                    timeout=15)
++            self.assertEqual(result.returncode, 0, result.stdout)
++            self.assertIn("EXEC_IMAGE_HOST_SELFTEST: PASS", result.stdout)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_exec_probe_config.py b/tests/test_exec_probe_config.py
+new file mode 100644
+index 0000000..3ebe6a7
+--- /dev/null
++++ b/tests/test_exec_probe_config.py
+@@ -0,0 +1,34 @@
++"""Static guardrails for the isolated RV64 Exec probe mode."""
++
++import pathlib
++import unittest
++
++ROOT = pathlib.Path(__file__).resolve().parents[1]
++
++
++class ExecProbeConfigTests(unittest.TestCase):
++    def test_probe_isolated_from_production_sys_exec(self):
++        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
++        syscall = (ROOT / "kernel/syscall.c").read_text(encoding="utf-8")
++
++        self.assertIn("exec-probe", makefile.splitlines()[4])
++        self.assertIn("-DH2_EXEC_PROBE", makefile)
++        self.assertIn("tests/exec_probe_kernel.c", makefile)
++        self.assertIn("tests/exec_probe_target_image.S", makefile)
++        self.assertIn("INIT_USER_SOURCE := tests/exec_probe_init.c", makefile)
++        self.assertIn("#ifdef H2_EXEC_PROBE", syscall)
++        self.assertIn("if (result == 1)\n                return;", syscall)
++        self.assertIn("tf->a0 = enosys;", syscall)
++
++    def test_probe_sources_exist(self):
++        for relative in (
++            "tests/exec_probe_kernel.c",
++            "tests/exec_probe_init.c",
++            "tests/exec_probe_target.c",
++            "tests/exec_probe_target_image.S",
++        ):
++            self.assertTrue((ROOT / relative).is_file(), relative)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_proc_exec_commit_host.py b/tests/test_proc_exec_commit_host.py
+new file mode 100644
+index 0000000..af5e3fe
+--- /dev/null
++++ b/tests/test_proc_exec_commit_host.py
+@@ -0,0 +1,39 @@
++"""Host protocol tests for atomic RUNNING-process exec binding replacement."""
++
++import pathlib
++import shutil
++import subprocess
++import tempfile
++import unittest
++
++ROOT = pathlib.Path(__file__).resolve().parents[1]
++
++
++class ProcExecCommitHostTests(unittest.TestCase):
++    def test_atomic_pair_replacement_and_ownership(self):
++        cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
++        if not cc:
++            self.skipTest("no host C compiler available")
++        with tempfile.TemporaryDirectory(prefix="litheos-proc-exec-commit-") as tmp:
++            exe = pathlib.Path(tmp) / "proc-exec-commit-selftest"
++            command = [
++                cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
++                "-I" + str(ROOT / "tests/host_include"),
++                "-I" + str(ROOT / "include"),
++                str(ROOT / "kernel/proc.c"),
++                str(ROOT / "kernel/runqueue.c"),
++                str(ROOT / "tests/proc_kstack_host_support.c"),
++                str(ROOT / "tests/proc_exec_commit_host_selftest.c"),
++                "-o", str(exe),
++            ]
++            subprocess.run(command, check=True, cwd=ROOT, timeout=60)
++            result = subprocess.run([str(exe)], cwd=ROOT, text=True,
++                                    stdout=subprocess.PIPE,
++                                    stderr=subprocess.STDOUT, check=False,
++                                    timeout=15)
++            self.assertEqual(result.returncode, 0, result.stdout)
++            self.assertIn("PROC_EXEC_COMMIT_HOST_SELFTEST: PASS", result.stdout)
++
++
++if __name__ == "__main__":
++    unittest.main()

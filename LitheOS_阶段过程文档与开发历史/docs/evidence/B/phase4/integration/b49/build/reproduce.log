@@ -1,0 +1,13 @@
++ out=/tmp/b49-checked
++ clean=/tmp/b49-checked/reproduce
++ python3 -B tests/b49_build.py /tmp/b49-checked/reproduce
+B49_BUILD: PASS
++ python3 -B tests/b49_shell.py --kernel /tmp/b49-checked/reproduce/tree/build/phase3-v1-a-p4-shell/kernel.elf --image /tmp/b49-checked/reproduce/shell.img --fsck /tmp/b49-checked/reproduce/tree/tools/fsck/main.py --out /tmp/b49-checked/reproduce/shell
+B49_SHELL: PASS, both QEMU exits 0, fsck and reboot content verified
++ for variant in phase3-v1-a-p4-shell phase3-v1-workload-runtime-a-p4
++ for tree in "$clean/tree" "$out/tree"
++ riscv64-unknown-elf-objcopy -O binary /tmp/b49-checked/reproduce/tree/build/phase3-v1-a-p4-shell/kernel.elf /tmp/b49-checked/reproduce/tree/build/phase3-v1-a-p4-shell/kernel.bin
++ for tree in "$clean/tree" "$out/tree"
++ riscv64-unknown-elf-objcopy -O binary /tmp/b49-checked/tree/build/phase3-v1-a-p4-shell/kernel.elf /tmp/b49-checked/tree/build/phase3-v1-a-p4-shell/kernel.bin
++ cmp /tmp/b49-checked/tree/build/phase3-v1-a-p4-shell/kernel.bin /tmp/b49-checked/reproduce/tree/build/phase3-v1-a-p4-shell/kernel.bin
+/tmp/b49-checked/tree/build/phase3-v1-a-p4-shell/kernel.bin /tmp/b49-checked/reproduce/tree/build/phase3-v1-a-p4-shell/kernel.bin differ: byte 73091, line 537

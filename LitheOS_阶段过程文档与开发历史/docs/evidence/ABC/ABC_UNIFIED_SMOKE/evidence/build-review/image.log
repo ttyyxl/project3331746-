@@ -1,0 +1,7 @@
+["python3", "-B", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/tree/tools/b_p4_image.py", "--programs", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/user/bin", "--mkfs", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/tree/tools/mkfs/mkfs.py", "--out", "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/shell.img", "--probe"]
+Created 16MB base.img
+Formatted base.img with Root directory and Bitmap.
+Image SHA256: 66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa
+image_sha256 b00f5b2b7c472d42f8d47ce0b9502a3dfc6a2149649469a347f1c8f0cec9808f
+
+exit_code=0

@@ -1,0 +1,24 @@
+{
+  "archive_sha256": "05dc34db272c63ab95437ea25a69c9d470a100a3ddd10c2e6ee29a0ccf07b76d",
+  "tested_sha": "619bb0163880f13ef3c728e89577c6a8e48fea77",
+  "cases": 982,
+  "counts": {
+    "PASS": 960,
+    "STRUCT_FAIL": 22
+  },
+  "primary": 345,
+  "secondary": 637,
+  "captures": 12,
+  "independently_reran_fsck": true,
+  "reran_qemu": false,
+  "checks": [
+    "raw trace parser and recovery fence/context",
+    "12 workload OP/TX validation",
+    "all input/output/trace/expect hashes",
+    "all prefix bytes",
+    "all recovered disk bytes versus trace replay",
+    "all 637 second recovery final bytes versus parent",
+    "982 independent A fsck structure/expected-content invocations"
+  ],
+  "newer_integration_coverage": "not asserted"
+}

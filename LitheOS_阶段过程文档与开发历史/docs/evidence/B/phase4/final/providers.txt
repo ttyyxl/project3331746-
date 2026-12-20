@@ -1,0 +1,189 @@
+721d762 feat(uart): add opt-in interrupt RX and blocking kernel input
+6ae83a3 Merge pull request #10 from ttyyxl/integration/bc2-main-review
+b1d17fe docs: archive BC2 main integration validation evidence
+ Makefile                     |  57 ++-
+ include/kernel/asm_offsets.h |  59 +++
+ include/kernel/buf.h         |   6 +-
+ include/kernel/fs.h          | 103 +++++
+ include/kernel/uart_rx.h     |  18 +
+ include/shared/fs_disk.h     |  23 ++
+ kernel/buf.c                 |  60 ++-
+ kernel/fs.c                  | 910 +++++++++++++++++++++++++++++++++++++++++++
+ kernel/init.c                |  52 +++
+ kernel/main.c                |  36 +-
+ kernel/proc.c                | 222 ++++++++++-
+ kernel/proc_internal.h       |  16 +
+ kernel/uart_rx.c             | 136 +++++++
+ 13 files changed, 1670 insertions(+), 28 deletions(-)
+cf309c6 docs: restore missing A2X7 upload record
+fca790e A4X4
+2d569fe feat: add semantic state validation and finalize independent fsck CLI
+674e848 docs: 成员C第3阶段第1次上传过程记录（末尾/契约修复、定点读失败注入回归 98 项、F04 存量契约冲突说明；代码提交 240fa96，基于 integration/bc2-main-review b1d17fe）
+240fa96 fs: 路径末尾/契约修复与定点读失败注入回归（path_parent 末尾/要求末分量为已存在目录，mkdir 例外；新增 buf_read_fail_block、block_alloc_peek、fs_bitmap_test 测试钩子；回归新增 11 条断言：末尾/契约x6、新块读失败回滚x2、跨块部分写x3；门禁 87->98，98 项全过，normal/phase3/lifecycle/BC03-rv64 无回归）
+b1d17fe docs: archive BC2 main integration validation evidence
+ include/kernel/buf.h |  4 ++++
+ include/kernel/fs.h  |  5 +++++
+ kernel/buf.c         |  9 +++++++++
+ kernel/fs.c          | 53 +++++++++++++++++++++++++++++++++++++++++++++-------
+ 4 files changed, 64 insertions(+), 7 deletions(-)
+0703ffb 第三阶段：D7 超块日志字段 + journal 日志模块（事务与崩溃恢复）
+24b3aaa docs: 补记成员C第2阶段第7至9次阶段性上传记录
+042e0e3 docs: 第二阶段交付闭环——多级路径/namei_at/open_create、87 项验收与分支说明
+ Makefile                 |  120 +--
+ include/kernel/buf.h     |   50 +-
+ include/kernel/journal.h |   37 +
+ include/shared/fs_disk.h |  126 +--
+ kernel/buf.c             |  196 ++--
+ kernel/fs.c              | 1740 +++++++++++++++++------------------
+ kernel/journal.c         |  269 ++++++
+ kernel/main.c            | 2285 ++++++++++++++++++++++------------------------
+ 8 files changed, 2508 insertions(+), 2315 deletions(-)
+721d762:Makefile:135:ifneq ($(UART_INPUT),1)
+721d762:Makefile:136:$(error UART_USER_VERIFY requires UART_INPUT=1)
+721d762:Makefile:168:ifeq ($(UART_INPUT),1)
+721d762:Makefile:170:$(error UART_INPUT=1 requires an H2_BOOT mode)
+721d762:arch/riscv/proc_user_trap.c:65:        if (uart_read(&byte, 1) != 1 || byte != 'Z')
+721d762:kernel/uart_rx.c:95:    if (count) proc_wakeup(&count);
+721d762:kernel/uart_rx.c:99:int uart_read(void *dst, size_t n)
+721d762:kernel/uart_rx.c:114:        proc_sleep(&count, &rx_lock);
+cf309c6:drivers/block_bad_id_test.c:32:            block_init() != -EIO || storage_fence() != -EIO)
+cf309c6:drivers/block_read_test.c:55:    if (storage_fence() != 0)
+cf309c6:drivers/block_timeout_test.c:32:            block_init() != -EIO || storage_fence() != -EIO)
+cf309c6:drivers/block_write_test.c:17:    trace_begin_host(TRACE_GIT_COMMIT, 0);
+cf309c6:drivers/block_write_test.c:34:    if (block_write(2, source) != -EIO || storage_fence() != -EIO ||
+cf309c6:drivers/block_write_test.c:37:    trace_end();
+cf309c6:drivers/block_write_test.c:69:    if (storage_fence() != 0)
+cf309c6:drivers/block_write_test.c:74:    trace_end();
+cf309c6:drivers/trace.c:2:#include <kernel/trace_codec.h>
+cf309c6:drivers/trace.c:74:void trace_begin(const char *run_id, const char *boot_id,
+cf309c6:drivers/trace.c:90:    uart_puts(",\"profile\":\"model-ordered-512\",\"trace_version\":1}\n");
+cf309c6:drivers/trace.c:93:void trace_write_ok(uint64_t block, const uint8_t *snapshot)
+cf309c6:drivers/trace.c:98:    trace_encode_sector(snapshot, encoded);
+cf309c6:drivers/trace.c:99:    uint32_t crc = trace_sector_crc32(snapshot);
+cf309c6:drivers/trace.c:115:void trace_write_error(uint64_t block, int error)
+cf309c6:drivers/trace.c:128:void trace_model_fence(void)
+cf309c6:drivers/trace.c:139:void trace_end(void)
+cf309c6:drivers/trace_codec.c:1:#include <kernel/trace_codec.h>
+cf309c6:drivers/trace_codec.c:3:void trace_encode_sector(const uint8_t *data, char *out)
+cf309c6:drivers/trace_codec.c:23:uint32_t trace_sector_crc32(const uint8_t *data)
+cf309c6:drivers/trace_host.c:57:        panic("trace fw_cfg directory invalid");
+cf309c6:drivers/trace_host.c:90:void trace_begin_host(const char *git_commit, uint32_t disk_version)
+cf309c6:drivers/trace_host.c:101:            panic("trace fw_cfg signature mismatch");
+cf309c6:drivers/trace_host.c:106:    trace_begin(run_id, boot_id, git_commit, disk_version);
+cf309c6:drivers/virtio_blk.c:354:                trace_write_error((uint64_t)bno, -EIO);
+cf309c6:drivers/virtio_blk.c:370:                trace_write_error((uint64_t)bno, -ETIMEDOUT);
+cf309c6:drivers/virtio_blk.c:396:            trace_write_error((uint64_t)bno, -EIO);
+cf309c6:drivers/virtio_blk.c:414:            trace_write_error((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO);
+cf309c6:drivers/virtio_blk.c:422:            trace_write_error((uint64_t)bno, -EIO);
+cf309c6:drivers/virtio_blk.c:430:        trace_write_ok((uint64_t)bno, memory + 512);
+cf309c6:drivers/virtio_blk.c:462:int storage_fence(void)
+cf309c6:drivers/virtio_blk.c:481:    trace_model_fence();
+cf309c6:include/kernel/trace.h:12:void trace_begin(const char *run_id, const char *boot_id,
+cf309c6:include/kernel/trace.h:14:/* Read required host IDs through fixed QEMU fw_cfg MMIO.
+cf309c6:include/kernel/trace.h:17: * Invalid/missing config panics before trace_begin; never silently defaults.
+cf309c6:include/kernel/trace.h:19:void trace_begin_host(const char *git_commit, uint32_t disk_version);
+cf309c6:include/kernel/trace.h:21:void trace_write_ok(uint64_t block, const uint8_t *snapshot);
+cf309c6:include/kernel/trace.h:22:void trace_write_error(uint64_t block, int error);
+cf309c6:include/kernel/trace.h:23:void trace_model_fence(void);
+cf309c6:include/kernel/trace.h:24:void trace_end(void);
+#ifndef LITHEOS_FS_H
+#define LITHEOS_FS_H
+#include <stdint.h>
+#include "shared/fs_disk.h"
+#define MAX_INODES 32
+struct inode {
+};
+struct file {
+};
+int fs_init(void);   // 返回 0 成功；-EINVAL 磁盘格式非法；-EIO 读盘失败
+struct inode* fs_root(void);
+struct inode* namei(char *path, struct inode **iparent, char *name);
+struct inode* namei_at(struct inode *start, char *path,
+struct inode* create(char *path, uint16_t type);
+struct file* file_alloc(void);
+void inode_get(struct inode *ip);
+void inode_put(struct inode *ip);
+void file_get(struct file *f);
+void file_put(struct file *f);
+struct inode* inode_by_ino(uint32_t ino);
+uint32_t inode_alloc(void);
+uint32_t block_alloc(void);
+void block_free(uint32_t bno);
+uint32_t block_alloc_peek(void);
+int fs_bitmap_test(uint32_t bno);
+int dir_link(struct inode *dp, char *name, uint32_t ino);
+int fs_mkdir(char *path);    // 创建目录（含 "." / ".."），失败返回 -E*
+int fs_unlink(char *path);   // 删除文件或空目录，失败返回 -E*
+int fs_dir_foreach(struct inode *dp,
+int fs_read(struct inode *ip, uint64_t offset, void *dst, uint32_t n);
+int fs_write(struct inode *ip, uint64_t offset, void *src, uint32_t n);
+struct file* fs_open(char *path, int writable);   // 打开已存在文件，成功返回 file*(ref=1)；拒目录/不存在路径
+struct file* fs_open_create(char *path, int writable); // 带 O_CREAT：不存在则创建普通文件再打开；仅普通文件
+void fs_close(struct file *f);                    // 关闭：file_put，ref 归零时自动 inode_put
+int fs_fread(struct file *f, void *dst, uint32_t n);  // 用 f->offset 读并推进
+int fs_fwrite(struct file *f, void *src, uint32_t n); // 用 f->offset 写并推进
+int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n); // 定点读，不动 f->offset（exec 回头读 ELF 头用）
+int fs_isdir(struct inode *ip);                   // B 的 chdir 判目录用，避免跨模块直读 disk_inode
+#endif
+#ifndef LITHEOS_JOURNAL_H
+#define LITHEOS_JOURNAL_H
+#include <stdint.h>
+int journal_replay(void);
+int journal_state(void);
+int  journal_active(void); // 1 = 事务进行中
+int  journal_begin(void);  // 0 成功；-EBUSY 已在事务中
+void journal_commit(void); // 空事务（未记录任何块）为 no-op；否则 描述符+commit -> replay -> 清区
+void journal_abort(void);  // 丢弃事务：清内存态并丢弃已记录的缓存块（盘上目标未变）
+void journal_log(uint32_t bno, const uint8_t *data);
+int journal_commit_crash(void);
+#endif
+0703ffb:kernel/fs.c:555:    journal_begin();
+0703ffb:kernel/fs.c:616:    journal_commit();
+0703ffb:kernel/fs.c:677:    journal_begin();
+0703ffb:kernel/fs.c:719:    journal_commit();                          // 描述符 -> commit 记录 -> 目标落盘 -> 清区
+0703ffb:kernel/journal.c:42:    struct jentry entries[FS_LOG_CAPACITY];
+0703ffb:kernel/journal.c:86:int journal_state(void) {
+0703ffb:kernel/journal.c:87:    if (block_read(FS_LOG_COMMIT_BLK, jbuf) < 0) return -EIO;
+0703ffb:kernel/journal.c:94:int journal_replay(void) {
+0703ffb:kernel/journal.c:97:    uint32_t target[FS_LOG_CAPACITY];
+0703ffb:kernel/journal.c:99:    if (block_read(FS_LOG_COMMIT_BLK, c) < 0) return -EIO;
+0703ffb:kernel/journal.c:113:    if (count < 1 || count > FS_LOG_CAPACITY) return -EINVAL;
+0703ffb:kernel/journal.c:119:    if (block_read(FS_LOG_DESC_BLK, d) < 0) return -EIO;
+0703ffb:kernel/journal.c:139:        if (block_read(FS_LOG_PAYLOAD_BLK + i, jbuf) < 0) return -EIO;
+0703ffb:kernel/journal.c:147:    for (uint32_t b = FS_LOG_COMMIT_BLK; b < FS_INODE_START; b++)
+0703ffb:kernel/journal.c:159:int journal_active(void) { return tx.active; }
+0703ffb:kernel/journal.c:161:int journal_begin(void) {
+0703ffb:kernel/journal.c:171:void journal_log(uint32_t bno, const uint8_t *data) {
+0703ffb:kernel/journal.c:172:    if (!tx.active) panic("journal_log: 不在事务中");
+0703ffb:kernel/journal.c:174:        panic("journal_log: 目标块号非法");
+0703ffb:kernel/journal.c:177:            if (block_write(FS_LOG_PAYLOAD_BLK + i, data) < 0)
+0703ffb:kernel/journal.c:183:    if (tx.count >= FS_LOG_CAPACITY) panic("journal payload 容量超出");
+0703ffb:kernel/journal.c:187:    if (block_write(FS_LOG_PAYLOAD_BLK + i, data) < 0)
+0703ffb:kernel/journal.c:209:    if (block_write(FS_LOG_DESC_BLK, d) < 0) return -EIO;
+0703ffb:kernel/journal.c:219:    if (block_write(FS_LOG_COMMIT_BLK, c) < 0) return -EIO;
+0703ffb:kernel/journal.c:227:        if (block_read(FS_LOG_PAYLOAD_BLK + i, jbuf) < 0)
+0703ffb:kernel/journal.c:232:    uint32_t target[FS_LOG_CAPACITY];
+0703ffb:kernel/journal.c:236:    for (uint32_t b = FS_LOG_COMMIT_BLK; b < FS_INODE_START; b++)
+0703ffb:kernel/journal.c:240:void journal_commit(void) {
+0703ffb:kernel/journal.c:241:    if (!tx.active) panic("journal_commit: 不在事务中");
+0703ffb:kernel/journal.c:252:void journal_abort(void) {
+0703ffb:kernel/journal.c:253:    if (!tx.active) panic("journal_abort: 不在事务中");
+0703ffb:kernel/journal.c:254:    uint32_t target[FS_LOG_CAPACITY];
+0703ffb:kernel/journal.c:262:int journal_commit_crash(void) {
+0703ffb:kernel/main.c:913:        if (journal_state() == 0)
+0703ffb:kernel/main.c:951:                journal_begin();
+0703ffb:kernel/main.c:955:                journal_abort();
+0703ffb:kernel/main.c:962:                    if (same && journal_state() == 0)
+0703ffb:kernel/main.c:981:                journal_begin();
+0703ffb:kernel/main.c:985:                if (journal_commit_crash() != 0) {
+0703ffb:kernel/main.c:993:                    if (old_ok && journal_state() == 1)
+0703ffb:kernel/main.c:996:                    if (journal_replay() != 0) {
+0703ffb:kernel/main.c:1004:                        if (new_ok && journal_state() == 0)
+0703ffb:kernel/main.c:1025:                journal_begin();
+0703ffb:kernel/main.c:1029:                if (journal_commit_crash() != 0) {
+0703ffb:kernel/main.c:1031:                } else if (block_read(FS_LOG_COMMIT_BLK, csave) < 0) {
+0703ffb:kernel/main.c:1036:                    if (block_write(FS_LOG_COMMIT_BLK, ccor) < 0) {
+0703ffb:kernel/main.c:1038:                    } else if (journal_replay() != -EINVAL) {
+0703ffb:kernel/main.c:1043:                        if (block_write(FS_LOG_COMMIT_BLK, csave) < 0)
+0703ffb:kernel/main.c:1045:                        else if (journal_replay() != 0) {
+0703ffb:kernel/main.c:1053:                            if (new_ok && journal_state() == 0)

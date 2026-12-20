@@ -1,0 +1,38 @@
+{
+  "result": "PASS",
+  "command": [
+    "qemu-system-riscv64",
+    "-machine",
+    "virt",
+    "-bios",
+    "default",
+    "-m",
+    "128M",
+    "-smp",
+    "1",
+    "-nographic",
+    "-kernel",
+    "build/h1-bind/kernel.elf"
+  ],
+  "elf_sha256": "1a48474cef95170ad01f37cff4e3f1cf8c6c0f9b59cf7d3bbbf5f00723794dc5",
+  "source_sha256": {
+    "include/kernel/mm.h": "380a2496b69cef3aa000380933bd063e051a61dbdeaedc49d43db4ac57dabfbf",
+    "include/kernel/proc.h": "bbb0dddbd4e992fa78ddf7d15005c9439ccfdc7cee45fb7b4720b302db37de7c",
+    "include/kernel/sync.h": "e670254dce2c0388c23a474d4f7fa61c0bcf5cd2265c1e2a6bb1d3fa3bdeadb1",
+    "mm/aspace.c": "a9c04fcc8cd896f1b6f08a3e9aecd7be3b18716a5ae665ce6d0bf2ced1544cf8",
+    "mm/pt.c": "b396558dd1688ceba3f22505c4f96513f8eb023cc0dd05520210661b3ab4b99a",
+    "mm/page.c": "462339ba73490454e739e500ff1bef05ccceba029c758bf4caca718628d7c9b3",
+    "kernel/proc.c": "84fa28d06375a82ead16913257e11abb4e5a707bc10dff91cdf0e34ae4e7247e",
+    "kernel/proc_internal.h": "753a253815b8c4744e0db724234594ee42b780b91a83c66a0234742d0eab5d6d",
+    "kernel/sync.c": "2b8a013e969863f2b435b3e3252c01e0df9ada3d081ecff9eaf4fabb0e3c7210",
+    "arch/riscv/entry.S": "497a6026abd8c9cf371d6952ecb1d6658cc307789e2fe3207c0b114431b69b3f",
+    "arch/riscv/irq.c": "172b82876690f5a9d4d77ce0daaeda3330bad99acdc7f03aaa5719f2ceba11b6",
+    "arch/riscv/kernel.ld": "0ea62f8877ebf50ba69b098422b40c5dba38090db882b8caba6eb38edd0a62d2",
+    "kernel/uart.c": "84925be5975e75b9a8409a574f2470f33a4bb0e399ad88af8954e67d494cec78",
+    "kernel/panic.c": "85c2ce5454f218dc5709ce8711447d31113a38e596b6122e1e09e9d5bedf6eb0",
+    "tests/h1_bind_selftest.c": "b9a09ca8579f4cfa5906dc12e3a601cc7794678e61d8137241b25a933604baa5",
+    "tests/runner.py": "a5d7788e9c8d6e1ff98cc486a3cab8e02dd243bc4a0c75b615a06b9f39c14323",
+    "tests/test_boot_runner.py": "225b9a8668c6e93f1a27f177dfea5c21b311844b0f84677ebc01f047db3591ba"
+  },
+  "merge_head": "b43477961b91251e3e8441b1fba0cd768b84a3c8"
+}

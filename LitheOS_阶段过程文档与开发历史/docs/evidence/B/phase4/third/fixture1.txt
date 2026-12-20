@@ -1,0 +1,13 @@
+/tmp/tmpirqv21cj/first/d944b10766e34639948eb02d6e0df063/fixture/cut-0 PASS
+/tmp/tmpirqv21cj/first/d944b10766e34639948eb02d6e0df063/fixture/cut-1 STRUCT_FAIL
+/tmp/tmpirqv21cj/first/d944b10766e34639948eb02d6e0df063/fixture/cut-2 SEMANTIC_FAIL
+/tmp/tmpirqv21cj/second/original-0/results/96f8ff931e7d473c9608a70842d5d3a0/fixture/cut-0 PASS
+/tmp/tmpirqv21cj/second/original-0/results/96f8ff931e7d473c9608a70842d5d3a0/fixture/cut-1 PASS
+/tmp/tmpirqv21cj/second/original-1/results/909da8b4519f4660898b6428b4564ada/fixture/cut-0 STRUCT_FAIL
+/tmp/tmpirqv21cj/second/original-1/results/909da8b4519f4660898b6428b4564ada/fixture/cut-1 STRUCT_FAIL
+/tmp/tmpirqv21cj/second/original-2/results/9c82348683ad45b4bc0e24c1b7e014f6/fixture/cut-0 SEMANTIC_FAIL
+/tmp/tmpirqv21cj/second/original-2/results/9c82348683ad45b4bc0e24c1b7e014f6/fixture/cut-1 SEMANTIC_FAIL
+{'PASS': 3, 'STRUCT_FAIL': 3, 'SEMANTIC_FAIL': 3, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 0, 'IO_UNCERTAIN': 0}
+HOST fixture {'original': 3, 'participating': 3, 'blocked': 0, 'prefixes': 6, 'executed': 0, 'results': 6, 'matched': 6}
+HOST fixture only: {'counts': {'PASS': 3, 'STRUCT_FAIL': 3, 'SEMANTIC_FAIL': 3, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 0, 'IO_UNCERTAIN': 0}, 'total': 9, 'blocked_parents': 0, 'denominator': 9}
+0

@@ -1,0 +1,407 @@
+diff --git a/Makefile b/Makefile
+index 2dfe399..2a9887e 100644
+--- a/Makefile
++++ b/Makefile
+@@ -116,21 +116,21 @@ SOURCES += kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/e
+ INIT_ELF := $(BUILD)/init.elf
+ INIT_USER_SOURCE := user/init.c
+ INIT_USER_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
+-INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude
++INIT_USER_FLAGS += -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include
+ CFLAGS += -DINIT_ELF_PATH='"$(INIT_ELF)"'
+ ifeq ($(MODE),exec-probe)
+ EXEC_TARGET_ELF := $(BUILD)/exec_target.elf
+ CFLAGS += -DH2_EXEC_PROBE -DEXEC_TARGET_ELF_PATH='"$(EXEC_TARGET_ELF)"'
+ INIT_USER_SOURCE := tests/exec_probe_init.c
+ SOURCES += tests/exec_probe_kernel.c tests/exec_probe_target_image.S
+-$(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/user.ld include/uapi/syscall.h
++$(EXEC_TARGET_ELF): user/crt0.S tests/exec_probe_target.c user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h
+ 	mkdir -p $(BUILD)
+-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c -o $@
++	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S tests/exec_probe_target.c user/syscall.c -o $@
+ $(KERNEL): $(EXEC_TARGET_ELF)
+ endif
+-$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/user.ld include/uapi/syscall.h
++$(INIT_ELF): user/crt0.S $(INIT_USER_SOURCE) user/syscall.c user/include/ulib.h user/user.ld include/uapi/syscall.h include/uapi/abi.h
+ 	mkdir -p $(BUILD)
+-	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) -o $@
++	$(CC) $(INIT_USER_FLAGS) -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S $(INIT_USER_SOURCE) user/syscall.c -o $@
+ $(KERNEL): $(INIT_ELF)
+ ifeq ($(INIT_VERIFY),1)
+ CFLAGS += -DH2_INIT_PROBE -Wl,--wrap=page_alloc
+diff --git a/docs/phase3/P3_01_USER_RUNTIME.md b/docs/phase3/P3_01_USER_RUNTIME.md
+new file mode 100644
+index 0000000..9faa523
+--- /dev/null
++++ b/docs/phase3/P3_01_USER_RUNTIME.md
+@@ -0,0 +1,50 @@
++# P3-01：基础用户态系统调用运行库
++
++## 目标
++
++在不修改 A 的 Trap、trampoline、用户返回或 ELF 装载实现的前提下，为 B 的用户程序提供一层最小 C 运行库，封装当前内核已经实现的 V1 系统调用：
++
++- `getpid()`：当前进程 PID。
++- `sleep(ticks)`：按内核 Tick 睡眠。
++- `uptime()`：读取内核 Tick 计数。
++- `ps(dst, capacity)`：读取 `procinfo_v1` 进程快照。
++- `exit(status)`：非返回式退出。
++
++接口位于 `user/include/ulib.h`，实现位于 `user/syscall.c`。系统调用号和数据结构继续复用 `include/uapi/`，不复制或重新编号 ABI。
++
++## ABI 约定
++
++- `a7` 传系统调用号。
++- `a0` 至 `a5` 传参数。
++- `a0` 返回结果。
++- 错误按负 errno 返回。
++- `exit()` 调用 `SYS_EXIT`；若内核错误地返回，用户态执行 trap，避免伪装成正常返回。
++
++启动入口 `user/crt0.S` 在 `main()` 返回后调用 `exit()`，使正常退出也经过同一套用户态封装。
++
++## 构建与静态验收
++
++在仓库根目录执行：
++
++```bash
++make -C user clean
++make -C user check inspect embed
++```
++
++新增 `syscall_probe.elf`，用于覆盖 getpid、uptime、sleep、ps 的链接与 ELF 检查。它通过返回码表达检查结果，不依赖尚未实现的 `write` 或文件系统调用。
++
++`make -C user check` 会分别运行现有 ELF 检查器检查 `init.elf` 和 `syscall_probe.elf`。`embed` 仍只嵌入 `init.elf`，保留 A 侧既有 `_binary_init_elf_*` 符号约定。
++
++根目录 Host 测试新增：
++
++```bash
++python3 -B -m unittest discover -s tests -p 'test_user_syscall_runtime.py' -v
++```
++
++## 验收边界
++
++本交付完成用户态封装、目标 ELF 构建规则和静态 ABI/ELF 检查准备。`syscall_probe.elf` 尚未由正式启动路径装载执行，因此不能据此声称 U-mode 系统调用运行验收通过。
++
++真实 U-mode 执行仍需 A 的正式 ELF 装载/启动入口接入。当前 H2 专项测试已经验证过的用户 Trap、定时器、Fork/Wait 路径不在本补丁中修改。
++
++本补丁不实现 `open/read/write/close/dup/pipe/chdir/exec/sbrk` 等尚未完成的系统调用，也不依赖 C 第二阶段文件系统。
+diff --git a/tests/test_user_syscall_runtime.py b/tests/test_user_syscall_runtime.py
+new file mode 100644
+index 0000000..ad6b3ec
+--- /dev/null
++++ b/tests/test_user_syscall_runtime.py
+@@ -0,0 +1,73 @@
++"""Source-level contract checks for the minimal RV64 user syscall runtime."""
++
++from pathlib import Path
++import re
++import unittest
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++class UserSyscallRuntimeTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.source = (ROOT / "user" / "syscall.c").read_text(encoding="utf-8")
++        cls.header = (ROOT / "user" / "include" / "ulib.h").read_text(encoding="utf-8")
++        cls.crt0 = (ROOT / "user" / "crt0.S").read_text(encoding="utf-8")
++        cls.makefile = (ROOT / "user" / "Makefile").read_text(encoding="utf-8")
++        cls.probe = (ROOT / "user" / "syscall_probe.c").read_text(encoding="utf-8")
++
++    def test_syscall_register_abi(self):
++        for reg in ("a0", "a1", "a2", "a3", "a4", "a5", "a7"):
++            self.assertRegex(self.source, rf'__asm__\("{reg}"\)')
++        self.assertIn('"ecall"', self.source)
++        self.assertIn('"memory"', self.source)
++        self.assertIn('"+r"(a0)', self.source)
++
++    def test_wrappers_use_frozen_syscall_numbers(self):
++        expected = {
++            "getpid": "SYS_GETPID",
++            "sleep": "SYS_SLEEP",
++            "uptime": "SYS_UPTIME",
++            "ps": "SYS_PS",
++            "exit": "SYS_EXIT",
++        }
++        for function, number in expected.items():
++            with self.subTest(function=function):
++                body = re.search(
++                    rf'\b{re.escape(function)}\s*\([^)]*\)\s*\{{(.*?)\n\}}',
++                    self.source,
++                    re.S,
++                )
++                self.assertIsNotNone(body)
++                self.assertIn(number, body.group(1))
++
++    def test_public_api_types(self):
++        for declaration in (
++            "pid_t getpid(void);",
++            "int sleep(uint64_t ticks);",
++            "uint64_t uptime(void);",
++            "ssize_t ps(struct procinfo_v1 *dst, size_t capacity);",
++            "_Noreturn void exit(int status);",
++        ):
++            self.assertIn(declaration, self.header)
++
++    def test_startup_routes_main_status_through_exit_wrapper(self):
++        self.assertIn("call main", self.crt0)
++        self.assertIn("call exit", self.crt0)
++        self.assertNotIn("ecall", self.crt0)
++
++    def test_probe_exercises_all_p3_01_calls(self):
++        for name in ("getpid(", "uptime(", "sleep(", "ps("):
++            self.assertIn(name, self.probe)
++        self.assertIn("entries[i].pid == self", self.probe)
++
++    def test_makefile_builds_and_checks_both_elfs(self):
++        self.assertIn("$(OUT)/init.elf $(OUT)/syscall_probe.elf", self.makefile)
++        self.assertIn("$(OUT)/ulib.o", self.makefile)
++        self.assertIn("check_user_elf.py $(OUT)/init.elf", self.makefile)
++        self.assertIn("check_user_elf.py $(OUT)/syscall_probe.elf", self.makefile)
++        self.assertIn("embed: $(OUT)/init_blob.o", self.makefile)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/user/Makefile b/user/Makefile
+index 2dacff8..5663683 100644
+--- a/user/Makefile
++++ b/user/Makefile
+@@ -8,38 +8,54 @@ PYTHON ?= python3
+ OUT ?= ../build/user
+ 
+ TARGET_FLAGS := -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0
+-CPPFLAGS := -I../include
++CPPFLAGS := -Iinclude -I../include
+ CFLAGS := $(TARGET_FLAGS) -std=c11 -O2 -g -ffreestanding -fno-builtin \
+           -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables \
+           -Wall -Wextra -Werror
+ LDFLAGS := $(TARGET_FLAGS) -nostdlib -static -no-pie \
+            -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld
+ 
+-.PHONY: all check inspect embed
+-all: $(OUT)/init.elf
++.PHONY: all check inspect embed clean
++all: $(OUT)/init.elf $(OUT)/syscall_probe.elf
+ 
+ $(OUT):
+ 	mkdir -p "$@"
+ 
+-$(OUT)/crt0.o: crt0.S ../include/uapi/syscall.h | $(OUT)
++$(OUT)/crt0.o: crt0.S | $(OUT)
+ 	$(CC) $(CPPFLAGS) $(TARGET_FLAGS) -ffreestanding -fno-pic -fno-pie -c $< -o $@
+ 
++$(OUT)/ulib.o: syscall.c include/ulib.h ../include/uapi/syscall.h ../include/uapi/abi.h | $(OUT)
++	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
++
+ $(OUT)/init.o: init.c | $(OUT)
+ 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+ 
+-$(OUT)/init.elf: $(OUT)/crt0.o $(OUT)/init.o user.ld
+-	$(CC) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/init.o -o $@
++$(OUT)/syscall_probe.o: syscall_probe.c include/ulib.h ../include/uapi/abi.h | $(OUT)
++	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
++
++$(OUT)/init.elf: $(OUT)/crt0.o $(OUT)/init.o $(OUT)/ulib.o user.ld
++	$(CC) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/init.o $(OUT)/ulib.o -o $@
++
++$(OUT)/syscall_probe.elf: $(OUT)/crt0.o $(OUT)/syscall_probe.o $(OUT)/ulib.o user.ld
++	$(CC) $(LDFLAGS) $(OUT)/crt0.o $(OUT)/syscall_probe.o $(OUT)/ulib.o -o $@
+ 
+-check: $(OUT)/init.elf
++check: $(OUT)/init.elf $(OUT)/syscall_probe.elf
+ 	$(PYTHON) ../tools/check_user_elf.py $(OUT)/init.elf
++	$(PYTHON) ../tools/check_user_elf.py $(OUT)/syscall_probe.elf
+ 
+-inspect: $(OUT)/init.elf
++inspect: $(OUT)/init.elf $(OUT)/syscall_probe.elf
+ 	$(READELF) -h -l -s $(OUT)/init.elf
++	$(READELF) -h -l -s $(OUT)/syscall_probe.elf
+ 
+ # Preparation only: A must explicitly integrate this object into its build.
+-# Symbols: _binary_init_elf_start / _binary_init_elf_end / _binary_init_elf_size.
++# Keep the existing init blob symbols stable for A's loader integration.
+ embed: $(OUT)/init_blob.o
+ 
+ $(OUT)/init_blob.o: $(OUT)/init.elf
+ 	cd "$(OUT)" && $(LD) -r -b binary init.elf -o init_blob.o
+ 	$(OBJCOPY) --rename-section .data=.rodata.user_init,alloc,load,readonly,data,contents $@
++
++clean:
++	rm -f "$(OUT)/crt0.o" "$(OUT)/ulib.o" "$(OUT)/init.o" \
++	      "$(OUT)/syscall_probe.o" "$(OUT)/init.elf" \
++	      "$(OUT)/syscall_probe.elf" "$(OUT)/init_blob.o"
+diff --git a/user/crt0.S b/user/crt0.S
+index f08f4e7..be6f643 100644
+--- a/user/crt0.S
++++ b/user/crt0.S
+@@ -1,20 +1,16 @@
+-#include <uapi/syscall.h>
+-
+     .section .text.entry, "ax", @progbits
+     .globl _start
+     .type _start, @function
+ _start:
+-    /* A's future loader supplies a mapped, 16-byte-aligned user stack.
+-     * Keep argc/argv in a0/a1 intact while initializing gp. */
++    /* A's loader supplies argc/argv in a0/a1 and a 16-byte-aligned stack. */
+     .option push
+     .option norelax
+     la gp, __global_pointer$
+     .option pop
+     call main
+-    /* main's int result is the exit status.  Exit must not return. */
+-    li a7, SYS_EXIT
+-    ecall
+-    /* An unexpected return is an ABI failure, never a successful exit. */
++    /* main's result remains in a0 and is passed to the non-returning exit(). */
++    call exit
++    /* An unexpected return from exit is an ABI failure. */
+     unimp
+     .size _start, . - _start
+ 
+diff --git a/user/include/ulib.h b/user/include/ulib.h
+new file mode 100644
+index 0000000..62e77a0
+--- /dev/null
++++ b/user/include/ulib.h
+@@ -0,0 +1,23 @@
++#ifndef LITHEOS_USER_ULIB_H
++#define LITHEOS_USER_ULIB_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <uapi/abi.h>
++
++/*
++ * Minimal B-owned user runtime for the LitheOS V1 syscall ABI.
++ *
++ * Syscall errors are returned as negative values (for example, -EAGAIN).
++ * This header intentionally does not provide errno global state or libc
++ * compatibility beyond the small interfaces listed here.
++ */
++
++pid_t getpid(void);
++int sleep(uint64_t ticks);
++uint64_t uptime(void);
++ssize_t ps(struct procinfo_v1 *dst, size_t capacity);
++_Noreturn void exit(int status);
++
++#endif /* LITHEOS_USER_ULIB_H */
+diff --git a/user/syscall.c b/user/syscall.c
+new file mode 100644
+index 0000000..8977591
+--- /dev/null
++++ b/user/syscall.c
+@@ -0,0 +1,63 @@
++#include "ulib.h"
++
++#include <uapi/syscall.h>
++
++/*
++ * LitheOS syscall ABI:
++ *   a7 = syscall number
++ *   a0-a5 = arguments
++ *   a0 = return value
++ *
++ * The kernel preserves the other saved user registers.  The memory clobber
++ * prevents the compiler from moving user-memory accesses across ecall.
++ */
++static int64_t syscall6(uint64_t number,
++                        uint64_t arg0, uint64_t arg1, uint64_t arg2,
++                        uint64_t arg3, uint64_t arg4, uint64_t arg5)
++{
++    register uint64_t a0 __asm__("a0") = arg0;
++    register uint64_t a1 __asm__("a1") = arg1;
++    register uint64_t a2 __asm__("a2") = arg2;
++    register uint64_t a3 __asm__("a3") = arg3;
++    register uint64_t a4 __asm__("a4") = arg4;
++    register uint64_t a5 __asm__("a5") = arg5;
++    register uint64_t a7 __asm__("a7") = number;
++
++    __asm__ volatile(
++        "ecall"
++        : "+r"(a0)
++        : "r"(a1), "r"(a2), "r"(a3), "r"(a4), "r"(a5), "r"(a7)
++        : "memory"
++    );
++
++    return (int64_t)a0;
++}
++
++pid_t getpid(void)
++{
++    return (pid_t)syscall6(SYS_GETPID, 0, 0, 0, 0, 0, 0);
++}
++
++int sleep(uint64_t ticks)
++{
++    return (int)syscall6(SYS_SLEEP, ticks, 0, 0, 0, 0, 0);
++}
++
++uint64_t uptime(void)
++{
++    return (uint64_t)syscall6(SYS_UPTIME, 0, 0, 0, 0, 0, 0);
++}
++
++ssize_t ps(struct procinfo_v1 *dst, size_t capacity)
++{
++    return (ssize_t)syscall6(SYS_PS, (uint64_t)(uintptr_t)dst,
++                             (uint64_t)capacity, 0, 0, 0, 0);
++}
++
++_Noreturn void exit(int status)
++{
++    (void)syscall6(SYS_EXIT, (uint64_t)(int64_t)status, 0, 0, 0, 0, 0);
++
++    /* SYS_EXIT is specified not to return.  Trap if the kernel violates it. */
++    __builtin_trap();
++}
+diff --git a/user/syscall_probe.c b/user/syscall_probe.c
+new file mode 100644
+index 0000000..873bcf1
+--- /dev/null
++++ b/user/syscall_probe.c
+@@ -0,0 +1,40 @@
++#include <ulib.h>
++/* Verify that the ELF loader correctly zeroes the BSS segment. */
++static volatile uint64_t probe_bss;
++
++int main(void)
++{
++    /* BSS must be zero-initialized by the ELF loader. */
++    if (probe_bss != 0)
++        return 16;
++
++    probe_bss = 0x50524f42455f4253ULL;
++
++    if (probe_bss != 0x50524f42455f4253ULL)
++        return 17;
++
++    pid_t self = getpid();
++    if (self <= 0)
++        return 10;
++
++    uint64_t before = uptime();
++    if (sleep(1) < 0)
++        return 11;
++    uint64_t after = uptime();
++    if (after < before)
++        return 12;
++
++    struct procinfo_v1 entries[4];
++    ssize_t count = ps(entries, 4);
++    if (count < 1 || count > 4)
++        return 13;
++
++    for (ssize_t i = 0; i < count; i++) {
++        if (entries[i].version != UAPI_VERSION)
++            return 14;
++        if (entries[i].pid == self)
++            return 0;
++    }
++
++    return 15;
++}

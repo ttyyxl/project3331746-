@@ -1,0 +1,81 @@
+++ realpath -m /tmp/b48-regress2
++ out=/tmp/b48-regress2
++ mkdir /tmp/b48-regress2
+++ git rev-parse --show-toplevel
++ repo=/mnt/hgfs/vmwareshare/LitheOS-B-phase4
++ tar xf - -C /tmp/b48-regress2
++ git -C /mnt/hgfs/vmwareshare/LitheOS-B-phase4 archive HEAD
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/Makefile /tmp/b48-regress2/Makefile
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/init.c /tmp/b48-regress2/kernel/init.c
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/main.c /tmp/b48-regress2/kernel/main.c
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/sync.c /tmp/b48-regress2/kernel/sync.c
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/sync_internal.h /tmp/b48-regress2/kernel/sync_internal.h
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/boot_p4.c /tmp/b48-regress2/kernel/boot_p4.c
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/boot_p4.h /tmp/b48-regress2/kernel/boot_p4.h
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/block_runtime_b.c /tmp/b48-regress2/kernel/block_runtime_b.c
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/proc.c /tmp/b48-regress2/kernel/proc.c
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/proc_internal.h /tmp/b48-regress2/kernel/proc_internal.h
++ for f in Makefile kernel/init.c kernel/main.c kernel/sync.c kernel/sync_internal.h kernel/boot_p4.c kernel/boot_p4.h kernel/block_runtime_b.c kernel/proc.c kernel/proc_internal.h kernel/mutex.c
++ cp /mnt/hgfs/vmwareshare/LitheOS-B-phase4/kernel/mutex.c /tmp/b48-regress2/kernel/mutex.c
++ cd /tmp/b48-regress2
++ make MODE=phase3 all
+mkdir -p build/phase3
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c user/syscall.c -o build/phase3/init.elf
+mkdir -p build/phase3
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DINIT_ELF_PATH='"build/phase3/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c -o build/phase3/kernel.elf
++ python3 -B tests/b46_boot.py phase3 build/phase3/kernel.elf phase3-result
+['qemu-system-riscv64', '-machine', 'virt', '-m', '128M', '-smp', '1', '-bios', 'default', '-display', 'none', '-serial', 'file:phase3-result/serial.txt', '-qmp', 'stdio', '-kernel', 'build/phase3/kernel.elf']
+QEMU exit 0
+phase3 Phase3: INIT retired
++ make MODE=phase3 B_VERIFY=1 all
+mkdir -p build/phase3-verify
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include -DB_VERIFY -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/init.c user/shell.c tests/shell_guest.c user/syscall.c -o build/phase3-verify/init.elf
+mkdir -p build/phase3-verify
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_VERIFY -DINIT_ELF_PATH='"build/phase3-verify/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-verify/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c tests/b_verify.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c -o build/phase3-verify/kernel.elf
++ bash tests/b46_gate.sh gates
++ out=gates
++ mkdir gates
++ for mode in workload recovery-only
++ target=gates/workload
++ make -B -f Makefile -f tests/b46_gate.mk MODE=phase3 B_WORKLOAD=runtime B46_MODE=workload BUILD=gates/workload all
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p gates/workload
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o gates/workload/init.elf
+mkdir -p gates/workload
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_WORKLOAD -DINIT_ELF_PATH='"gates/workload/init.elf"' -DB46_MODE='"workload"' -Wl,--wrap=init_boot_start -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,gates/workload/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c tests/b46_gate.c -o gates/workload/kernel.elf
++ python3 -B tests/b46_boot.py blocked gates/workload/kernel.elf gates/workload/result
+['qemu-system-riscv64', '-machine', 'virt', '-m', '128M', '-smp', '1', '-bios', 'default', '-display', 'none', '-serial', 'file:gates/workload/result/serial.txt', '-qmp', 'stdio', '-kernel', 'gates/workload/kernel.elf']
+QEMU exit 0
+blocked B46 launch refused -38
++ for mode in workload recovery-only
++ target=gates/recovery-only
++ make -B -f Makefile -f tests/b46_gate.mk MODE=phase3 B_WORKLOAD=runtime B46_MODE=recovery-only BUILD=gates/recovery-only all
+python3 -B tools/gen_asm_offsets.py
+RV64 layout assertions: OK
+trapframe: 36 fields, 288 bytes
+context: 14 fields, 112 bytes
+Generated: include/kernel/asm_offsets.h
+mkdir -p gates/recovery-only
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o gates/recovery-only/init.elf
+mkdir -p gates/recovery-only
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_WORKLOAD -DINIT_ELF_PATH='"gates/recovery-only/init.elf"' -DB46_MODE='"recovery-only"' -Wl,--wrap=init_boot_start -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,gates/recovery-only/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c tests/b46_gate.c -o gates/recovery-only/kernel.elf
++ python3 -B tests/b46_boot.py blocked gates/recovery-only/kernel.elf gates/recovery-only/result
+['qemu-system-riscv64', '-machine', 'virt', '-m', '128M', '-smp', '1', '-bios', 'default', '-display', 'none', '-serial', 'file:gates/recovery-only/result/serial.txt', '-qmp', 'stdio', '-kernel', 'gates/recovery-only/kernel.elf']
+QEMU exit 0
+blocked B46 launch refused -38
++ echo REGRESSION_PASS
+REGRESSION_PASS

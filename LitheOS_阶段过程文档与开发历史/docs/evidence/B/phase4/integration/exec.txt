@@ -1,0 +1,4 @@
+['qemu-system-riscv64', '-machine', 'virt', '-m', '128M', '-smp', '1', '-bios', 'default', '-display', 'none', '-serial', 'file:build/b46/exec/serial.txt', '-qmp', 'stdio', '-kernel', 'build/b46/ab/tree/build/exec-probe/kernel.elf']
+QEMU exit 0
+exec H2: exec probe PASS
+0

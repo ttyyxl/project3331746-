@@ -1,0 +1,12 @@
+[
+  "/usr/bin/python3",
+  "-B",
+  "-m",
+  "unittest",
+  "discover",
+  "-s",
+  "tests",
+  "-p",
+  "test_elf_loader.py",
+  "-v"
+]

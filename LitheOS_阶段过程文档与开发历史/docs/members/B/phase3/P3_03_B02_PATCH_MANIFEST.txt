@@ -1,0 +1,56 @@
+LitheOS B Phase 3 / P3-03-B02
+Base commit: b7598105962eabb39b1e21e12fa869506a439ca7
+Package type: incremental overlay; not a full repository archive
+
+Purpose:
+- Extend the production embedded INIT test from one child to two rounds of
+  three concurrent child processes (six total fork/exit/wait lifecycles).
+- Verify parent/child relationships through SYS_PS snapshots.
+- Keep children CPU-runnable across at least seven timer ticks to exercise
+  the existing five-tick user preemption path with runnable siblings.
+- Exercise staggered SYS_SLEEP timed wakeups.
+- Reap children without assuming exit order; verify status/PID association,
+  ECHILD after all children are consumed, heap isolation, process snapshot
+  normalization, and PID monotonicity across subsequent process creation.
+- Preserve P3-02 and P3-03-B01 acceptance markers; add a P3-03-B02 marker.
+
+Changed production/test files:
+  kernel/init.c
+  user/init.c
+  tests/test_user_syscall_runtime.py
+
+Added documentation:
+  docs/phase3/P3_03_B02_MULTI_PROCESS_STRESS.md
+  P3_03_B02_APPLY_AND_ACCEPTANCE.md
+  P3_03_B02_PATCH_MANIFEST.txt
+
+Validation performed in package-generation environment:
+  - test_user_syscall_runtime.py: 9/9 PASS
+  - full Python unittest discovery: 48/48 PASS (OK)
+  - Clang RISC-V target compile: user/init.c, user/syscall.c: PASS
+  - Clang/LLD RISC-V INIT ELF link: PASS
+  - tools/check_user_elf.py: PASS; ELF64 RISC-V ET_EXEC, entry 0x1000,
+    two PT_LOAD segments
+  - Clang RISC-V target compile: kernel/init.c: PASS
+
+Not performed here:
+  - Team GCC 10.2.0 clean/forced production build
+  - Team QEMU 6.2.0 production boot and B02 runtime marker
+
+No A/C production files, syscall numbers, UAPI layouts, process scheduler
+implementation, filesystem code, or disk SYS_EXEC behavior are changed.
+
+
+Ubuntu 22.04.5 actual acceptance:
+  - GCC 10.2.0 forced production build: PASS
+  - QEMU 6.2.0 production boot: PASS
+  - B02 serial acceptance marker: PASS
+  - Full Python unittest discovery: 48/48 PASS
+  - INIT ELF: ELF64 RISC-V ET_EXEC
+  - Kernel ELF: ELF64 RISC-V ET_EXEC
+
+Original evidence:
+  /tmp/P3_03_B02_FINAL_EVIDENCE_20261216
+
+Evidence archive:
+  /mnt/hgfs/vmwareshare/project3331746-/P3-03-B02-original-evidence.zip

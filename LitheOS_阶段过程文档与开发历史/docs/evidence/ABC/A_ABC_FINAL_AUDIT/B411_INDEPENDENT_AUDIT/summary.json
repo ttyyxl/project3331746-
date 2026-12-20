@@ -1,0 +1,26 @@
+{
+  "archive_sha256": "b20e4064d77a9028d2470695d6a3d60c8491c7379a95db45626aa485534c6f05",
+  "cases": 982,
+  "counts": {
+    "PASS": 960,
+    "STRUCT_FAIL": 22
+  },
+  "primary": 345,
+  "secondary": 637,
+  "captures": 12,
+  "independently_reran_fsck": true,
+  "reran_qemu": false,
+  "checks": [
+    "raw trace parser and recovery fence/context",
+    "12 workload OP/TX validation",
+    "all input/output/trace/expect hashes",
+    "all prefix bytes",
+    "all recovered disk bytes versus trace replay",
+    "all 637 second recovery final bytes versus parent",
+    "982 independent A fsck structure/expected-content invocations"
+  ],
+  "newer_integration_coverage": "evidence supports reviewed source composition; no new QEMU boot performed at latest documentation SHA",
+  "trace_git_commit_field": "559d64eb545607a619cd34ece36c2b31b3f4dd91",
+  "source_equivalence": "107 architecture/kernel/user source files and Makefile equal reviewed ABC_UNIFIED source export; only b411_build.py helper differs",
+  "all_262_secondary_ranges_complete": true
+}

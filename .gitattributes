@@ -184,3 +184,5 @@ docs/evidence/ABC_CLEAN_BUILD/** -text -whitespace
 docs/evidence/LEGACY_MAIN_BC2/** -text -whitespace
 
 docs/evidence/ABC_MAIN_MERGE_ELF/** -text -whitespace
+
+/LitheOS_阶段过程文档与开发历史/** -text -whitespace

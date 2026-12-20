@@ -1,0 +1,8 @@
++ out=/tmp/b49-checked
++ current=/tmp/b49-checked/c8
++ python3 -B tests/b49_shell.py --kernel /tmp/b49-checked/c8/tree/build/phase3-v1-a-p4-shell/kernel.elf --image /tmp/b49-checked/extended/shell.img --fsck /tmp/b49-checked/c8/tree/tools/fsck/main.py --out /tmp/b49-checked/c8/extended
+B49_SHELL: PASS, both QEMU exits 0, fsck and reboot content verified
++ python3 -B tests/b49_gate.py --kernel /tmp/b49-checked/c8/tree/build/phase3-v1-workload-runtime-a-p4/kernel.elf --base /tmp/b49-checked/base.img --out /tmp/b49-checked/c8/gate
+B49_GATE: PASS, 5 recovery boots, 2 corrupt rejections, no INIT
++ echo C8_PROBES_PASS
+C8_PROBES_PASS

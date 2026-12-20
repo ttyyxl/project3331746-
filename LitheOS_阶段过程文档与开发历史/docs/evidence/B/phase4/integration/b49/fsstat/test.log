@@ -1,0 +1,15 @@
+B_A_P4=on
+invalid provider / missing context: PASS (7, no copyout)
+80-byte snapshot, high 64-bit and zero writes, copyout EFAULT: PASS (3)
+FSSTAT_DISPATCH: 10/10 PASS
+B_A_P4=off
+invalid provider / missing context: PASS (7, no copyout)
+80-byte snapshot, high 64-bit and zero writes, copyout EFAULT: PASS (3)
+FSSTAT_DISPATCH: 10/10 PASS
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -I/tmp/b49-checked/tree/include -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -DB_PHASE3 -DB_FS_V1 -DB_C_FS_MOUNT -DB_C_FS -DCONFIG_UART_RX -DTEST_PLIC -DB_A_P4 -DTEST_BLOCK_PAGING '-DB_TRACE_REV="6bc9575c2921d0d2fe089f783c3394b435420962"' -DCONFIG_BLOCK_TRACE '-DINIT_ELF_PATH="build/phase3-v1-a-p4-shell/init.elf"' -c kernel/syscall.c -o build/b49-fsstat/shell.o
+                 U fs_stats
+RV64 syscall.c shell compile PASS
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -I/tmp/b49-checked/tree/include -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -DB_PHASE3 -DB_FS_V1 -DB_C_FS_MOUNT -DB_C_FS -DB_WORKLOAD -DB_A_P4 -DTEST_BLOCK_PAGING '-DB_TRACE_REV="6bc9575c2921d0d2fe089f783c3394b435420962"' -DCONFIG_BLOCK_TRACE '-DINIT_ELF_PATH="build/phase3-v1-workload-runtime-a-p4/init.elf"' -c kernel/syscall.c -o build/b49-fsstat/workload.o
+                 U fs_stats
+RV64 syscall.c workload compile PASS
+03ad1efeeffbfad1da88567aa1bc55b64cc64c2253f339b142f2590b3b7cdb6a  kernel/syscall.c

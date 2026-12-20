@@ -1,0 +1,51 @@
+--- A-driver
++++ C-H2-driver
+@@ -121,7 +121,7 @@
+ /* Only driver-owned, page-allocated buffers reach this helper. */
+ static uint64_t dma_address(const void *memory, uint64_t length)
+ {
+-#ifdef TEST_BLOCK_PAGING
++#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
+     uint64_t physical;
+     if (kernel_dma_address(memory, length, &physical) != 0)
+         panic("invalid block DMA mapping");
+@@ -185,9 +185,20 @@
+     return error;
+ }
+ 
++/* 单核启动轮询期间关闭全局中断，H2 允许定时器源保持启用。 */
++static int polling_disallowed(uint64_t sources, uint64_t irq)
++{
++#ifdef H2_BOOT
++    (void)irq;
++    return (sources & ~(1UL << 5)) != 0;
++#else
++    return sources != 0 || (irq & ARCH_SSTATUS_SIE);
++#endif
++}
++
+ static int unsupported_address_mode(uint64_t satp)
+ {
+-#ifdef TEST_BLOCK_PAGING
++#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
+     return (satp >> 60) != 8;
+ #else
+     return satp != 0;
+@@ -344,7 +355,7 @@
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
+     if (unsupported_address_mode(satp) ||
+-        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
++        (!runtime_enabled && polling_disallowed(sources, irq))) {
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }
+@@ -586,7 +597,7 @@
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
+     if (unsupported_address_mode(satp) ||
+-        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
++        (!runtime_enabled && polling_disallowed(sources, irq))) {
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }

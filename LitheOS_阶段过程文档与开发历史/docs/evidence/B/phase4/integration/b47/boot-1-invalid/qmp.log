@@ -1,0 +1,4 @@
+{"QMP": {"version": {"qemu": {"micro": 0, "minor": 2, "major": 6}, "package": "Debian 1:6.2+dfsg-2ubuntu6.32"}, "capabilities": ["oob"]}}
+{"return": {}}
+{"timestamp": {"seconds": 1797644149, "microseconds": 813100}, "event": "SHUTDOWN", "data": {"guest": false, "reason": "host-qmp-quit"}}
+{"return": {}}

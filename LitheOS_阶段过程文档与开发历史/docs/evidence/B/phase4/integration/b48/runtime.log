@@ -1,0 +1,11 @@
+host event boundaries: PASS, 2 processes
+runtime none: PASS, qemu exit 0, 18 events
+runtime timeout: PASS, qemu exit 0, 3 events
+runtime bad-id: PASS, qemu exit 0, 3 events
+boot False/default: PASS, qemu exit 0
+boot True/default: PASS, qemu exit 0
+boot True/workload: PASS, qemu exit 0
+boot True/recovery: PASS, qemu exit 0
+boot True/invalid: PASS, qemu exit 0
+boot True/partial: PASS, qemu exit 0
+RUNTIME_RC=0

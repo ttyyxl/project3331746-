@@ -1,0 +1,13 @@
+[
+  "python3",
+  "-B",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/tests/b49_shell.py",
+  "--kernel",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/build/phase3-v1-a-p4-shell/kernel.elf",
+  "--image",
+  "/home/lyx/projects/project3331746-/build/abc-unified-qfdo86jr/build-review/shell.img",
+  "--out",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/shell-0b567443-e3nybazw/shell",
+  "--fsck",
+  "/home/lyx/projects/project3331746-/build/abc-final-ianhelvy/candidate/tools/fsck/main.py"
+]

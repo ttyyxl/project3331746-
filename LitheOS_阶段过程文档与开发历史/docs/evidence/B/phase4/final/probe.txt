@@ -1,0 +1,15 @@
++ out=build/b45
++ python3 -B tools/crash/capture.py --base build/zero.img --workload tests/workloads/block-probe.json --kernel build/a4/build/block-write-trace/kernel.elf --out build/b45/probe
+capture writes 12
++ python3 -B tools/crash/rebuild.py --base build/zero.img --trace build/b45/probe/trace.txt --all --out build/b45/cuts
++ cmp build/b45/cuts/cut-12.img build/b45/probe/disk.img
++ cat build/b45/probe/metrics.json
+{
+  "raw_block_writes": 12,
+  "logical_bytes_written": 0,
+  "committed_txns": 0,
+  "aborted_txns": 0,
+  "replayed_blocks": 0,
+  "write_amplification": null
+}
+0

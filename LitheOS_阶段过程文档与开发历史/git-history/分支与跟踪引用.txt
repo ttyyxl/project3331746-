@@ -1,0 +1,16 @@
+  A1                          e8af4bf [origin/A1: ahead 1] feat: add kernel paging and user trap architecture tests
+  A2                          a218546 A2X6
+  A3                          8141fc3 [origin/A3: ahead 1] feat: add independent read-only fsck with superblock and journal validation
+  A4                          fca790e [origin/A4] A4X4
+  H1                          0a999b8 [origin/H1] docs: add H1X2 merge process record
+* main                        cbf9110 [origin/main] fix: 修复归档路径与 Exec 模式测试断言
+  remotes/origin/A1           9773850 A1X7
+  remotes/origin/A2           17058f0 feat: add timer lifecycle API and validate real B tick callback
+  remotes/origin/A3           c15b70f A3X5
+  remotes/origin/A4           fca790e A4X4
+  remotes/origin/H1           0a999b8 docs: add H1X2 merge process record
+  remotes/origin/HEAD         -> origin/main
+  remotes/origin/dev-B        b434779 docs: backfill B phase-one upload records
+  remotes/origin/dev-B-phase2 15a156a docs(proc): add B phase-two fifth upload record
+  remotes/origin/dev-C-phase1 1da2272 Document first upload process for Member C Phase 1
+  remotes/origin/main         cbf9110 fix: 修复归档路径与 Exec 模式测试断言

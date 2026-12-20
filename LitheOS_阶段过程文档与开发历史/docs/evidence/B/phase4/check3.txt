@@ -1,0 +1,53 @@
++ make b4-consumer
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DINIT_ELF_PATH='"build/normal/init.elf"' -Itests/b_contract -DB_FS_V1 -DB_C_FS_MOUNT -c kernel/syscall.c -o build/b4/syscall.o
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DINIT_ELF_PATH='"build/normal/init.elf"' -Itests/b_contract -c kernel/fd.c -o build/b4/fd.o
++ for pattern in 'test_crash*.py' test_b_closure.py test_b_syscall_adapters.py test_foreground.py
++ timeout 90 python3 -B -m unittest discover -s tests -p 'test_crash*.py' -v
+test_damage (test_crash.Capture) ... ok
+test_raw_is_not_v1 (test_crash.Capture) ... ok
+test_real (test_crash.Capture) ... ok
+test_checker (test_crash_batch.Batch) ... ok
+test_commit_prefix (test_crash_batch.Batch) ... ok
+test_missing_counted (test_crash_batch.Batch) ... {'PASS': 1, 'STRUCT_FAIL': 0, 'SEMANTIC_FAIL': 0, 'RECOVERY_FAIL': 0, 'TIMEOUT': 0, 'TRACE_INVALID': 0, 'ENV_ERROR': 1, 'IO_UNCERTAIN': 1}
+ok
+test_recovery_only (test_crash_batch.Batch) ... ok
+test_timeout_retained (test_crash_batch.Batch) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.308s
+
+OK
++ for pattern in 'test_crash*.py' test_b_closure.py test_b_syscall_adapters.py test_foreground.py
++ timeout 90 python3 -B -m unittest discover -s tests -p test_b_closure.py -v
+test_exit_locked (test_b_closure.Closure) ... ok
+test_init_reap (test_b_closure.Closure) ... ok
+test_mutex_handoff (test_b_closure.Closure) ... ok
+test_pipe_and_mutex_errors (test_b_closure.Closure) ... ok
+test_scheduler_workers (test_b_closure.Closure) ... ok
+test_shell (test_b_closure.Closure) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 4.453s
+
+OK
++ for pattern in 'test_crash*.py' test_b_closure.py test_b_syscall_adapters.py test_foreground.py
++ timeout 90 python3 -B -m unittest discover -s tests -p test_b_syscall_adapters.py -v
+test_b_syscall_source_compiles_with_fs_adapter_enabled (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_chdir_adapter_checks_current_process_before_user_copy (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_fd_ownership (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_open_adapter_uses_only_public_c_file_api (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_open_dispatch_is_gated_by_filesystem_integration (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+test_redirection_closes_unexpectedly_allocated_fd (test_b_syscall_adapters.BSyscallAdapterTests) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.675s
+
+OK
++ for pattern in 'test_crash*.py' test_b_closure.py test_b_syscall_adapters.py test_foreground.py
++ timeout 90 python3 -B -m unittest discover -s tests -p test_foreground.py -v
+test_processes (test_foreground.Foreground) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.641s
+
+OK

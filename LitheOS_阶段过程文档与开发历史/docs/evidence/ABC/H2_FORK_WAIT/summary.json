@@ -1,0 +1,7 @@
+{
+  "base_commit": "562c187ed5a06b94fc9e37727fb78969f529b70b",
+  "modes": 12,
+  "result": "PASS",
+  "run": "h2-05b-20261213T151736700915Z",
+  "scope": "Single-hart RV64 QEMU: fork, wait retry, normal and fault exit, page recovery. Empty FD/cwd only."
+}

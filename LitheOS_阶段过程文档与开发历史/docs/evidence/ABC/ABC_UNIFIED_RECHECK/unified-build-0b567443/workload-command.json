@@ -1,0 +1,11 @@
+[
+  "make",
+  "-B",
+  "MODE=phase3",
+  "B_A_P4=1",
+  "B_FS_V1=1",
+  "B_P4_INTEGRATED=1",
+  "B_TRACE_REV=0b567443d8b0653af6d014c8cc300304a6f3f817",
+  "B_WORKLOAD=runtime",
+  "all"
+]

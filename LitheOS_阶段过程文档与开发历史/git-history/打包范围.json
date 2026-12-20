@@ -1,0 +1,18 @@
+{
+  "project": "LitheOS",
+  "source_commit": "cbf9110d9961ff4567aabedef8c94f9eb055a3e1",
+  "source_branch": "main",
+  "docs_files": 3871,
+  "docs_bytes": 16659915,
+  "personal_upload_records": {
+    "A": 26,
+    "B": 40,
+    "C": 19
+  },
+  "available_commits_all_refs": 206,
+  "shallow_repository": false,
+  "scope": "docs working-tree bytes at clean checkout; all Git history reachable from locally available refs",
+  "network_fetch_performed": false,
+  "external_archives_included": false,
+  "working_tree_line_endings": "Preserved as read; some tracked text may be checked out as CRLF on Windows."
+}

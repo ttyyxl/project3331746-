@@ -1,0 +1,23 @@
+{
+  "h2_baseline": "099c8604baf6e01babff9aed95c3f9670ab61e48",
+  "reviewed_commit": "258e26995cc3a98d3ec2f97d45dd3efa3e2b8ccb",
+  "result": "PASS",
+  "host_tests": 4,
+  "qemu_cases": [
+    "exec-probe",
+    "normal"
+  ],
+  "evidence": "A independent Ubuntu RV64/QEMU raw serial capture",
+  "scope": "Embedded ELF Exec core; four replacements, rollback, argv, BSS, page recovery and post-exec timer/sleep path.",
+  "limits": [
+    "Production SYS_EXEC remains ENOSYS.",
+    "No disk-backed Exec or non-empty FD/cwd acceptance."
+  ],
+  "source_sha256": {
+    "kernel/exec.c": "6a196c8164008ee1a9dd1e0e9c21899efb3fc0628e9ab06b49cf344bd5923069",
+    "include/kernel/exec.h": "609ed1c6c7484775e5ad1578b67675e0c4114bece7e3aa3817f923e3b8a50024",
+    "kernel/proc.c": "53e1e7471d4652f42de47df85df7c9aea0e6bf16adf39e9b25c5f7729932c06c",
+    "kernel/syscall.c": "e57f31fc2d01787061fc9ed7593ae1e39fa405645e706f270edf8b048b28bae6",
+    "Makefile": "e6cc3d09dbc5cd1781879aa37d5228a270138e36be4042a50d89e943734725ea"
+  }
+}

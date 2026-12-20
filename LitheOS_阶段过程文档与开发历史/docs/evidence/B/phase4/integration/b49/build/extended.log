@@ -1,0 +1,12 @@
++ out=/tmp/b49-checked
++ d=/tmp/b49-checked/extended
++ mkdir /tmp/b49-checked/extended
++ cp -r /tmp/b49-checked/user/bin /tmp/b49-checked/extended/bin
++ riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -Wall -Wextra -Werror -I/tmp/b49-checked/tree/include -Iuser/include -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user/user.ld user/crt0.S tests/b49_user_probe.c user/syscall.c -o /tmp/b49-checked/extended/bin/bprobe
++ python3 -B tools/b_p4_image.py --programs /tmp/b49-checked/extended/bin --mkfs /tmp/b49-checked/tree/tools/mkfs/mkfs.py --out /tmp/b49-checked/extended/shell.img --probe
+Created 16MB base.img
+Formatted base.img with Root directory and Bitmap.
+Image SHA256: 66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa
+image_sha256 1a61b03c08ffcfc820a0cf5cbf5aabd6b09b6ce3d68de3db1a8cd1b080c25e0f
++ python3 -B tests/b49_shell.py --kernel /tmp/b49-checked/tree/build/phase3-v1-a-p4-shell/kernel.elf --image /tmp/b49-checked/extended/shell.img --fsck /tmp/b49-checked/tree/tools/fsck/main.py --out /tmp/b49-checked/extended/shell
+B49_SHELL: PASS, both QEMU exits 0, fsck and reboot content verified

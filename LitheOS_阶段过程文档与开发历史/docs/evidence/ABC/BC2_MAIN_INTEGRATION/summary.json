@@ -1,0 +1,20 @@
+{
+  "main_baseline": "e66f06cfc6b2669e83dcf74bb65a6885409b5851",
+  "bc_source": "ff162968080bc63019db8c68c1f848d9d3d17af9",
+  "candidate": "Uncommitted merge worktree; exact bytes in candidate/",
+  "results": {
+    "host": "56 PASS",
+    "bc03_init_verify": "PASS",
+    "fs_rv64": "87 PASS / 0 FAIL",
+    "normal": "PASS",
+    "phase3": "PASS",
+    "exec_probe": "PASS"
+  },
+  "limits": [
+    "Git index still contains unresolved entries; no merge commit created",
+    "FS regression used a copy of the disk previously exercised by BC03",
+    "Trailing slash path issue remains open",
+    "Targeted new-block rollback and partial-write persistence tests remain open",
+    "Not final release acceptance"
+  ]
+}

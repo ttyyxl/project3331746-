@@ -1,0 +1,805 @@
+diff --git a/arch/riscv/kernel_irq.c b/arch/riscv/kernel_irq.c
+index ddfd36e..431c830 100644
+--- a/arch/riscv/kernel_irq.c
++++ b/arch/riscv/kernel_irq.c
+@@ -1,5 +1,8 @@
+ #include <stdint.h>
+ #include <kernel/arch.h>
++#ifdef CONFIG_UART_RX
++#include <kernel/uart_rx.h>
++#endif
+ #include <kernel/proc.h>
+ #include <kernel/panic.h>
+ #ifdef H2_BOOT_VERIFY
+@@ -45,5 +48,11 @@ void arch_kernel_irq_dispatch(uint64_t cause, uint64_t epc,
+             panic("proc_tick returned with SIE enabled");
+         return;
+     }
++#ifdef CONFIG_UART_RX
++    if (cause == ((1UL << 63) | 9UL)) {
++        uart_external_irq();
++        return;
++    }
++#endif
+     arch_kernel_fault(cause, epc, tval, status);
+ }
+diff --git a/arch/riscv/proc_user_trap.c b/arch/riscv/proc_user_trap.c
+index 8b4a3ee..ccd440f 100644
+--- a/arch/riscv/proc_user_trap.c
++++ b/arch/riscv/proc_user_trap.c
+@@ -1,4 +1,7 @@
+ #include <kernel/arch.h>
++#ifdef CONFIG_UART_RX
++#include <kernel/uart_rx.h>
++#endif
+ #include <kernel/mm.h>
+ #include <kernel/proc.h>
+ #include <kernel/syscall.h>
+@@ -7,6 +10,11 @@
+ #include <kernel/init.h>
+ #endif
+ 
++#ifdef UART_USER_VERIFY
++#include <kernel/uart.h>
++static int uart_user_observed, uart_user_timer_reported;
++#endif
++
+ _Noreturn void arch_kernel_fault(uint64_t, uint64_t, uint64_t, uint64_t);
+ #ifdef H2_USER_PROBE
+ void h2_user_finish(void);
+@@ -36,12 +44,29 @@ _Noreturn void arch_user_trap_handler(uint64_t cause, uint64_t epc,
+         arch_timer_rearm();
+ #ifdef H2_USER_PROBE
+         h2_user_observe(p, epc);
++#endif
++#ifdef UART_USER_VERIFY
++        if (uart_user_observed && !uart_user_timer_reported) {
++            uart_user_timer_reported = 1;
++            uart_puts("UART U-mode: returned and next user timer PASS\n");
++        }
+ #endif
+         proc_user_timer_return(tf, status);
+         if (proc_current() != p || proc_trapframe(p) != tf || tf->epc != epc)
+             panic("wrong timer continuation");
+ #ifdef H2_USER_PROBE
+         h2_user_finish();
++#endif
++#ifdef CONFIG_UART_RX
++    } else if (cause == ((1UL << 63) | 9UL)) {
++        uart_external_irq();
++#ifdef UART_USER_VERIFY
++        unsigned char byte;
++        if (uart_read(&byte, 1) != 1 || byte != 'Z')
++            panic("UART U-mode input mismatch");
++        uart_user_observed = 1;
++        uart_puts("UART U-mode: external IRQ and byte Z PASS\n");
++#endif
+ #endif
+     } else if (!(cause >> 63) && cause <= 31) {
+         proc_fault((int32_t)cause);
+diff --git a/arch/riscv/user_return.c b/arch/riscv/user_return.c
+index a403315..c08ddc0 100644
+--- a/arch/riscv/user_return.c
++++ b/arch/riscv/user_return.c
+@@ -25,8 +25,12 @@ _Noreturn void arch_enter_user(struct trapframe *tf,
+     uint64_t kernel_satp, sources;
+     __asm__ volatile("csrr %0, satp" : "=r"(kernel_satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+-    if ((kernel_satp >> 60) != 8 || sources != (1UL << 5))
+-        panic("user return requires Sv39 and STIE");
++    uint64_t expected_sources = 1UL << 5; /* STIE */
++#ifdef CONFIG_UART_RX
++    expected_sources |= 1UL << 9; /* SEIE */
++#endif
++    if ((kernel_satp >> 60) != 8 || sources != expected_sources)
++        panic("user return requires Sv39 and configured IRQ sources");
+ 
+     /* Always replace trusted kernel fields before entering user mode. */
+     tf->kernel_satp = kernel_satp;
+diff --git a/drivers/virtio_blk.c b/drivers/virtio_blk.c
+index 7e79694..fc9591e 100644
+--- a/drivers/virtio_blk.c
++++ b/drivers/virtio_blk.c
+@@ -9,6 +9,7 @@
+ #include <stdint.h>
+ #include <kernel/arch.h>
+ #include <kernel/block.h>
++#include <kernel/trace.h>
+ #include <kernel/mm.h>
+ #include <kernel/panic.h>
+ #include <uapi/errno.h>
+@@ -28,6 +29,80 @@ static struct {
+     int readonly;
+ } disk;
+ 
++/* Runtime callbacks are installed once, before starting process consumers.
++ * They are invoked with local IRQs disabled; no device spinlock is held.
++ * The sleeping lock remains owned until completion AND trace emission. */
++static struct block_runtime_ops runtime_ops;
++static int runtime_enabled;
++static int request_owned;
++static uint64_t successful_writes;
++uint64_t block_successful_write_count(void)
++{
++    uint64_t irq = arch_irq_save();
++    uint64_t value = successful_writes;
++    arch_irq_restore(irq);
++    return value;
++}
++
++int block_runtime_enable(const struct block_runtime_ops *ops)
++{
++    uint64_t irq = arch_irq_save();
++    uint64_t sources;
++    __asm__ volatile("csrr %0, sie" : "=r"(sources));
++    int rc = 0;
++    if (irq || sources || runtime_enabled || request_owned)
++        rc = -EBUSY;
++    else if (!disk.ready)
++        rc = -EIO;
++    else if (!ops || !ops->allowed || !ops->lock || !ops->unlock)
++        rc = -EINVAL;
++#ifdef TEST_BLOCK_IRQ
++    else
++        rc = -ENOTSUP;
++#else
++    else {
++        runtime_ops = *ops;
++        runtime_enabled = 1;
++    }
++#endif
++    arch_irq_restore(irq);
++    return rc;
++}
++
++static int request_enter(uint64_t *entry_irq)
++{
++    *entry_irq = arch_irq_save();
++    if (runtime_enabled) {
++        if (!runtime_ops.allowed()) {
++            arch_irq_restore(*entry_irq);
++            return -EPERM;
++        }
++        int rc = runtime_ops.lock();
++        if (rc != 0) {
++            arch_irq_restore(*entry_irq);
++            return rc < 0 ? rc : -EIO;
++        }
++    }
++    if (request_owned) {
++        if (runtime_enabled)
++            runtime_ops.unlock();
++        arch_irq_restore(*entry_irq);
++        return -EBUSY;
++    }
++    request_owned = 1;
++    arch_irq_restore(*entry_irq);
++    return 0;
++}
++
++static void request_leave(uint64_t entry_irq)
++{
++    (void)arch_irq_save();
++    request_owned = 0;
++    if (runtime_enabled)
++        runtime_ops.unlock();
++    arch_irq_restore(entry_irq);
++}
++
+ static uint32_t reg_read(unsigned offset)
+ {
+     __asm__ volatile("fence iorw, iorw" : : : "memory");
+@@ -46,7 +121,7 @@ static void reg_write(unsigned offset, uint32_t value)
+ /* Only driver-owned, page-allocated buffers reach this helper. */
+ static uint64_t dma_address(const void *memory, uint64_t length)
+ {
+-#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
++#ifdef TEST_BLOCK_PAGING
+     uint64_t physical;
+     if (kernel_dma_address(memory, length, &physical) != 0)
+         panic("invalid block DMA mapping");
+@@ -112,7 +187,7 @@ static int early_failure(int error)
+ 
+ static int unsupported_address_mode(uint64_t satp)
+ {
+-#if defined(TEST_BLOCK_PAGING) || defined(H2_BOOT)
++#ifdef TEST_BLOCK_PAGING
+     return (satp >> 60) != 8;
+ #else
+     return satp != 0;
+@@ -255,20 +330,21 @@ static uint64_t block_time(void)
+     return value;
+ }
+ 
+-static int block_transfer(blkno_t bno, void *dst512,
+-                          const void *src512, int writing)
++static int block_transfer_owned(blkno_t bno, void *dst512,
++                          const void *src512, int writing,
++                          enum trace_write_phase phase, uint64_t txn_id)
+ {
++#ifndef CONFIG_BLOCK_TRACE
++    (void)phase;
++    (void)txn_id;
++#endif
+     uint64_t irq = arch_irq_save();
+     uint64_t satp, sources;
+     __asm__ volatile("csrr %0, satp" : "=r"(satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
+-#ifdef H2_BOOT
+-    /* Single hart: polling holds SIE off. STIE may stay armed. */
+-    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
+-#else
+-    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+-#endif
++    if (unsupported_address_mode(satp) ||
++        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }
+@@ -287,6 +363,13 @@ static int block_transfer(blkno_t bno, void *dst512,
+         return -EPERM;
+     }
+ 
++    if (runtime_enabled)
++        arch_irq_restore(irq);
++
++    if (writing && successful_writes == UINT64_MAX) {
++        arch_irq_restore(irq);
++        return -EOVERFLOW;
++    }
+     uint8_t *memory = disk.request;
+     uint64_t request_pa = dma_address(memory, PAGE_SIZE);
+     struct block_request *request = (struct block_request *)memory;
+@@ -331,6 +414,9 @@ static int block_transfer(blkno_t bno, void *dst512,
+ #ifdef TEST_BLOCK_IRQ
+     __asm__ volatile("csrs sie, %0" : : "r"(1UL << 9) : "memory");
+     arch_irq_restore(ARCH_SSTATUS_SIE);
++#endif
++#ifdef BLOCK_RUNTIME_TEST
++    block_runtime_poll_hook();
+ #endif
+     uint64_t start = block_time();
+     while (
+@@ -356,7 +442,7 @@ static int block_transfer(blkno_t bno, void *dst512,
+             arch_irq_restore(irq);
+ #ifdef CONFIG_BLOCK_TRACE
+             if (writing)
+-                trace_write_error((uint64_t)bno, -EIO);
++                trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
+ #endif
+             return -EIO;
+         }
+@@ -372,7 +458,7 @@ static int block_transfer(blkno_t bno, void *dst512,
+             arch_irq_restore(irq);
+ #ifdef CONFIG_BLOCK_TRACE
+             if (writing)
+-                trace_write_error((uint64_t)bno, -ETIMEDOUT);
++                trace_write_error_ctx((uint64_t)bno, -ETIMEDOUT, phase, txn_id);
+ #endif
+             return -ETIMEDOUT;
+         }
+@@ -398,7 +484,7 @@ static int block_transfer(blkno_t bno, void *dst512,
+         disk.ready = 0;
+ #ifdef CONFIG_BLOCK_TRACE
+         if (writing)
+-            trace_write_error((uint64_t)bno, -EIO);
++            trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
+ #endif
+         arch_irq_restore(irq);
+         return -EIO;
+@@ -416,7 +502,7 @@ static int block_transfer(blkno_t bno, void *dst512,
+         arch_irq_restore(irq);
+ #ifdef CONFIG_BLOCK_TRACE
+         if (writing)
+-            trace_write_error((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO);
++            trace_write_error_ctx((uint64_t)bno, result == 2 ? -ENOTSUP : -EIO, phase, txn_id);
+ #endif
+         return result == 2 ? -ENOTSUP : -EIO;
+     }
+@@ -424,15 +510,21 @@ static int block_transfer(blkno_t bno, void *dst512,
+         disk.ready = 0;
+ #ifdef CONFIG_BLOCK_TRACE
+         if (writing)
+-            trace_write_error((uint64_t)bno, -EIO);
++            trace_write_error_ctx((uint64_t)bno, -EIO, phase, txn_id);
+ #endif
+         arch_irq_restore(irq);
+         return -EIO;
+     }
+ 
++    if (writing) {
++        uint64_t count_irq = arch_irq_save();
++        ++successful_writes;
++        arch_irq_restore(count_irq);
++    }
++
+ #ifdef CONFIG_BLOCK_TRACE
+     if (writing)
+-        trace_write_ok((uint64_t)bno, memory + 512);
++        trace_write_ok_ctx((uint64_t)bno, memory + 512, phase, txn_id);
+ #endif
+ 
+     if (!writing) {
+@@ -448,14 +540,36 @@ static int block_transfer(blkno_t bno, void *dst512,
+     return 0;
+ }
+ 
++static int block_transfer(blkno_t bno, void *dst512,
++                          const void *src512, int writing,
++                          enum trace_write_phase phase, uint64_t txn_id)
++{
++    uint64_t irq;
++    int rc = request_enter(&irq);
++    if (rc != 0)
++        return rc;
++    rc = block_transfer_owned(bno, dst512, src512, writing, phase, txn_id);
++    request_leave(irq);
++    return rc;
++}
++
+ int block_read(blkno_t bno, void *dst512)
+ {
+-    return block_transfer(bno, dst512, NULL, 0);
++    return block_transfer(bno, dst512, NULL, 0, TRACE_PHASE_NONE, 0);
+ }
+ 
+ int block_write(blkno_t bno, const void *src512)
+ {
+-    return block_transfer(bno, NULL, src512, 1);
++    return block_transfer(bno, NULL, src512, 1, TRACE_PHASE_NONE, 0);
++}
++
++int block_write_ctx(blkno_t bno, const void *src512,
++                    enum trace_write_phase phase, uint64_t txn_id)
++{
++    /* Reject invalid context before submitting any request or trace output. */
++    if ((unsigned)phase > (unsigned)TRACE_PHASE_RECOVERY_CLEAR)
++        return -EINVAL;
++    return block_transfer(bno, NULL, src512, 1, phase, txn_id);
+ }
+ 
+ int block_flush(void)
+@@ -464,19 +578,15 @@ int block_flush(void)
+     return -ENOTSUP;
+ }
+ 
+-int storage_fence(void)
++static int storage_fence_owned(void)
+ {
+     uint64_t irq = arch_irq_save();
+     uint64_t satp, sources;
+     __asm__ volatile("csrr %0, satp" : "=r"(satp));
+     __asm__ volatile("csrr %0, sie" : "=r"(sources));
+ 
+-#ifdef H2_BOOT
+-    /* Single hart: polling holds SIE off. STIE may stay armed. */
+-    if (unsupported_address_mode(satp) || (sources & ~(1UL << 5)) != 0) {
+-#else
+-    if (unsupported_address_mode(satp) || sources != 0 || (irq & ARCH_SSTATUS_SIE)) {
+-#endif
++    if (unsupported_address_mode(satp) ||
++        (!runtime_enabled && (sources != 0 || (irq & ARCH_SSTATUS_SIE)))) {
+         arch_irq_restore(irq);
+         return -ENOTSUP;
+     }
+@@ -493,3 +603,14 @@ int storage_fence(void)
+     uart_puts("MODEL_FENCE: model-ordered-512\n");
+     return 0;
+ }
++
++int storage_fence(void)
++{
++    uint64_t irq;
++    int rc = request_enter(&irq);
++    if (rc != 0)
++        return rc;
++    rc = storage_fence_owned();
++    request_leave(irq);
++    return rc;
++}
+diff --git a/include/kernel/block.h b/include/kernel/block.h
+index 4f00bed..b989626 100644
+--- a/include/kernel/block.h
++++ b/include/kernel/block.h
+@@ -4,6 +4,7 @@
+ #include <stdbool.h>
+ #include <stdint.h>
+ #include <uapi/abi.h>
++#include <kernel/trace.h>
+ 
+ struct block_caps {
+     uint32_t sector_bytes;
+@@ -16,15 +17,53 @@ struct block_caps {
+  * Contract declarations: implementation is being extracted from the probe.
+  * These declarations alone do not make the API available for linking.
+  */
++/* Optional single-hart runtime adapter, installed after block_init and before
++ * scheduling consumers, with SIE=0 and sie=0. No disable/reconfigure operation.
++ * allowed(): nonblocking check that caller is a process in a sleepable context,
++ * not an IRQ handler, not recursive, and holds no spinlock. lock(): acquire an
++ * exclusive sleeping lock; 0 means held, negative means no ownership acquired.
++ * unlock(): release it. All callbacks enter/return with SIE=0. The adapter must
++ * keep its lock and callback code alive permanently. A copies this structure.
++ * This lock serializes reads, writes, fences and trace emission; it is NOT a
++ * device spinlock. The driver never yields with a hardware request unowned.
++ * I/O polling preserves caller SIE; IRQ handlers must never call block I/O.
++ * Runtime mapping still requires the existing supported DMA address mode.
++ */
++struct block_runtime_ops {
++    int (*allowed)(void);
++    int (*lock)(void);
++    void (*unlock)(void);
++};
++int block_runtime_enable(const struct block_runtime_ops *ops);
++#ifdef BLOCK_RUNTIME_TEST
++void block_runtime_poll_hook(void);
++#endif
++
+ int block_init(void);
+ void block_get_caps(struct block_caps *out);
+ 
+ /* Synchronous, exactly one 512-byte block per operation. */
+ int block_read(blkno_t bno, void *dst512);
+ int block_write(blkno_t bno, const void *src512);
++/* C supplies immutable per-call attribution; same synchronous transfer path.
++ * No global context, task lookup or lifetime beyond return. Uses the same
++ * request ownership and runtime adapter as reads. Legacy write uses NONE/0.
++ * Invalid phase returns -EINVAL before submission. With trace off, valid
++ * context has no output effect. Without the runtime adapter, startup-only IRQ limits remain. */
++int block_write_ctx(blkno_t bno, const void *src512,
++                    enum trace_write_phase phase, uint64_t txn_id);
++
+ 
+ /* Unsupported real flush returns -ENOTSUP. */
+ int block_flush(void);
++/* Per-boot device lifetime, independent of trace build/session. Snapshot saves
++ * and restores IRQ state, never sleeps/allocates/emits. Counts each 512B write
++ * after validated successful completion: journal, recovery and direct writes.
++ * Reads, fences and failed/uncertain/rejected requests do not count. Zero before
++ * first success. No reset API; use start/end deltas for experiments. Not physical
++ * media writes. At UINT64_MAX reject further writes with -EOVERFLOW before DMA
++ * publication; no wrap. Cross-boot identity requires run_id/boot_id. */
++uint64_t block_successful_write_count(void);
+ 
+ /* Profile-dependent boundary; not automatically a real hardware flush. */
+ int storage_fence(void);
+diff --git a/include/kernel/buf.h b/include/kernel/buf.h
+index 5aeabc7..4171b4c 100644
+--- a/include/kernel/buf.h
++++ b/include/kernel/buf.h
+@@ -3,7 +3,7 @@
+ #include <stdint.h>
+ 
+ #define BSIZE 512
+-#define NBUF  30 // 第一阶段先给 30 个缓存块
++#define NBUF  64 // V1 §2，事务最多固定 16 块
+ 
+ struct buf {
+     int valid;
+@@ -13,7 +13,21 @@ struct buf {
+ };
+ 
+ struct buf* bread(uint32_t bno);
+-void bwrite(struct buf* b);
++int bwrite(struct buf* b);
++void bcache_invalidate(uint32_t bno);
++// 测试注入开关（默认 0，正常构建不受影响）
++extern int buf_bwrite_force_fail;
++extern int buf_read_force_fail;
++// 定点注入：仅指定块号的 bread 视为读失败（0 = 关闭）。
++// 与全局 buf_read_force_fail（所有读都失败）不同，可单独证明
++// “新块分配后读失败回滚”“跨块写前块成功后块失败”两条路径。
++extern int buf_read_fail_block;
++
++#ifdef B_C_FS
++/* C 内部接口，成功后持有槽引用和内容锁，必须配对释放。 */
++int buf_hold(uint32_t bno, struct buf **out);
++void buf_drop(struct buf *b);
++#endif
+ void binit(void);
+ 
+ #endif
+diff --git a/include/shared/fs_disk.h b/include/shared/fs_disk.h
+index 596156d..6720a7a 100644
+--- a/include/shared/fs_disk.h
++++ b/include/shared/fs_disk.h
+@@ -7,6 +7,10 @@
+ #define FS_BLOCK_SIZE 512
+ #define FS_TOTAL_BLOCKS 32768
+ #define FS_INODE_COUNT 256
++#define FS_LOG_COMMIT_BLK 2u
++#define FS_LOG_DESC_BLK 3u
++#define FS_LOG_PAYLOAD_BLK 4u
++#define FS_LOG_CAPACITY 16
+ #define FS_INODE_START 20
+ #define FS_BITMAP_START 52
+ #define FS_DATA_START 60
+@@ -30,5 +34,28 @@ struct disk_dirent_v1 {
+     char name[28];       // 文件名，最多 27 字节 + NUL
+ };
+ _Static_assert(sizeof(struct disk_dirent_v1) == 32, "disk_dirent_v1 must be 32 bytes");
++// ---------------- 超级块（与 tools/mkfs/mkfs.py 严格对应） ----------------
++// 位于块 1（字节偏移 512），整块 512 字节：前 64 字节是 16 个 uint32 字段，
++// 中间补零，最后 4 字节（偏移 508）是前 508 字节的 CRC32。
++#define FS_MAGIC          0x4c495448u
++#define FS_SB_BLOCK       1
++#define FS_SB_CRC_OFFSET  508
++#define FS_VERSION_V1     1u
++#define FS_INODE_BLOCKS   (FS_INODE_COUNT * 64 / FS_BLOCK_SIZE)   // = 32
++#define FS_BITMAP_BLOCKS  8u    // 数据区 (32768-60) 位 -> 4089 B -> 8 块
++
++struct fs_superblock {
++    uint32_t magic;          // 0  固定 0x4c495448
++    uint32_t version;        // 1
++    uint32_t block_size;     // 2  = 512
++    uint32_t total_blocks;   // 3  = 32768
++    uint32_t inode_count;    // 4  = 256
++    uint32_t inode_start;    // 5  = 20
++    uint32_t inode_blocks;   // 6  = 32
++    uint32_t bitmap_start;   // 7  = 52
++    uint32_t bitmap_blocks;  // 8  = 8
++    uint32_t data_start;     // 9  = 60
++    uint32_t reserved[6];    // 10..15
++};
+ 
+ #endif
+diff --git a/kernel/buf.c b/kernel/buf.c
+index bed9fbe..ad31a70 100644
+--- a/kernel/buf.c
++++ b/kernel/buf.c
+@@ -1,10 +1,42 @@
++#ifdef B_C_FS
++#include "kernel/journal.h"
++#include "kernel/sync.h"
++#include "shared/fs_disk.h"
++#include "uapi/errno.h"
++#endif
+ #include <stdint.h>
+ #include "kernel/buf.h"
+ #include "kernel/block.h"
++#include "kernel/panic.h"
+ 
+ static struct buf bcache[NBUF];
+ 
++// 测试注入开关：main.c 可临时设为 1 强制 block_write 返回失败，
++// 用于验证写失败驱逐路径是否在覆盖原脏块前 panic。
++int buf_bwrite_force_fail = 0;
++// 测试注入开关：强制 bread 返回 0，用于验证数据路径的 -EIO 语义。
++int buf_read_force_fail = 0;
++
++// 测试注入开关：bread(块号 == buf_read_fail_block) 强制返回 0（0 = 关闭）。
++// 定点注入单个块的读失败，用于证明全局开关无法隔离的两条路径：
++// 1) fs_write 新块 block_alloc 成功后读该块失败 → 位图/direct 回滚；
++// 2) 跨块写前块成功、后块（新块）失败 → 部分写返回字节数与持久化语义。
++int buf_read_fail_block = 0;
++
++#ifdef B_C_FS
++static struct spinlock cache_lock;
++static struct mutex contents[NBUF];
++static unsigned refs[NBUF];
++#endif
++
+ void binit(void) {
++#ifdef B_C_FS
++    spin_init(&cache_lock, "bcache");
++    for (int i = 0; i < NBUF; ++i) {
++        if (refs[i]) panic("仍有缓存引用，禁止重新初始化");
++        mutex_init(&contents[i], "buffer");
++    }
++#endif
+     for (int i = 0; i < NBUF; i++) {
+         bcache[i].valid = 0;
+         bcache[i].dirty = 0;
+@@ -12,35 +44,146 @@ void binit(void) {
+     }
+ }
+ 
++#ifdef B_C_FS
++/* 先在短锁下发布块号和引用，再等待内容锁。并发首次读取共享同一槽。
++ * 读失败时保持无效，等待者取得锁后可重新读盘。 */
++int buf_hold(uint32_t bno, struct buf **out) {
++    if (!out) return -EINVAL;
++    *out = 0;
++    if (bno >= FS_TOTAL_BLOCKS) return -EINVAL;
++    if (!journal_accessible()) return -EBUSY;
++    if (buf_read_force_fail || (buf_read_fail_block &&
++        bno == (uint32_t)buf_read_fail_block)) return -EIO;
++    spin_lock(&cache_lock);
++    int slot = -1, empty = -1, victim = -1;
++    for (int i = 0; i < NBUF; ++i) {
++        struct buf *b = &bcache[i];
++        if ((refs[i] || b->valid) && b->bno == bno) {
++            slot = i;
++            break;
++        }
++        if (refs[i] || b->dirty || journal_pinned(b)) continue;
++        if (!b->valid && empty < 0) empty = i;
++        victim = i;
++    }
++    if (slot < 0) {
++        slot = empty >= 0 ? empty : victim;
++        if (slot < 0) {
++            spin_unlock(&cache_lock);
++            return -ENOMEM;
++        }
++        bcache[slot].bno = bno;
++        bcache[slot].valid = 0;
++    }
++    ++refs[slot];
++    spin_unlock(&cache_lock);
++    mutex_lock(&contents[slot]);
++    struct buf *b = &bcache[slot];
++    if (!b->valid) {
++        if (block_read(bno, b->data) < 0) {
++            buf_drop(b);
++            return -EIO;
++        }
++        b->valid = 1;
++    }
++    *out = b;
++    return 0;
++}
++
++void buf_drop(struct buf *b) {
++    int i = (int)(b - bcache);
++    mutex_unlock(&contents[i]);
++    spin_lock(&cache_lock);
++    if (!refs[i]) panic("重复释放缓存引用");
++    --refs[i];
++    spin_unlock(&cache_lock);
++}
++
++/* 兼容旧元数据调用。仅允许启动期独占或受 fs_lock 保护的短期借用。 */
++struct buf *bread(uint32_t bno) {
++    struct buf *b;
++    if (buf_hold(bno, &b)) return 0;
++    buf_drop(b);
++    return b;
++}
++#else
++// 读取一个磁盘块到缓存。
++// 成功返回槽指针；读盘失败返回 0（不 panic）——由调用者分层处理：
++//   元数据路径（位图 / inode / 目录项）视为不可恢复，立即停机；
++//   文件数据路径向上返回 -EIO。
+ struct buf* bread(uint32_t bno) {
++    if (buf_read_force_fail) return 0;   // 测试注入：模拟读盘失败
++    if (buf_read_fail_block != 0 &&
++        bno == (uint32_t)buf_read_fail_block)   // 定点注入：仅指定块号读失败
++        return 0;
++
+     struct buf *b;
+-    // 1. 先在缓存里找
++    // 1. 命中缓存
+     for (b = bcache; b < bcache + NBUF; b++) {
+         if (b->valid && b->bno == bno) {
+             return b;
+         }
+     }
+-    // 2. 没找到，找个空闲的
++    // 2. 空闲槽
+     for (b = bcache; b < bcache + NBUF; b++) {
+         if (!b->valid) {
+             b->bno = bno;
+-            // 直接调用 A 的接口，注意传入 b->data (512字节)
+             if (block_read(bno, b->data) < 0) {
+-                // 为了不卡死内核，这里可以写个简单的死循环或者 return 0
+-                while(1);
++                b->bno = 0;          // 保持 !valid，该槽可继续复用
++                return 0;
+             }
+             b->valid = 1;
+             b->dirty = 0;
+             return b;
+         }
+     }
+-    while(1); // 满了暂不处理
++    // 3. 缓存满：从尾部向前选择未被事务固定的槽。
++    //    启动阶段独占，进程态由上层 fs_lock 串行化；
++    //    调用者不得在持有 buf* 期间再次 bread（可能驱逐该槽使指针失效）。
++    b = &bcache[NBUF - 1];
++    if (b->dirty && bwrite(b) != 0) {
++        // 写回失败绝不能继续覆盖：否则盘上该块丢失、内存脏数据被新数据替换
++        panic("bread 驱逐写回失败，原脏数据未覆盖");
++    }
++    b->bno = bno;
++    if (block_read(bno, b->data) < 0) {
++        // 旧数据已成功写穿盘，该槽可直接作废
++        b->valid = 0;
++        b->dirty = 0;
++        b->bno = 0;
++        return 0;
++    }
++    b->valid = 1;
++    b->dirty = 0;
++    return b;
+ }
+ 
+-void bwrite(struct buf* b) {
++#endif
++
++// 写回。成功（含无脏数据）返回 0；失败返回负值并保留 dirty。
++int bwrite(struct buf* b) {
+     if (b->valid && b->dirty) {
+-        // 调用 A 的写接口
+-        block_write(b->bno, b->data);
+-        b->dirty = 0;
++        int r;
++        if (buf_bwrite_force_fail) {
++            r = -1;   // 测试注入：假装写失败
++#ifdef B_C_FS
++        } else if (journal_active()) {
++            r = journal_log(b->bno, b->data);
++#endif
++        } else {
++            r = block_write(b->bno, b->data);
++        }
++        if (r == 0) {
++            b->dirty = 0;
++        }
++        // r != 0：保留 dirty，等待下次驱逐重试或由调用者 panic
++        return r;
+     }
++    return 0;
++}
++
++void bcache_invalidate(uint32_t bno) {
++    for (int i = 0; i < NBUF; i++)
++        if (bcache[i].valid && bcache[i].bno == bno)
++            bcache[i].valid = bcache[i].dirty = 0;
+ }
+diff --git a/tools/mkfs/mkfs.py b/tools/mkfs/mkfs.py
+index a8edfdb..90f14f8 100644
+--- a/tools/mkfs/mkfs.py
++++ b/tools/mkfs/mkfs.py
+@@ -14,10 +14,12 @@ superblock_fields = [
+     0x4c495448, 1, 512, 32768, 256, 20, 32, 52, 8, 60, 2, 3, 4, 16, 1, 0
+ ]
+ sb_data = bytearray(struct.pack('<16I', *superblock_fields))
+-# 补齐 512 字节 (508 字节数据 + 4 字节 CRC32)
+-sb_data.extend(b'\x00' * (508 - len(sb_data)))
+-crc = zlib.crc32(sb_data)
+-sb_data.extend(struct.pack('<I', crc))
++# 补齐到 512 字节（包含最后 4 个字节的 CRC 占位符）
++sb_data.extend(b'\x00' * (512 - len(sb_data)))
++# 计算完整的 512 字节的 CRC32
++crc = zlib.crc32(sb_data) & 0xffffffff
++# 把算出来的 crc 覆盖到最后 4 个字节
++struct.pack_into('<I', sb_data, 508, crc)
+ 
+ with open(img_path, "r+b") as f:
+     f.seek(512)
+@@ -38,14 +40,14 @@ with open(img_path, "r+b") as f:
+ root_inode = struct.pack('<HHI8III4I',
+     2,      # type=2 (目录)
+     1,      # nlink
+-    0,      # size (初始为空)
++    512,    # size：根目录占满第一个块（16 个 dirent 槽），扩容索引才能落在 direct[1]
+     60,     # direct[0] = 60
+     0, 0, 0, 0, 0, 0, 0,  # direct[1-7]
+     0,      # indirect
+     0,      # generation
+     0, 0, 0, 0  # reserved
+ )
+-# 此时 Inode 1 的结构体大小为 64 字节，偏移在 Block 20 的第二个 64 字节处
++# Inode 1 在 Block 20 的第二个 64 字节处（偏移 20*512+64）
+ with open(img_path, "r+b") as f:
+     f.seek(20 * 512 + 64)
+     f.write(root_inode)
+@@ -56,16 +58,9 @@ root_dir_data = bytearray(512)
+ # 结构：ino(4B) + name[28]
+ struct.pack_into('<I28s', root_dir_data, 0, 1, b'.')
+ struct.pack_into('<I28s', root_dir_data, 32, 1, b'..')
+-# 更新 size 为 64 字节
+ with open(img_path, "r+b") as f:
+     f.seek(60 * 512)
+     f.write(root_dir_data)
+-
+-# 更新 Root 目录大小
+-with open(img_path, "r+b") as f:
+-    f.seek(20 * 512 + 64 + 4) # 跳过 type 和 nlink，定位到 size 字段
+-    f.write(struct.pack('<I', 64))
+-
+ print("Formatted base.img with Root directory and Bitmap.")
+ with open(img_path, "rb") as f:
+     sha256 = hashlib.sha256(f.read()).hexdigest()

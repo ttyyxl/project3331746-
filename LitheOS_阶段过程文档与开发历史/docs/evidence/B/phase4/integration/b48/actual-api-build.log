@@ -1,0 +1,150 @@
+["make", "-C", "/tmp/b48-checked/tree", "MODE=phase3", "B_A_P4=1", "B_FS_V1=1", "B_WORKLOAD=runtime", "B_TRACE_REV=53b03cfb00340fbd10c0d7797d4dc31607a62a3c", "all"]
+make: Entering directory '/tmp/b48-checked/tree'
+mkdir -p build/phase3-v1-workload-runtime-a-p4
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/crash_workload.c user/syscall.c -o build/phase3-v1-workload-runtime-a-p4/init.elf
+mkdir -p build/phase3-v1-workload-runtime-a-p4
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DH2_KERNEL_IRQ -DH2_BOOT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,mutex_init,-u,mutex_lock,-u,mutex_unlock,-u,pipe_core_create,-u,pipe_read,-u,pipe_write,-u,pipe_end_close -DB_PHASE3 -DB_FS_V1 -DB_C_FS_MOUNT -DB_WORKLOAD -DB_A_P4 -DTEST_BLOCK_PAGING -DB_TRACE_REV='"53b03cfb00340fbd10c0d7797d4dc31607a62a3c"' -DCONFIG_BLOCK_TRACE -Wl,--wrap=arch_kernel_irq_dispatch -DINIT_ELF_PATH='"build/phase3-v1-workload-runtime-a-p4/init.elf"' -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/phase3-v1-workload-runtime-a-p4/kernel.map arch/riscv/entry.S arch/riscv/irq.c arch/riscv/context_switch.S arch/riscv/trampoline.S kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c arch/riscv/trap.c arch/riscv/kernel_irq_entry.S arch/riscv/kernel_irq.c arch/riscv/timer.c kernel/proc.c kernel/sync.c kernel/runqueue.c mm/pt.c mm/kvm.c mm/aspace.c mm/uaccess.c arch/riscv/tlb.c arch/riscv/user_trap_entry.S arch/riscv/user_return.c arch/riscv/proc_user_trap.c kernel/mutex.c kernel/pipe.c kernel/fd.c kernel/pipe_file.c kernel/console_io_b.c  kernel/syscall.c kernel/exec.c kernel/init.c kernel/init_image.S mm/elf.c kernel/workload.c kernel/boot_p4.c kernel/block_runtime_b.c kernel/boot_gate.c drivers/boot_config.c drivers/trace.c drivers/trace_codec.c kernel/workload_a.c -o build/phase3-v1-workload-runtime-a-p4/kernel.elf
+kernel/fd.c: In function 'proc_init_cwd':
+kernel/fd.c:163:14: error: implicit declaration of function 'fs_lookup_dir' [-Werror=implicit-function-declaration]
+  163 |     int rc = fs_lookup_dir(NULL, "/", &root);
+      |              ^~~~~~~~~~~~~
+cc1: all warnings being treated as errors
+kernel/pipe_file.c: In function 'pipe_create':
+kernel/pipe_file.c:22:11: error: implicit declaration of function 'file_new_pipe' [-Werror=implicit-function-declaration]
+   22 |     err = file_new_pipe(p, 0, &r);
+      |           ^~~~~~~~~~~~~
+cc1: all warnings being treated as errors
+kernel/syscall.c: In function 'sys_open':
+kernel/syscall.c:79:20: error: passing argument 1 of 'fs_open' from incompatible pointer type [-Werror=incompatible-pointer-types]
+   79 |     err = fs_open(p->cwd, path, flags, &f);
+      |                   ~^~~~~
+      |                    |
+      |                    struct inode *
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:111:28: note: expected 'char *' but argument is of type 'struct inode *'
+  111 | struct file* fs_open(char *path, int writable);   // 打开已存在文件，成功返回 file*(ref=1)；拒目录/不存在路径
+      |                      ~~~~~~^~~~
+kernel/syscall.c:79:27: error: passing argument 2 of 'fs_open' makes integer from pointer without a cast [-Werror=int-conversion]
+   79 |     err = fs_open(p->cwd, path, flags, &f);
+      |                           ^~~~
+      |                           |
+      |                           char *
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:111:38: note: expected 'int' but argument is of type 'char *'
+  111 | struct file* fs_open(char *path, int writable);   // 打开已存在文件，成功返回 file*(ref=1)；拒目录/不存在路径
+      |                                  ~~~~^~~~~~~~
+kernel/syscall.c:79:11: error: too many arguments to function 'fs_open'
+   79 |     err = fs_open(p->cwd, path, flags, &f);
+      |           ^~~~~~~
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:111:14: note: declared here
+  111 | struct file* fs_open(char *path, int writable);   // 打开已存在文件，成功返回 file*(ref=1)；拒目录/不存在路径
+      |              ^~~~~~~
+kernel/syscall.c:79:9: error: assignment to 'int' from 'struct file *' makes integer from pointer without a cast [-Werror=int-conversion]
+   79 |     err = fs_open(p->cwd, path, flags, &f);
+      |         ^
+kernel/syscall.c: In function 'sys_io':
+kernel/syscall.c:162:25: error: implicit declaration of function 'file_write'; did you mean 'pipe_write'? [-Werror=implicit-function-declaration]
+  162 |         err = writing ? file_write(f, &dummy, 0) : file_read(f, &dummy, 0);
+      |                         ^~~~~~~~~~
+      |                         pipe_write
+kernel/syscall.c:162:52: error: implicit declaration of function 'file_read'; did you mean 'pipe_read'? [-Werror=implicit-function-declaration]
+  162 |         err = writing ? file_write(f, &dummy, 0) : file_read(f, &dummy, 0);
+      |                                                    ^~~~~~~~~
+      |                                                    pipe_read
+kernel/syscall.c: In function 'metadata':
+kernel/syscall.c:273:14: error: implicit declaration of function 'file_stat'; did you mean 'file_put'? [-Werror=implicit-function-declaration]
+  273 |         rc = file_stat(f, &st);
+      |              ^~~~~~~~~
+      |              file_put
+kernel/syscall.c:283:14: error: implicit declaration of function 'file_getdents'; did you mean 'file_get'? [-Werror=implicit-function-declaration]
+  283 |         rc = file_getdents(f, items, limit);
+      |              ^~~~~~~~~~~~~
+      |              file_get
+kernel/syscall.c: In function 'disk_exec':
+kernel/syscall.c:318:10: error: implicit declaration of function 'fs_exec_open' [-Werror=implicit-function-declaration]
+  318 |     rc = fs_exec_open(p->cwd,path,&ip);
+      |          ^~~~~~~~~~~~
+kernel/syscall.c:324:36: error: passing argument 1 of 'fs_pread' from incompatible pointer type [-Werror=incompatible-pointer-types]
+  324 |             ssize_t got = fs_pread(ip,image+n,chunk,n);
+      |                                    ^~
+      |                                    |
+      |                                    struct inode *
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:116:27: note: expected 'struct file *' but argument is of type 'struct inode *'
+  116 | int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n); // 定点读，不动 f->offset（exec 回头读 ELF 头用）
+      |              ~~~~~~~~~~~~~^
+kernel/syscall.c:324:44: error: passing argument 2 of 'fs_pread' makes integer from pointer without a cast [-Werror=int-conversion]
+  324 |             ssize_t got = fs_pread(ip,image+n,chunk,n);
+      |                                       ~~~~~^~
+      |                                            |
+      |                                            unsigned char *
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:116:39: note: expected 'uint64_t' {aka 'long unsigned int'} but argument is of type 'unsigned char *'
+  116 | int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n); // 定点读，不动 f->offset（exec 回头读 ELF 头用）
+      |                              ~~~~~~~~~^~~~~~
+kernel/syscall.c:324:47: error: passing argument 3 of 'fs_pread' makes pointer from integer without a cast [-Werror=int-conversion]
+  324 |             ssize_t got = fs_pread(ip,image+n,chunk,n);
+      |                                               ^~~~~
+      |                                               |
+      |                                               size_t {aka long unsigned int}
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:116:53: note: expected 'void *' but argument is of type 'size_t' {aka 'long unsigned int'}
+  116 | int fs_pread(struct file *f, uint64_t offset, void *dst, uint32_t n); // 定点读，不动 f->offset（exec 回头读 ELF 头用）
+      |                                               ~~~~~~^~~
+kernel/syscall.c:329:9: error: implicit declaration of function 'fs_exec_close'; did you mean 'fs_close'? [-Werror=implicit-function-declaration]
+  329 |         fs_exec_close(ip);
+      |         ^~~~~~~~~~~~~
+      |         fs_close
+kernel/syscall.c: In function 'dispatch_inner':
+kernel/syscall.c:464:51: error: passing argument 1 of 'fs_mkdir' from incompatible pointer type [-Werror=incompatible-pointer-types]
+  464 |             err = tf->a7 == SYS_MKDIR ? fs_mkdir(p->cwd, path) : fs_unlink(p->cwd, path);
+      |                                                  ~^~~~~
+      |                                                   |
+      |                                                   struct inode *
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:93:20: note: expected 'char *' but argument is of type 'struct inode *'
+   93 | int fs_mkdir(char *path);    // 创建目录（含 "." / ".."），失败返回 -E*
+      |              ~~~~~~^~~~
+kernel/syscall.c:464:41: error: too many arguments to function 'fs_mkdir'
+  464 |             err = tf->a7 == SYS_MKDIR ? fs_mkdir(p->cwd, path) : fs_unlink(p->cwd, path);
+      |                                         ^~~~~~~~
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:93:5: note: declared here
+   93 | int fs_mkdir(char *path);    // 创建目录（含 "." / ".."），失败返回 -E*
+      |     ^~~~~~~~
+kernel/syscall.c:464:77: error: passing argument 1 of 'fs_unlink' from incompatible pointer type [-Werror=incompatible-pointer-types]
+  464 |             err = tf->a7 == SYS_MKDIR ? fs_mkdir(p->cwd, path) : fs_unlink(p->cwd, path);
+      |                                                                            ~^~~~~
+      |                                                                             |
+      |                                                                             struct inode *
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:94:21: note: expected 'char *' but argument is of type 'struct inode *'
+   94 | int fs_unlink(char *path);   // 删除文件或空目录，失败返回 -E*
+      |               ~~~~~~^~~~
+kernel/syscall.c:464:66: error: too many arguments to function 'fs_unlink'
+  464 |             err = tf->a7 == SYS_MKDIR ? fs_mkdir(p->cwd, path) : fs_unlink(p->cwd, path);
+      |                                                                  ^~~~~~~~~
+In file included from kernel/syscall.c:4:
+include/kernel/fs.h:94:5: note: declared here
+   94 | int fs_unlink(char *path);   // 删除文件或空目录，失败返回 -E*
+      |     ^~~~~~~~~
+kernel/syscall.c:511:9: error: implicit declaration of function 'fs_stats'; did you mean 'mem_stats'? [-Werror=implicit-function-declaration]
+  511 |         fs_stats(&snapshot);
+      |         ^~~~~~~~
+      |         mem_stats
+cc1: all warnings being treated as errors
+kernel/init.c: In function 'init_boot_start':
+kernel/init.c:171:19: error: implicit declaration of function 'fs_mount' [-Werror=implicit-function-declaration]
+  171 |     int mounted = fs_mount();
+      |                   ^~~~~~~~
+cc1: all warnings being treated as errors
+kernel/boot_p4.c: In function 'storage':
+kernel/boot_p4.c:79:12: error: implicit declaration of function 'fs_mount' [-Werror=implicit-function-declaration]
+   79 |     return fs_mount();
+      |            ^~~~~~~~
+cc1: all warnings being treated as errors
+make: *** [Makefile:230: build/phase3-v1-workload-runtime-a-p4/kernel.elf] Error 1
+make: Leaving directory '/tmp/b48-checked/tree'
+
+exit_code=2

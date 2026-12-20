@@ -1,0 +1,13 @@
++ out=/tmp/b49-checked
++ current=/tmp/b49-checked/c8
++ python3 -B -c 'import sys; sys.path.insert(0,"tests"); import b49_build as b; b.C="eea040034390f3ddaeef2e80448092b4c666d4b5"; b.main()' /tmp/b49-checked/c8
+B49_BUILD: PASS
++ python3 -B tests/b49_shell.py --kernel /tmp/b49-checked/c8/tree/build/phase3-v1-a-p4-shell/kernel.elf --image /tmp/b49-checked/c8/shell.img --fsck /tmp/b49-checked/c8/tree/tools/fsck/main.py --out /tmp/b49-checked/c8/shell
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b49_shell.py", line 112, in <module>
+    main()
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b49_shell.py", line 84, in main
+    boot(a.kernel, disk, out/"reboot",
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b49_shell.py", line 66, in boot
+    if marker not in raw: raise RuntimeError("missing shell output "+repr(marker))
+RuntimeError: missing shell output b'B49_REBOOT_PASS\n'

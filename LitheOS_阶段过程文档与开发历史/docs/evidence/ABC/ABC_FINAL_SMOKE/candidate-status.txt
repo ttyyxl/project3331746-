@@ -1,0 +1,26 @@
+ M arch/riscv/kernel_irq.c
+ M arch/riscv/proc_user_trap.c
+ M arch/riscv/user_return.c
+ M drivers/virtio_blk.c
+ M include/kernel/block.h
+ M include/kernel/buf.h
+ M include/shared/fs_disk.h
+ M kernel/buf.c
+ M tools/mkfs/mkfs.py
+?? drivers/boot_config.c
+?? drivers/trace.c
+?? drivers/trace_codec.c
+?? include/kernel/boot_config.h
+?? include/kernel/boot_gate.h
+?? include/kernel/console.h
+?? include/kernel/fs.h
+?? include/kernel/journal.h
+?? include/kernel/trace.h
+?? include/kernel/trace_codec.h
+?? include/kernel/uart_rx.h
+?? kernel/boot_gate.c
+?? kernel/console.c
+?? kernel/fs.c
+?? kernel/journal.c
+?? kernel/uart_rx.c
+?? tools/fsck/

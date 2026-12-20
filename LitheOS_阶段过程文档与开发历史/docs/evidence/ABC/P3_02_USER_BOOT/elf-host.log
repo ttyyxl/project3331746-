@@ -1,0 +1,6 @@
+test_loader_maps_segments_bss_stack_and_rejects_invalid_images (test_elf_loader.ElfLoaderHostTests) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.245s
+
+OK

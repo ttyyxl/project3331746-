@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": 1,
+  "structural_checked": true,
+  "semantic_checked": false,
+  "expect_supplied": true,
+  "matched_state": null,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": 2,
+    "owned_data_blocks": 1
+  },
+  "warnings": [],
+  "image": "C:\\Users\\HUAWEI\\OneDrive\\桌面\\操作系统能力大赛\\tmp\\b619-evidence\\abc-b-run\\matrix\\append\\no-log\\append\\results\\2f08c267c9864ae1a761fd1d657f5dc8\\append\\cut-4\\recovered.img",
+  "image_sha256": "6936eea674e7a89b3b6d521520253f0a2fbd76d71a3757e7dcbc923bbcb78e70",
+  "image_bytes": 16777216,
+  "structural_ok": false,
+  "semantic_ok": null,
+  "status": "INVALID",
+  "errors": [
+    {
+      "code": "F11",
+      "block": 61,
+      "message": "allocated block has no owner"
+    }
+  ],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation",
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "EMPTY"
+  },
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 62,
+    "free_blocks": 32706,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 2,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 2,
+    "regular_files": 1,
+    "directories": 1,
+    "distinct_referenced_blocks": 1
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": [
+      61
+    ],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "exit_code": 1
+}

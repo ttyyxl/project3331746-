@@ -1,0 +1,6 @@
+test_atomic_pair_replacement_and_ownership (test_proc_exec_commit_host.ProcExecCommitHostTests) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.368s
+
+OK

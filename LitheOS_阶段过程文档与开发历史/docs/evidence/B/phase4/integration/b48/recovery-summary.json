@@ -1,0 +1,6 @@
+{
+  "transaction_writes": 11,
+  "recovery_writes": 5,
+  "second_prefixes": 6,
+  "final_sha256": "f09422456e575fe12b13c6e03e4ccc2855dddde49ce2ba000d07c76204dd2583"
+}

@@ -1,0 +1,154 @@
++ out=build/b43files
++ mkdir build/b43files
++ make -C user OUT=../build/b43files/bin-build check-programs
+make: Entering directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/user'
+mkdir -p "../build/b43files/bin-build"
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-pic -fno-pie -c crt0.S -o ../build/b43files/bin-build/crt0.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c syscall.c -o ../build/b43files/bin-build/ulib.o
+mkdir -p ../build/b43files/bin-build/bin
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o commands.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/ls
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o commands.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/cat
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o commands.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/echo
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o commands.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/mkdir
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o commands.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/rm
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o commands.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/ps
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o commands.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/wc
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o service.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/bin/init
+riscv64-unknown-elf-gcc -Iinclude -I../include -DSH_FILES -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c shell.c -o ../build/b43files/bin-build/shell.o
+riscv64-unknown-elf-gcc -Iinclude -I../include -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -std=c11 -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-z,max-page-size=4096 -Wl,-T,user.ld ../build/b43files/bin-build/crt0.o ../build/b43files/bin-build/shell.o foreground.c sh.c ../build/b43files/bin-build/ulib.o -o ../build/b43files/bin-build/sh.elf
+cp ../build/b43files/bin-build/sh.elf ../build/b43files/bin-build/bin/sh
+../build/b43files/bin-build/bin/ls
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/cat
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/echo
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/mkdir
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/rm
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/ps
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/wc
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/init
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=1
+static=True
+u_mode_execution=NOT_RUN
+../build/b43files/bin-build/bin/sh
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
+make: Leaving directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/user'
++ make MODE=phase3 B_FS_V1=1 build/phase3-v1/init.elf
+mkdir -p build/phase3-v1
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -Iuser/include  -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,user/user.ld user/crt0.S user/disk_boot.c user/syscall.c -o build/phase3-v1/init.elf
++ python3 tools/check_user_elf.py build/phase3-v1/init.elf
+machine=RISC-V
+class=ELF64
+endian=little
+type=ET_EXEC
+entry=0x1000
+load_segments=2
+static=True
+u_mode_execution=NOT_RUN
++ cc -Wall -Wextra -Werror -DHOST_WORKLOAD user/crash_workload.c -o build/b43files/workload
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b43files/create
++ cd build/b43files/create
++ timeout 5 ../workload create
++ python3 - create build/b43files
+create 3 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b43files/overwrite
++ cd build/b43files/overwrite
++ timeout 5 ../workload overwrite
++ python3 - overwrite build/b43files
+overwrite 4 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b43files/append
++ cd build/b43files/append
++ timeout 5 ../workload append
++ python3 - append build/b43files
+append 4 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b43files/mkdir
++ cd build/b43files/mkdir
++ timeout 5 ../workload mkdir
++ python3 - mkdir build/b43files
+mkdir 2 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b43files/unlink
++ cd build/b43files/unlink
++ timeout 5 ../workload unlink
++ python3 - unlink build/b43files
+unlink 4 states PASS
++ for name in create overwrite append mkdir unlink reuse
++ mkdir build/b43files/reuse
++ cd build/b43files/reuse
++ timeout 5 ../workload reuse
++ python3 - reuse build/b43files
+reuse 23 states PASS
++ cd build/b43files
++ timeout 5 ./workload unknown
++ test 2 = 2
+0

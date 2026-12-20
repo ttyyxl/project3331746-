@@ -1,0 +1,9 @@
+test_exec_image_argv_and_failure_rollback (test_exec_image_host.ExecImageHostTests) ... ok
+test_probe_isolated_from_production_sys_exec (test_exec_probe_config.ExecProbeConfigTests) ... ok
+test_probe_sources_exist (test_exec_probe_config.ExecProbeConfigTests) ... ok
+test_atomic_pair_replacement_and_ownership (test_proc_exec_commit_host.ProcExecCommitHostTests) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.796s
+
+OK

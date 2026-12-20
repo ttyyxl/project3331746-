@@ -1,0 +1,21 @@
+The bundle contains these 17 refs:
+e8af4bf3c680a34c7ae19c382deaf063c7fdb69a refs/heads/A1
+a21854673c8f2ac83b4b7fef000372b018bc3351 refs/heads/A2
+8141fc3175e8b68876689c6f08cbb7da17df8f8e refs/heads/A3
+fca790e689b3ba0df3fa7691dcb2e43df1300e2c refs/heads/A4
+0a999b8c4c01b0006e57cd083f4ec9d6f414514b refs/heads/H1
+cbf9110d9961ff4567aabedef8c94f9eb055a3e1 refs/heads/main
+9773850dbdcc1552ef3f043187e06072a89c146c refs/remotes/origin/A1
+17058f02ee800e1f536132ea8630e6110cdf1245 refs/remotes/origin/A2
+c15b70fc7a586b3251b1991709ed2135b701c044 refs/remotes/origin/A3
+fca790e689b3ba0df3fa7691dcb2e43df1300e2c refs/remotes/origin/A4
+0a999b8c4c01b0006e57cd083f4ec9d6f414514b refs/remotes/origin/H1
+cbf9110d9961ff4567aabedef8c94f9eb055a3e1 refs/remotes/origin/HEAD
+b43477961b91251e3e8441b1fba0cd768b84a3c8 refs/remotes/origin/dev-B
+15a156a2f734760494c8939e431e86d4f24c1d2d refs/remotes/origin/dev-B-phase2
+1da227262155bd6c949fa3eec533e2a8c85dc375 refs/remotes/origin/dev-C-phase1
+cbf9110d9961ff4567aabedef8c94f9eb055a3e1 refs/remotes/origin/main
+cbf9110d9961ff4567aabedef8c94f9eb055a3e1 HEAD
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1
+C:/Users/HUAWEI/AppData/Local/Temp/litheos-history-6tcosnm4/repository-history.bundle is okay

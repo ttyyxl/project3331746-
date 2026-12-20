@@ -1,0 +1,8 @@
+A_SOURCE_MATCH include/kernel/arch.h
+A_SOURCE_MATCH include/kernel/panic.h
+A_SOURCE_MATCH include/kernel/uart.h
+A_SOURCE_MATCH arch/riscv/irq.c
+A_SOURCE_MATCH arch/riscv/entry.S
+A_SOURCE_MATCH arch/riscv/kernel.ld
+A_SOURCE_MATCH kernel/panic.c
+A_SOURCE_MATCH kernel/uart.c

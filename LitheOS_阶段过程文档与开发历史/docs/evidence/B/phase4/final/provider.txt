@@ -1,0 +1,236 @@
++ out=build/b45/c
++ mkdir build/b45/c
++ tar xf - -C build/b45/c
++ git archive 0703ffb Makefile arch include kernel mm drivers tools/mkfs
++ make -C build/b45/c MODE=fs all
+make: Entering directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b45/c'
+mkdir -p build/fs
+riscv64-unknown-elf-gcc -march=rv64ima -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -std=c11 -Wall -Wextra -Werror -O2 -g -Iinclude -DTEST_FS -nostdlib -nostartfiles -static -no-pie -Wl,--build-id=none -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,build/fs/kernel.map arch/riscv/entry.S arch/riscv/irq.c kernel/main.c kernel/uart.c kernel/panic.c mm/page.c kernel/buf.c drivers/virtio_blk.c kernel/fs.c kernel/journal.c -o build/fs/kernel.elf
+make: Leaving directory '/mnt/hgfs/vmwareshare/LitheOS-B-phase4/build/b45/c'
++ cd build/b45/c
++ python3 -B tools/mkfs/mkfs.py
+Created 16MB base.img
+Formatted base.img with Root directory and Bitmap.
+Image SHA256: 66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa
++ cp base.img disposable.img
++ check_disk base
++ local rc=0
++ python3 -B build/a4/tools/fsck/main.py --image build/b45/c/base.img --json build/b45/c/base.json
+Status: STRUCTURAL_OK
+Report: build/b45/c/base.json
++ echo 'fsck base exit 0'
+fsck base exit 0
++ cat build/b45/c/base.json
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": 1,
+  "structural_checked": true,
+  "semantic_checked": false,
+  "expect_supplied": false,
+  "matched_state": null,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": 1,
+    "owned_data_blocks": 1
+  },
+  "warnings": [],
+  "image": "build/b45/c/base.img",
+  "image_sha256": "66c8b54dc0ff69bee9bb04e6c3a3dfbe86671691b41f4d4d62974d1fdb629daa",
+  "image_bytes": 16777216,
+  "structural_ok": true,
+  "semantic_ok": null,
+  "status": "STRUCTURAL_OK",
+  "errors": [],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation",
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership",
+    "directory_slots",
+    "directory_reachability",
+    "single_name_ownership"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "EMPTY"
+  },
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 61,
+    "free_blocks": 32707,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 1,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 1,
+    "regular_files": 0,
+    "directories": 1,
+    "distinct_referenced_blocks": 1
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": [],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "directory_summary": {
+    "directories": 1,
+    "ordinary_entries": 0
+  },
+  "tree_summary": {
+    "active": 1,
+    "reachable": 1,
+    "directories": 1
+  },
+  "link_summary": {
+    "active_inodes": 1,
+    "ordinary_references": 0,
+    "root_references": 0
+  },
+  "exit_code": 0
+}
++ python3 -B - build/b45/c
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-serial', 'file:build/b45/c/serial.txt', '-qmp', 'stdio', '-kernel', 'build/b45/c/build/fs/kernel.elf', '-global', 'virtio-mmio.force-legacy=false', '-drive', 'file=build/b45/c/disposable.img,if=none,format=raw,id=hd0,cache=writethrough', '-device', 'virtio-blk-device,drive=hd0']
+QEMU exit 0
++ check_disk disposable
++ local rc=0
++ python3 -B build/a4/tools/fsck/main.py --image build/b45/c/disposable.img --json build/b45/c/disposable.json
+Status: STRUCTURAL_OK
+Report: build/b45/c/disposable.json
++ echo 'fsck disposable exit 0'
+fsck disposable exit 0
++ cat build/b45/c/disposable.json
+{
+  "schema": 1,
+  "stage": "A4-06D",
+  "disk_version": 1,
+  "structural_checked": true,
+  "semantic_checked": false,
+  "expect_supplied": false,
+  "matched_state": null,
+  "needs_recovery": false,
+  "counts": {
+    "allocated_inodes": 2,
+    "owned_data_blocks": 4
+  },
+  "warnings": [],
+  "image": "build/b45/c/disposable.img",
+  "image_sha256": "92ef48f64684575b4d1df021b57e95358ee6fbdddf80ceb615e95cca0aedc943",
+  "image_bytes": 16777216,
+  "structural_ok": true,
+  "semantic_ok": null,
+  "status": "STRUCTURAL_OK",
+  "errors": [],
+  "checks_completed": [
+    "image_size",
+    "reserved_block_zero",
+    "superblock_v1_fixed_layout",
+    "superblock_reserved_zero",
+    "superblock_crc32",
+    "journal_validation",
+    "fixed_reserved_bitmap",
+    "inode_fields_and_block_pointers",
+    "duplicate_references",
+    "bitmap_ownership",
+    "directory_slots",
+    "directory_reachability",
+    "single_name_ownership"
+  ],
+  "superblock": {
+    "magic": 1279874120,
+    "format_version": 1,
+    "block_bytes": 512,
+    "total_blocks": 32768,
+    "inode_count": 256,
+    "inode_start": 20,
+    "inode_blocks": 32,
+    "bitmap_start": 52,
+    "bitmap_blocks": 8,
+    "data_start": 60,
+    "log_commit": 2,
+    "log_desc": 3,
+    "log_payload": 4,
+    "log_capacity": 16,
+    "root_ino": 1,
+    "features": 0,
+    "stored_crc32": "958e4a53",
+    "computed_crc32": "958e4a53"
+  },
+  "journal": {
+    "state": "EMPTY"
+  },
+  "bitmap": {
+    "start_block": 52,
+    "bitmap_blocks": 8,
+    "total_blocks": 32768,
+    "allocated_blocks": 64,
+    "free_blocks": 32704,
+    "reserved_blocks": 60,
+    "allocated_reserved_blocks": 60,
+    "allocated_data_blocks": 4,
+    "missing_reserved_blocks": []
+  },
+  "inode_summary": {
+    "allocated_inodes": 2,
+    "regular_files": 1,
+    "directories": 1,
+    "distinct_referenced_blocks": 4
+  },
+  "ownership": {
+    "duplicate_blocks": [],
+    "leaked_blocks": [],
+    "referenced_but_free": [],
+    "leak_scan_complete": true
+  },
+  "directory_summary": {
+    "directories": 1,
+    "ordinary_entries": 1
+  },
+  "tree_summary": {
+    "active": 2,
+    "reachable": 2,
+    "directories": 1
+  },
+  "link_summary": {
+    "active_inodes": 2,
+    "ordinary_references": 1,
+    "root_references": 0
+  },
+  "exit_code": 0
+}
++ grep -a 'PASS: journal replay' build/b45/c/serial.txt
+PASS: journal replay 复原新像并清区
++ grep -a 'PASS: journal 恢复后 replay' build/b45/c/serial.txt
+PASS: journal 恢复后 replay 成功
++ grep -aE 'FAIL:|panic:' build/b45/c/serial.txt
+0

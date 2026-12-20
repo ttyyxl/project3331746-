@@ -1,0 +1,15 @@
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-chardev', 'socket,id=line,path=/tmp/tmp5_qmjzb3/line,server=on,wait=on', '-serial', 'chardev:line', '-qmp', 'stdio', '-kernel', 'build/b44uart/tree/build/phase3-verify/kernel.elf']
+sent 6 QEMU exit 0
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b4_uart.py", line 48, in <module>
+    messages=[json.loads(x) for x in (out/'qmp.txt').read_text().splitlines()]
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b4_uart.py", line 48, in <listcomp>
+    messages=[json.loads(x) for x in (out/'qmp.txt').read_text().splitlines()]
+  File "/usr/lib/python3.10/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+  File "/usr/lib/python3.10/json/decoder.py", line 337, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+  File "/usr/lib/python3.10/json/decoder.py", line 355, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+1

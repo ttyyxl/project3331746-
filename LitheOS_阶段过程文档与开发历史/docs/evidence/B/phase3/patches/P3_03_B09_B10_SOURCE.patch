@@ -1,0 +1,330 @@
+diff --git a/kernel/init.c b/kernel/init.c
+index 93bf299..5f3e01f 100644
+--- a/kernel/init.c
++++ b/kernel/init.c
+@@ -145,0 +146,2 @@ void init_process_exit_trace(int32_t status)
++        uart_puts("P3-03-B09: process snapshot accounting PASS\n");
++        uart_puts("P3-03-B10: B-owned production runtime closure PASS\n");
+@@ -151,0 +154,2 @@ void init_process_exit_trace(int32_t status)
++        uart_puts("P3-03-B09: process snapshot accounting FAIL\n");
++        uart_puts("P3-03-B10: B-owned production runtime closure FAIL\n");
+diff --git a/tests/proc_snapshot_host_selftest.c b/tests/proc_snapshot_host_selftest.c
+new file mode 100644
+index 0000000..49e4034
+--- /dev/null
++++ b/tests/proc_snapshot_host_selftest.c
+@@ -0,0 +1,127 @@
++/*
++ * Host test for the actual B-owned proc_snapshot() serializer.
++ * This validates field mapping, zero-fill, parent identity and capacity
++ * semantics. It does not emulate scheduling or A-owned user_bytes accounting.
++ */
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include <kernel/mm.h>
++#include <kernel/proc.h>
++#include <uapi/errno.h>
++
++#include "../kernel/proc_internal.h"
++
++static void require(bool condition, const char *message)
++{
++    if (!condition) {
++        fprintf(stderr, "FAIL: %s\n", message);
++        abort();
++    }
++}
++
++static bool name_is_init(const char name[16])
++{
++    static const char expected[] = "init";
++
++    for (size_t i = 0; i < sizeof(expected); ++i) {
++        if (name[i] != expected[i])
++            return false;
++    }
++    for (size_t i = sizeof(expected); i < 16; ++i) {
++        if (name[i] != '\0')
++            return false;
++    }
++    return true;
++}
++
++int main(void)
++{
++    struct proc *parent = NULL;
++    struct proc *child = NULL;
++    struct procinfo_v1 records[NPROC];
++
++    page_init(0);
++    proc_init();
++
++    uint64_t free_before = page_free_count();
++    require(proc_reserve_slot(&parent) == 0 && parent != NULL,
++            "reserve parent PCB");
++    require(proc_reserve_slot(&child) == 0 && child != NULL,
++            "reserve child PCB");
++
++    parent->name[0] = 'i';
++    parent->name[1] = 'n';
++    parent->name[2] = 'i';
++    parent->name[3] = 't';
++    parent->name[4] = '\0';
++    parent->user_ticks = UINT64_C(12345);
++    parent->context_switches = UINT64_C(678);
++    parent->user_bytes = UINT64_C(0x0123456789abcdef);
++
++    child->parent = parent;
++    child->name[0] = 'i';
++    child->name[1] = 'n';
++    child->name[2] = 'i';
++    child->name[3] = 't';
++    child->name[4] = '\0';
++    child->user_ticks = UINT64_C(17);
++    child->context_switches = UINT64_C(3);
++
++    memset(records, 0xa5, sizeof(records));
++    size_t count = proc_snapshot(records, NPROC);
++    require(count == 2, "snapshot includes both non-UNUSED PCBs");
++
++    require(records[0].version == UAPI_VERSION &&
++            records[0].pid == parent->pid &&
++            records[0].ppid == 0 &&
++            records[0].state == (uint32_t)EMBRYO,
++            "parent identity and state are serialized");
++    require(records[0].user_ticks == UINT64_C(12345) &&
++            records[0].context_switches == UINT64_C(678) &&
++            records[0].user_bytes == UINT64_C(0x0123456789abcdef),
++            "parent accounting fields are copied without reinterpretation");
++    require(name_is_init(records[0].name),
++            "parent name is copied and fully NUL terminated");
++
++    require(records[1].version == UAPI_VERSION &&
++            records[1].pid == child->pid &&
++            records[1].ppid == parent->pid &&
++            records[1].state == (uint32_t)EMBRYO,
++            "child PID, PPID and state are serialized");
++    require(records[1].user_ticks == UINT64_C(17) &&
++            records[1].context_switches == UINT64_C(3),
++            "child accounting fields are serialized");
++    require(name_is_init(records[1].name),
++            "child name is copied and fully NUL terminated");
++
++    require(proc_snapshot(NULL, 0) == 0,
++            "zero-capacity snapshot accepts a NULL destination");
++
++    memset(records, 0xa5, sizeof(records));
++    require(proc_snapshot(records, 1) == 1 &&
++            records[0].pid == parent->pid,
++            "snapshot respects caller capacity and stable table order");
++
++    memset(records, 0xa5, sizeof(records));
++    require(proc_snapshot(records, SIZE_MAX) == 2,
++            "oversized capacity remains bounded by NPROC");
++
++    proc_release_slot(child);
++    require(proc_snapshot(records, NPROC) == 1 &&
++            records[0].pid == parent->pid,
++            "released child disappears from later snapshots");
++
++    proc_release_slot(parent);
++    require(proc_snapshot(records, NPROC) == 0,
++            "released parent disappears from later snapshots");
++    require(page_free_count() == free_before,
++            "snapshot test releases both kernel stacks");
++
++    puts("PROC_SNAPSHOT_HOST_SELFTEST: PASS");
++    puts("NOTE: tests B-owned snapshot serialization only; no scheduler or A accounting emulation");
++    return 0;
++}
+diff --git a/tests/test_proc_snapshot_host.py b/tests/test_proc_snapshot_host.py
+new file mode 100644
+index 0000000..14e0dc5
+--- /dev/null
++++ b/tests/test_proc_snapshot_host.py
+@@ -0,0 +1,47 @@
++"""Host test for B's actual proc_snapshot() field serialization."""
++
++import pathlib
++import shutil
++import subprocess
++import tempfile
++import unittest
++
++ROOT = pathlib.Path(__file__).resolve().parents[1]
++
++
++class ProcSnapshotHostTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
++        if not cls.cc:
++            raise unittest.SkipTest("no host C compiler available")
++        cls.temp = tempfile.TemporaryDirectory(prefix="litheos-proc-snapshot-")
++        cls.exe = pathlib.Path(cls.temp.name) / "proc-snapshot-selftest"
++        command = [
++            cls.cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
++            "-I" + str(ROOT / "tests/host_include"),
++            "-I" + str(ROOT / "include"),
++            str(ROOT / "kernel/proc.c"),
++            str(ROOT / "kernel/runqueue.c"),
++            str(ROOT / "tests/proc_kstack_host_support.c"),
++            str(ROOT / "tests/proc_snapshot_host_selftest.c"),
++            "-o", str(cls.exe),
++        ]
++        subprocess.run(command, check=True, cwd=ROOT)
++
++    @classmethod
++    def tearDownClass(cls):
++        if hasattr(cls, "temp"):
++            cls.temp.cleanup()
++
++    def test_actual_proc_snapshot_serialization(self):
++        result = subprocess.run(
++            [str(self.exe)], cwd=ROOT, text=True,
++            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
++        )
++        self.assertEqual(result.returncode, 0, result.stdout)
++        self.assertIn("PROC_SNAPSHOT_HOST_SELFTEST: PASS", result.stdout)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_user_syscall_runtime.py b/tests/test_user_syscall_runtime.py
+index 76a4308..342ff58 100644
+--- a/tests/test_user_syscall_runtime.py
++++ b/tests/test_user_syscall_runtime.py
+@@ -172,0 +173,34 @@ class UserSyscallRuntimeTests(unittest.TestCase):
++    def test_production_init_validates_process_snapshot_accounting(self):
++        init = (ROOT / "user" / "init.c").read_text(encoding="utf-8")
++        for token in (
++            "static bool process_name_is_init",
++            "static bool valid_process_record",
++            "static bool valid_init_running_record",
++            "entry->state >= B09_PROC_STATE_RUNNABLE",
++            "entry->state <= B09_PROC_STATE_ZOMBIE",
++            "entry->context_switches > 0",
++            "snapshot[j].user_ticks > 0",
++            "snapshot[j].context_switches >= 2",
++            "process_name_is_init(entry->name)",
++            "valid_init_running_record(&entries[0], self)",
++        ):
++            with self.subTest(token=token):
++                self.assertIn(token, init)
++
++        self.assertNotIn("user_bytes >", init)
++
++    def test_production_init_emits_b09_b10_acceptance_markers(self):
++        trace = (ROOT / "kernel" / "init.c").read_text(encoding="utf-8")
++        self.assertIn(
++            "P3-03-B09: process snapshot accounting PASS\\n", trace
++        )
++        self.assertIn(
++            "P3-03-B09: process snapshot accounting FAIL\\n", trace
++        )
++        self.assertIn(
++            "P3-03-B10: B-owned production runtime closure PASS\\n", trace
++        )
++        self.assertIn(
++            "P3-03-B10: B-owned production runtime closure FAIL\\n", trace
++        )
++
+diff --git a/user/init.c b/user/init.c
+index 440c5b5..1c0a4fc 100644
+--- a/user/init.c
++++ b/user/init.c
+@@ -12,0 +13,5 @@ _Static_assert(sizeof(long) == 8, "init requires LP64");
++/* V1 procinfo_v1 state values from the frozen B-owned process-state mapping. */
++#define B09_PROC_STATE_RUNNABLE 2U
++#define B09_PROC_STATE_RUNNING 3U
++#define B09_PROC_STATE_ZOMBIE 5U
++
+@@ -23,0 +29,40 @@ static volatile uint64_t marker;
++static bool process_name_is_init(const char name[16])
++{
++    static const char expected[] = "init";
++
++    for (size_t i = 0; i < sizeof(expected); ++i) {
++        if (name[i] != expected[i])
++            return false;
++    }
++    for (size_t i = sizeof(expected); i < 16; ++i) {
++        if (name[i] != '\0')
++            return false;
++    }
++    return true;
++}
++
++/*
++ * B-owned SYS_PS fields must describe a live published process consistently.
++ * user_bytes is intentionally not interpreted here: its value depends on
++ * A's address-space accounting interface, which is not part of this package.
++ */
++static bool valid_process_record(const struct procinfo_v1 *entry)
++{
++    return entry != NULL &&
++           entry->version == UAPI_VERSION &&
++           entry->pid > 0 &&
++           entry->state >= B09_PROC_STATE_RUNNABLE &&
++           entry->state <= B09_PROC_STATE_ZOMBIE &&
++           process_name_is_init(entry->name);
++}
++
++static bool valid_init_running_record(const struct procinfo_v1 *entry,
++                                      pid_t init_pid)
++{
++    return valid_process_record(entry) &&
++           entry->pid == init_pid &&
++           entry->ppid == 0 &&
++           entry->state == B09_PROC_STATE_RUNNING &&
++           entry->context_switches > 0;
++}
++
+@@ -122,0 +168,3 @@ static int run_process_batch(pid_t parent_pid,
++                    valid_process_record(&snapshot[j]) &&
++                    snapshot[j].state == B09_PROC_STATE_RUNNING &&
++                    snapshot[j].user_ticks > 0 &&
+@@ -175 +223 @@ static int run_process_batch(pid_t parent_pid,
+-            if (snapshot[i].ppid != 0) {
++            if (!valid_init_running_record(&snapshot[i], parent_pid)) {
+@@ -190,0 +239 @@ static int run_process_batch(pid_t parent_pid,
++                !valid_process_record(&snapshot[i]) ||
+@@ -269,2 +318 @@ static int run_process_batch(pid_t parent_pid,
+-        snapshot[0].version != UAPI_VERSION ||
+-        snapshot[0].pid != parent_pid) {
++        !valid_init_running_record(&snapshot[0], parent_pid)) {
+@@ -401 +449,2 @@ static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
+-            if (snapshot[i].ppid != 0 || found_parent) {
++            if (!valid_init_running_record(&snapshot[i], parent_pid) ||
++                found_parent) {
+@@ -414 +463,3 @@ static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
+-            if (snapshot[i].ppid != parent_pid || found_children[j]) {
++            if (snapshot[i].ppid != parent_pid ||
++                !valid_process_record(&snapshot[i]) ||
++                found_children[j]) {
+@@ -491,2 +542,2 @@ static int run_process_capacity_probe(pid_t parent_pid, pid_t *last_pid)
+-    if (count != 1 || snapshot[0].version != UAPI_VERSION ||
+-        snapshot[0].pid != parent_pid) {
++    if (count != 1 ||
++        !valid_init_running_record(&snapshot[0], parent_pid)) {
+@@ -564 +615,2 @@ static int run_orphan_reap_probe(pid_t parent_pid)
+-            if (snapshot[i].ppid != 0 || found_parent)
++            if (!valid_init_running_record(&snapshot[i], parent_pid) ||
++                found_parent)
+@@ -567 +619,2 @@ static int run_orphan_reap_probe(pid_t parent_pid)
+-        } else if (snapshot[i].ppid == 0 && orphan_pid == 0) {
++        } else if (snapshot[i].ppid == 0 && orphan_pid == 0 &&
++                   valid_process_record(&snapshot[i])) {
+@@ -582,2 +635,2 @@ static int run_orphan_reap_probe(pid_t parent_pid)
+-    if (count != 1 || snapshot[0].version != UAPI_VERSION ||
+-        snapshot[0].pid != parent_pid || snapshot[0].ppid != 0)
++    if (count != 1 ||
++        !valid_init_running_record(&snapshot[0], parent_pid))
+@@ -729 +782,2 @@ int main(void)
+-    if (count != 1)
++    if (count != 1 ||
++        !valid_init_running_record(&entries[0], self))

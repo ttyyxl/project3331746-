@@ -1,0 +1,18 @@
+第七次代码上传回执
+命令
+git push origin dev-B-phase4:dev-B-phase4
+
+实际输出
+To github.com:ttyyxl/project3331746-.git
+   920cc83..d6f668f  dev-B-phase4 -> dev-B-phase4
+
+核对命令
+git ls-remote origin refs/heads/dev-B-phase4
+git rev-parse HEAD
+
+实际输出
+d6f668fde0fb1268aa641e4a0bcfdfc91bc6f84d	refs/heads/dev-B-phase4
+d6f668fde0fb1268aa641e4a0bcfdfc91bc6f84d
+
+代码上传提交 d6f668fde0fb1268aa641e4a0bcfdfc91bc6f84d
+随后仅归档本回执。按过程记录模板说明，文档回执不增加上传编号。

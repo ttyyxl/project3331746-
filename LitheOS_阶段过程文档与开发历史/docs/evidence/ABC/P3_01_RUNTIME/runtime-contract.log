@@ -1,0 +1,11 @@
+test_makefile_builds_and_checks_both_elfs (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_probe_exercises_all_p3_01_calls (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_public_api_types (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_startup_routes_main_status_through_exit_wrapper (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_syscall_register_abi (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+test_wrappers_use_frozen_syscall_numbers (test_user_syscall_runtime.UserSyscallRuntimeTests) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.001s
+
+OK

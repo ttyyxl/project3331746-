@@ -1,0 +1,28 @@
+{
+  "scenario": "create",
+  "cut_index": 0,
+  "successful_writes_total": 0,
+  "input_image_sha256": "909612ebc901c15cd708053e1c09358114ad98b9dc181c8d4751baf70bac332b",
+  "recovered_image_sha256": "a5c790b9ba1449981b5f5fa89b6caafbb9b08fd482abc89248175e0be581e8ae",
+  "recovery_boot_id": "c13498ec8e8a456abaf11ecf8fdb9e1b",
+  "recovery_exit": 0,
+  "fsck_exit": null,
+  "structural_ok": null,
+  "semantic_ok": null,
+  "status": "TRACE_INVALID",
+  "artifact_paths": {
+    "boot_id": "build/b4/negative/boot_id",
+    "expect.json": "build/b4/negative/expect.json",
+    "input.img": "build/b4/negative/input.img",
+    "journal": "build/b4/negative/journal",
+    "launch.json": "build/b4/negative/launch.json",
+    "manifest.json": "build/b4/negative/manifest.json",
+    "mode": "build/b4/negative/mode",
+    "recovered.img": "build/b4/negative/recovered.img",
+    "run_id": "build/b4/negative/run_id",
+    "scenario": "build/b4/negative/scenario",
+    "trace.txt": "build/b4/negative/trace.txt"
+  },
+  "duration_ms": 5862,
+  "detail": "version"
+}

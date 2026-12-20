@@ -1,0 +1,7 @@
+['qemu-system-riscv64', '-machine', 'virt', '-bios', 'default', '-m', '128M', '-smp', '1', '-display', 'none', '-chardev', 'socket,id=line,path=/tmp/tmpjhkj3r2a/line,server=on,wait=on', '-serial', 'chardev:line', '-qmp', 'stdio', '-kernel', 'build/b44uart/tree/build/phase3-verify/kernel.elf']
+sent 0 QEMU exit 1
+Traceback (most recent call last):
+  File "/mnt/hgfs/vmwareshare/LitheOS-B-phase4/tests/b4_uart.py", line 25, in <module>
+    host.connect(path)
+PermissionError: [Errno 1] Operation not permitted
+1

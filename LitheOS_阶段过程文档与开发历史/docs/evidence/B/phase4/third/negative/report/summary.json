@@ -1,0 +1,26 @@
+{
+  "counts": {
+    "PASS": 0,
+    "STRUCT_FAIL": 0,
+    "SEMANTIC_FAIL": 0,
+    "RECOVERY_FAIL": 0,
+    "TIMEOUT": 0,
+    "TRACE_INVALID": 3,
+    "ENV_ERROR": 0,
+    "IO_UNCERTAIN": 0
+  },
+  "total": 3,
+  "blocked_parents": 3,
+  "blocked_records": [
+    "second/original-0/blocked.json",
+    "second/original-1/blocked.json",
+    "second/original-2/blocked.json"
+  ],
+  "original": 3,
+  "participating": 0,
+  "second_prefixes": 0,
+  "boots": 3,
+  "compared": 0,
+  "matched": 0,
+  "denominator": 3
+}

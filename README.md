@@ -40,3 +40,7 @@ bash tools/verify_main.sh
 
 - [PDF阅读版](LitheOS_项目设计报告.pdf)
 - [Word可编辑版](LitheOS_项目设计报告.docx)
+
+## 历史过程材料
+
+[阶段过程文档与开发历史](LitheOS_阶段过程文档与开发历史/打包说明.md)，为 cbf9110 阶段快照；原始 ZIP 同时保留在 docs/archives/。
